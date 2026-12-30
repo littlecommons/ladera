@@ -109,6 +109,7 @@ struct FilesScreen: View {
 }
 
 struct AssistantsScreen: View {
+    @Environment(Library.self) private var library
     @Environment(AssistantSettings.self) private var settings
     @State private var asking: AssistantGuide.Task?
     @State private var copied: AssistantGuide.Task?
@@ -119,9 +120,9 @@ struct AssistantsScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                Text("works with any assistant you already use. copy the instructions, paste them there, then copy its answer and import it. this way the app itself sends nothing.").foregroundStyle(.quiet)
+                Text("works with any assistant you already use. copy the instructions, paste them there, then copy its answer and import it. this way the app itself sends nothing. the names of your equipment are in the instructions.").foregroundStyle(.quiet)
                 VStack(spacing: 8) { ForEach([AssistantGuide.Task.recipe, .variation, .coffee, .anything]) { t in
-                    VStack(alignment: .leading, spacing: 8) { Text(words(t).0).font(.serif(.title3)); Text(words(t).1).foregroundStyle(.quiet); FlowRow { Button(copied == t ? "copied" : "copy instructions") { UIPasteboard.general.string = AssistantGuide.text(for: t); copied = t }.buttonStyle(ChipButton(isOn: copied == t, rest: Theme.paper)); if settings.isReady { Button("ask here") { asking = t }.buttonStyle(ChipButton(rest: Theme.paper)) } } }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
+                    VStack(alignment: .leading, spacing: 8) { Text(words(t).0).font(.serif(.title3)); Text(words(t).1).foregroundStyle(.quiet); FlowRow { Button(copied == t ? "copied" : "copy instructions") { UIPasteboard.general.string = AssistantGuide.text(for: t, with: library.parcel); copied = t }.buttonStyle(ChipButton(isOn: copied == t, rest: Theme.paper)); if settings.isReady { Button("ask here") { asking = t }.buttonStyle(ChipButton(rest: Theme.paper)) } } }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
                 } }
                 Text("to improve a recipe, open it or one of its brews and choose share.").foregroundStyle(.quiet)
                 Block("then") { FlowRow { ImportButtons() }.buttonStyle(ChipButton()) }

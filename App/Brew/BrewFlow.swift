@@ -405,7 +405,7 @@ private struct LiveScreen: View {
             } else if session.guide.ended != nil {
                 control("not over", "arrow.uturn.backward") { session.stillGoing() }
             } else {
-                control("end", "stop.fill") { isAsking = true }
+                if big?.name != "end" { control("end", "stop.fill") { isAsking = true } }
                 if session.guide.moment == .drawdown { control("drained", "checkmark") { session.markDrained() } }
                 else if session.guide.moment == .handsOn { control("let go", "hand.raised.slash") { session.guide.step?.kind == .handsOn && session.guide.left != nil ? session.next() : session.swirlDone() } }
                 else if !session.plan.method.weighsBeverage { control("swirl", "arrow.trianglehead.2.clockwise") { session.swirl() } }

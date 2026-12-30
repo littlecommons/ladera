@@ -292,7 +292,13 @@ extension Library {
         guard isSimulated else { run.start(at: now - clock); for t in stride(from: 0, through: clock, by: 0.1) { run.tick(at: now - clock + t) }; _ = run.takeCues(); return settle() }
         // At nought it stands there with everything on the scale, before the first water.
         if clock == 0 { simulate(until: 0.8) }
-        while run.clock < clock, run.phase != .finished, simulatedTime < 900 { simulate(until: simulatedTime + 0.1); _ = run.takeCues() }
+        var due = 0.0
+        while run.clock < clock, run.phase != .finished, simulatedTime < 900 {
+            simulate(until: simulatedTime + 0.1); _ = run.takeCues()
+            // Does what a person would when the app leaves it to them: starts, and goes on a second after it's time.
+            if run.phase == .ready || run.phase == .preparing, !auto.starts, simulatedTime > 1 { run.start(at: now) }
+            if run.phase == .running, !auto.steps { due = run.guide.isDue ? due + 0.1 : 0; if due > 1 { run.next(at: now); due = 0 } }
+        }
         began = steadyNow() - simulatedTime / speed
         settle()
     }

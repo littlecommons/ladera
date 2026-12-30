@@ -11,7 +11,7 @@ struct ShareSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AssistantSettings.self) private var settings
     @State private var asking: Along?
-    struct Along: Identifiable { let id = UUID(); let items: [any Item] }
+    struct Along: Identifiable { let id = UUID(); let items: [any Item]; var task: AssistantGuide.Task? }
     @State private var form = Form.complete
     @State private var readings = Exporter.Readings.all
     @State private var withPictures = true
@@ -80,7 +80,7 @@ struct ShareSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("done") { dismiss() } } }
         }
         .tint(.ink)
-        .sheet(item: $asking) { a in AskScreen(task: a.items.contains { $0 is Recipe } ? .revision : .anything, items: a.items) }
+        .sheet(item: $asking) { a in AskScreen(task: a.task ?? (a.items.contains { $0 is Recipe } ? .revision : .anything), items: a.items) }
         .task(id: "\(form)\(readings)\(withPictures)\(withRelated)\(withEarlier)") { await make() }
     }
 
@@ -105,14 +105,19 @@ struct ShareSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 Button(copied == "guide" ? "copied. paste it to your assistant" : recipes.isEmpty && brews.isEmpty ? "copy for an assistant" : "copy and ask for a better recipe") { Task { await copyForAssistant() } }.buttonStyle(BigButton())
                 Text("copies this with instructions for any assistant, the graph as one reading a second. then copy its answer and import it here.").font(.footnote).foregroundStyle(.quiet)
-                if settings.isReady { Button("ask here") { asking = .init(items: chosen) }.buttonStyle(ChipButton(rest: Theme.block)) }
+                FlowRow {
+                    if recipes.count == 1, brews.isEmpty { Button(copied == "variation" ? "copied" : "copy and ask for a variation") { Task { await copyForAssistant(.variation) } } }
+                    if settings.isReady { Button("ask here") { asking = .init(items: chosen) }; if recipes.count == 1, brews.isEmpty { Button("ask here for a variation") { asking = .init(items: chosen, task: .variation) } } }
+                }
+                .buttonStyle(ChipButton(rest: Theme.block))
             }
         }
     }
 
-    private func copyForAssistant() async {
+    private func copyForAssistant(_ task: AssistantGuide.Task? = nil) async {
         let full = await library.parcel(of: chosen, pictures: false)
-        UIPasteboard.general.string = await Task.detached { AssistantGuide.text(for: full.recipes.isEmpty ? .anything : .revision, about: try? Exporter.json(full, readings: .summary)) }.value
+        let mine = library.parcel
+        UIPasteboard.general.string = await Task.detached { AssistantGuide.text(for: task ?? (full.recipes.isEmpty ? .anything : .revision), about: try? Exporter.json(full, readings: .summary), with: mine) }.value
         copied = "guide"
     }
 

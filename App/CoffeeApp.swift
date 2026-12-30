@@ -38,7 +38,7 @@ struct CoffeeApp: App {
     var importing: Incoming?
     var sharing: Outgoing?
     var asking: Question?
-    struct Question: Identifiable { let id = UUID(); let task: AssistantGuide.Task }
+    struct Question: Identifiable { let id = UUID(); let task: AssistantGuide.Task; var items: [any Item] = [] }
     #if DEBUG
     var rehearsed: Rehearsed?
     struct Rehearsed: Identifiable { let id: String }
@@ -83,7 +83,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 58) }
         .fullScreenCover(item: $navigator.brewing) { b in BrewFlow(plan: b.plan, choosesRecipe: b.choosesRecipe) }
         .sheet(item: $navigator.sharing) { ShareSheet(items: $0.items) }
-        .sheet(item: $navigator.asking) { AskScreen(task: $0.task) }
+        .sheet(item: $navigator.asking) { AskScreen(task: $0.task, items: $0.items) }
         #if DEBUG
         .sheet(item: $navigator.rehearsed) { Rehearsals.sheet($0.id, library) }
         #endif
@@ -216,7 +216,7 @@ struct AssistantButton: View {
         if settings.isReady { Button(words, systemImage: "sparkles") { navigator.asking = .init(task: task) } }
         else {
             Button(words, systemImage: "sparkles") {
-                UIPasteboard.general.string = AssistantGuide.text(for: task)
+                UIPasteboard.general.string = AssistantGuide.text(for: task, with: library.parcel)
                 withAnimation { library.notice = .init(text: task == .coffee ? "instructions copied. paste them to your assistant with a picture of the bag, copy its answer and import it here" : "instructions copied. paste them to your assistant, copy its answer and import it here", undo: []) }
             }
         }

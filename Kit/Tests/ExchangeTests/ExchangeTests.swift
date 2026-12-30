@@ -162,6 +162,18 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
 }
 
 @Suite struct WrittenByAssistants {
+    @Test func theNamesOfTheEquipmentGoAlong() throws {
+        var p = Parcel()
+        p.brewers = Preset.machines.compactMap { $0.item as? Brewer }.filter { $0.name == "Flair 58 Plus 2" || $0.name.contains("Bambino") }
+        p.accessories = [Accessory(name: "roast meter", use: .colorMeter), Accessory(name: "my feeder", use: .slowFeeder)]
+        #expect(p.brewers.count >= 2)
+        let words = AssistantGuide.text(for: .recipe, with: p)
+        #expect(words.contains("Flair 58 Plus 2 (espresso machine, lever, can set temperature") && words.contains("at most 120 ml") && words.contains("my feeder (slow feeder)"))
+        #expect(!words.contains("roast meter") && !AssistantGuide.text(for: .coffee, with: p).contains("My equipment") && !AssistantGuide.text(for: .recipe, with: Parcel()).contains("My equipment"))
+        // What is archived stays out.
+        p.brewers[0].archived = .now
+        #expect(AssistantGuide.equipment(p).count == p.brewers.count)
+    }
     @Test func theGuidesOwnExampleWorks() throws {
         for task in AssistantGuide.Task.allCases where task != .variation {
             let plan = Importer.plan(text(AssistantGuide.text(for: task)), into: seeds())

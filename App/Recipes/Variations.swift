@@ -281,7 +281,7 @@ struct ClassicsScreen: View {
                     .buttonStyle(.plain).disabled(mine.map { !$0.isArchived } ?? false).accessibilityLabel(mine == nil ? "add \(r.name)" : "\(r.name) is in your recipes")
             }
             .padding(18)
-            RecipeShape(recipe: r).fill(.water).frame(height: 40).accessibilityHidden(true)
+            if !r.method.weighsBeverage { RecipeShape(recipe: r).fill(.water).frame(height: 40).accessibilityHidden(true) }
         }
         .block()
     }

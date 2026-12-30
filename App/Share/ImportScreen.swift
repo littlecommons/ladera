@@ -46,7 +46,7 @@ struct ImportScreen: View {
         }
     }
     private func copy(_ words: String, _ task: AssistantGuide.Task) -> some View {
-        Button(guide == task ? "copied" : words) { UIPasteboard.general.string = AssistantGuide.text(for: task); guide = task }
+        Button(guide == task ? "copied" : words) { UIPasteboard.general.string = AssistantGuide.text(for: task, with: library.parcel); guide = task }
     }
     @State private var guide: AssistantGuide.Task?
     private static func load(_ p: NSItemProvider) async -> Data? {

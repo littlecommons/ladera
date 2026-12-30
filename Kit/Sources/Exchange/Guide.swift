@@ -112,14 +112,31 @@ public enum AssistantGuide {
     """
 
     /// Text to paste to any assistant, with the person's own items after it when they chose some.
-    public static func text(for task: Task, about file: Data? = nil) -> String {
+    /// The names of the equipment go along, so the answer uses the same ones and asks a machine only for what it can do.
+    public static func text(for task: Task, about file: Data? = nil, with library: Parcel? = nil) -> String {
         var t = task.request + "\n\n" + rules + "\n\n## Example\n\n" + (task == .variation ? variationExample : example)
         if task != .coffee, task != .variation { t += "\n\n" + espressoExample }
         if task == .anything || task == .recipe { t += "\n\n" + variationExample }
         t += "\n\n## Fields\n\nA star means it is required.\n"
         for kind in task.kinds { t += "\n### \(kind.plural)\n\n" + outline(Format.fields(of: kind), 0) }
+        if task != .coffee, let lines = library.map(equipment), !lines.isEmpty {
+            t += "\n## My equipment\n\nUse these names exactly. A machine can only do what is said here.\n\n" + lines.map { "- \($0)" }.joined(separator: "\n") + "\n"
+        }
         if let file, let text = String(data: file, encoding: .utf8) { t += "\n## What I have\n\n```json\n\(text)\n```\n" }
         return t
+    }
+
+    /// One line for each thing that isn't archived.
+    public static func equipment(_ p: Parcel) -> [String] {
+        func machine(_ b: Brewer) -> String {
+            guard let a = b.abilities else { return "espresso machine" }
+            func span(_ s: Span?, _ unit: String) -> String { s.map { $0.low == $0.high ? " \(Checker.tidy($0.low)) \(unit)" : " \(Checker.tidy($0.low)) to \(Checker.tidy($0.high)) \(unit)" } ?? "" }
+            let can = [a.setsTemperature ? "temperature" + span(a.temperature, "°C") : nil, a.setsPressure ? "pressure" + span(a.pressure, "bar") : nil, a.setsFlow ? "flow" : nil, a.setsPreinfusion ? "pre-infusion" + span(a.preinfusion, "s") : nil].compactMap(\.self)
+            return "espresso machine" + (a.isLever ? ", lever" : "") + (can.isEmpty ? ", nothing can be set" : ", can set " + can.joined(separator: ", ")) + (a.most.map { ", at most \(Checker.tidy($0)) ml in a shot" } ?? "")
+        }
+        return p.brewers.filter { !$0.isArchived }.map { "\($0.name) (\($0.isMachine ? machine($0) : "brewer"))" }
+            + p.grinders.filter { !$0.isArchived }.map { "\($0.name) (grinder\($0.burrs.map { ", burrs \($0)" } ?? ""))" }
+            + p.accessories.filter { !$0.isArchived && $0.isForBrewing }.map { a in "\(a.name) (\(a.use == .slowFeeder ? "slow feeder" : a.use == .puckScreen ? "puck screen" : a.use.rawValue)\(a.setting.map { ", usually at \($0)" } ?? ""))" }
     }
 
     static func outline(_ fields: [Field], _ depth: Int) -> String {

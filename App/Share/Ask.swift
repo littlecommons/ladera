@@ -102,7 +102,7 @@ struct AskScreen: View {
     @State private var work: Task<Void, Never>?
     @State private var importing: Navigator.Incoming?
 
-    private var start: String { switch task { case .recipe: "write me a recipe for "; case .revision: "how could this be better?"; case .variation: "make a variation of this for "; case .coffee: "fill in this coffee from the picture"; case .anything: "" } }
+    private var start: String { switch task { case .recipe: "write me a recipe for "; case .revision: "how could this be better?"; case .variation: items.isEmpty ? "make a variation of " : "make a variation of this for "; case .coffee: "fill in this coffee from the picture"; case .anything: "" } }
     private var canSend: Bool { work == nil && !(question ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -130,7 +130,7 @@ struct AskScreen: View {
                     .padding(18).block().contentShape(.rect).onTapGesture { isWriting = true }
                     if talk == nil {
                         if task == .coffee || task == .anything { PicturePicker(pictures: $pictures, added: $added) }
-                        if !items.isEmpty { Block("goes along") { SwitchList { ForEach(items, id: \.id) { i in Toggle(isOn: Binding(get: { !left.contains(i.id) }, set: { if $0 { left.remove(i.id) } else { left.insert(i.id) } })) { VStack(alignment: .leading) { Text(i.title); Text(kind(i)).font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) } } } }
+                        if !along.isEmpty || !gear.isEmpty { Block("goes along") { SwitchList { if !gear.isEmpty { Toggle(isOn: Binding(get: { !left.contains(Self.equipment) }, set: { if $0 { left.remove(Self.equipment) } else { left.insert(Self.equipment) } })) { VStack(alignment: .leading) { Text("the names of your equipment"); Text(gear.count == 1 ? "1 thing, and what it can do" : "\(gear.count) things, and what they can do").font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) }; ForEach(along, id: \.id) { i in Toggle(isOn: Binding(get: { !left.contains(i.id) }, set: { if $0 { left.remove(i.id) } else { left.insert(i.id) } })) { VStack(alignment: .leading) { Text(i.title); Text(kind(i)).font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) } } } }
                     }
                     Text("this goes to \(settings.receiver ?? "your provider") with your key. they may charge you for it and keep it for a while: their terms apply, not ours. nothing else in the app is sent.").font(.footnote).foregroundStyle(.quiet)
                     Button("send") { send() }.buttonStyle(BigButton()).disabled(!canSend)
@@ -141,7 +141,7 @@ struct AskScreen: View {
             .page().navigationTitle("ask").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("done") { work?.cancel(); dismiss() } } }
             .sheet(item: $importing) { ImportScreen(data: $0.data) }
-            .sheet(isPresented: $asksFirst) { FirstQuestion(hasItems: !items.isEmpty, hasPictures: task == .coffee || task == .anything) { settings.allow(); send() } }
+            .sheet(isPresented: $asksFirst) { FirstQuestion(hasItems: !along.isEmpty, hasGear: !gear.isEmpty && !left.contains(Self.equipment), hasPictures: task == .coffee || task == .anything) { settings.allow(); send() } }
         }
         .tint(.ink)
         .onAppear { if question == nil { question = start } }
@@ -151,6 +151,17 @@ struct AskScreen: View {
 
     @FocusState private var isWriting: Bool
     @State private var firstWords = ""
+    /// Stands for the list of equipment among what can be left out.
+    private static let equipment = UUID()
+    private var gear: [String] { task == .coffee ? [] : AssistantGuide.equipment(library.parcel) }
+    /// What was chosen, and any recipe or coffee whose name is in the question. "make my calendar pour a bit hotter for
+    /// lot 12" is enough. They show up in the list before anything is sent.
+    private var along: [any Item] {
+        guard talk == nil, task != .coffee, let words = question, words != start else { return items }
+        let known = Set(items.map(\.id)), p = library.parcel
+        func isNamed(_ i: any Item) -> Bool { !known.contains(i.id) && i.archived == nil && i.title.count > 3 && words.localizedCaseInsensitiveContains(i.title) }
+        return items + (p.newestRecipes.filter(isNamed) as [any Item]).prefix(4) + (p.coffees.filter(isNamed) as [any Item]).prefix(4)
+    }
     private static func styled(_ s: String) -> AttributedString { (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s) }
     private func kind(_ i: any Item) -> String { i is Brew ? "brew, with its tasting and one reading a second" : type(of: i).kind.rawValue }
     private func undoTurn() { guard talk?.turns.last?.isMine == true else { return }; talk?.turns.removeLast(); if talk?.turns.isEmpty == true { talk = nil } }
@@ -160,13 +171,14 @@ struct AskScreen: View {
         // Nothing leaves before someone has said yes to this provider.
         guard settings.isAllowed else { asksFirst = true; return }
         let words = question ?? "", service = settings.service, first = talk == nil, task = task
-        let chosen = items.filter { !left.contains($0.id) }, sent = pictures.compactMap { added[$0.id] }
+        let chosen = along.filter { !left.contains($0.id) }, sent = pictures.compactMap { added[$0.id] }
         problem = nil; answer = nil; if first { firstWords = words }
         work = Task {
             var next = talk ?? Talk(instructions: "")
+            let names = left.contains(Self.equipment) ? nil : library.parcel
             if first {
                 let parcel = await library.parcel(of: chosen, pictures: false)
-                next.instructions = AssistantGuide.text(for: task)
+                next.instructions = AssistantGuide.text(for: task, with: names)
                 let data = await Task.detached { parcel.isEmpty ? nil : try? Exporter.json(parcel, readings: .summary) }.value
                 next.turns.append(.init(isMine: true, text: words + (data.map { "\n\nWhat I have:\n\n```json\n\(String(decoding: $0, as: UTF8.self))\n```" } ?? ""), pictures: sent))
             } else { next.turns.append(.init(isMine: true, text: words)) }
@@ -188,12 +200,12 @@ struct AskScreen: View {
 
 /// Before the first question to a provider: who gets what. Only "allow" sends it.
 struct FirstQuestion: View {
-    let hasItems: Bool, hasPictures: Bool
+    let hasItems: Bool, hasGear: Bool, hasPictures: Bool
     let allow: () -> Void
     @Environment(AssistantSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     private var sent: [String] {
-        ["what you write", hasItems ? "the brews, recipes and coffees you leave switched on, with their notes and tasting" : nil, hasPictures ? "the pictures you add" : nil,
+        ["what you write", hasItems ? "the brews, recipes and coffees you leave switched on, with their notes and tasting" : nil, hasGear ? "the names of your equipment and what it can do" : nil, hasPictures ? "the pictures you add" : nil,
          "when you say more, everything said before in the same talk"].compactMap(\.self)
     }
     var body: some View {

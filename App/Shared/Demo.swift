@@ -45,6 +45,23 @@ enum Demo {
             made.append((brew, r))
         }
         for (b, r) in made { put(b); if let c = try? Change.save(r, for: b.id) { changes.append(c) } }
+        // What someone would have after a while: a machine, small things, empty weights, and a calendar brewed with one recipe.
+        for search in ["58 plus 2", "bambino", "kalita wave 185", "df64"] { if let p = Preset.all.first(where: { $0.matches(search) }) { func add(_ i: any Item) { put(i) }; add(p.item) } }
+        var feeder = Accessory(name: "slow feeder", use: .slowFeeder); feeder.setting = "4"; feeder.rate = 1.2; put(feeder)
+        put(Accessory(name: "strength meter", use: .tdsMeter))
+        var color = Accessory(name: "roast meter", use: .colorMeter); color.scale = "Agtron"; put(color)
+        var server = Vessel(name: "glass server", use: .server, grams: 402.3); server.isWeighed = true; put(server); put(Vessel(name: "blue cup", use: .cup, grams: 312.8))
+        if let base = library.parcel.recipes.first(where: { !$0.method.weighsBeverage }) {
+            var calendar = Model.Collection(name: "advent calendar"); calendar.numbered = true
+            for (i, c) in coffees.enumerated() {
+                calendar.entries.append(.init(number: i + 1, coffee: Link(id: c.id, name: c.name)))
+                var v = Variation(of: base), new = base; v.coffee = Link(id: c.id, name: c.name); v.collection = Link(id: calendar.id, name: calendar.name); v.number = i + 1
+                if i == 0 { new.temperature = 95; new.setup.grind = "56" }
+                if i == 1 { new = new.scaled(to: 250); new.setup.grind = "a little finer"; if let s = new.steps.firstIndex(where: { $0.kind == .handsOn }) { new.steps[s].duration = 8 } }
+                v.take(new, over: base); put(v)
+            }
+            put(calendar)
+        }
         await library.apply(changes)
     }
 

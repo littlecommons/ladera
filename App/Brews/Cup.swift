@@ -102,7 +102,7 @@ struct CupSheet: View {
                         Text("take the dripper off. set the scale to zero with nothing on it, then put the full server or cup back.").font(.serif(.title3))
                         VStack(alignment: .leading, spacing: 10) {
                             ScaleNow(ask: full == nil ? "take that" : "take it again") { g in withAnimation(.snappy) { full = g } }
-                            NumberDial(name: "all of it on the scale", unit: "g", value: $full, step: 0.1, tone: .plain)
+                            NumberDial(name: "all of it on the scale", unit: "g", value: $full, step: 0.1, isWide: true)
                         }
                         Block("what is it in?") {
                             VStack(alignment: .leading, spacing: 10) {
