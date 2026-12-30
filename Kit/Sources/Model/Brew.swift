@@ -16,8 +16,9 @@ public struct Brew: Item {
     public var changes: [FieldChange] = []
     /// Water or beverage for each gram of coffee that was aimed for, in a brew without a recipe.
     public var targetRatio: Double?
-    public var grinder: Grinder?
-    public var brewer: Brewer?
+    /// As they were that day. Their photos stay with the real ones, so a brew never points to a photo that is gone.
+    public var grinder: Grinder? { didSet { if grinder?.pictures != nil { grinder?.pictures = nil } } }
+    public var brewer: Brewer? { didSet { if brewer?.pictures != nil { brewer?.pictures = nil } } }
     public var water: Water?
     /// Settings actually used, when they differ from the recipe or there was none.
     public var setup = Setup()

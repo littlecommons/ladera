@@ -80,7 +80,7 @@ struct PicturePicker: View {
     }
 }
 
-private struct Camera: UIViewControllerRepresentable {
+struct Camera: UIViewControllerRepresentable {
     let done: (Data) -> Void
     @Environment(\.dismiss) private var dismiss
     func makeUIViewController(context: Context) -> UIImagePickerController { let c = UIImagePickerController(); c.sourceType = .camera; c.delegate = context.coordinator; return c }

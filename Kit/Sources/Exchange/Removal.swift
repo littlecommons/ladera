@@ -31,6 +31,7 @@ public enum Removal {
         case is Device: out = ["the app won't connect to it until you add it again", "brews made with it stay as they are"]
         default: break
         }
+        if let p = (item as? any Pictured)?.pictures, !p.isEmpty { out.append("your photo of it goes too") }
         return out.compactMap { $0 }
     }
 
@@ -42,11 +43,11 @@ public enum Removal {
         var out: [Change] = [], pictures: [UUID] = []
         for item in items {
             out.append(.delete(type(of: item).kind, item.id))
-            if let c = item as? Coffee { pictures += c.pictures.map(\.id) }
-            if let b = item as? Brew { pictures += b.pictures.map(\.id); out.append(.deleteRecording(b.id)) }
+            pictures += item.shownPictures.map(\.id)
+            if let b = item as? Brew { out.append(.deleteRecording(b.id)) }
         }
         // A picture two items share stays while one of them does.
-        let kept = Set(library.coffees.filter { !ids.contains($0.id) }.flatMap(\.pictures).map(\.id) + library.brews.filter { !ids.contains($0.id) }.flatMap(\.pictures).map(\.id))
+        let kept = Set(ItemKind.allCases.flatMap { k in library[k].filter { !ids.contains($0.id) }.flatMap(\.shownPictures).map(\.id) })
         return out + pictures.filter { !kept.contains($0) }.map { .deletePicture($0) }
     }
 }

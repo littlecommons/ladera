@@ -130,7 +130,7 @@ struct AddEquipment: View {
             if let mine { if only != nil, !mine.isArchived { made(mine.id); dismiss() } else { editing = EditedThing(item: mine) } } else { editing = EditedThing(item: p.item) }
         } label: {
             HStack(spacing: 16) {
-                ThingPicture(item: p.item, size: DrawingStyle.pick)
+                ThingPicture(item: mine ?? p.item, size: DrawingStyle.pick)
                 VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.serif(.headline)); let l = ThingWords.line(p.item); if !l.isEmpty { Text(l).font(.footnote).foregroundStyle(.quiet) } }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0); Image(systemName: mine == nil ? "plus" : "checkmark").font(.body.weight(.semibold)).foregroundStyle(mine == nil ? Theme.ink : Theme.water).accessibilityLabel(mine == nil ? "add" : "you have it")
             }
@@ -157,17 +157,23 @@ struct ThingEditor: View {
 private struct EditSheet<Fields: View>: View {
     let title: String, item: any Item
     @Binding var name: String
+    /// Where its own photo goes. Water has none.
+    var pictures: Binding<[Picture]?>?
     var canSave = true
-    let save: () async -> Void
+    let save: ([UUID: Data]) async -> Void
     @ViewBuilder let fields: () -> Fields
     @Environment(\.dismiss) private var dismiss
+    @State private var fresh: [UUID: Data] = [:]
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    HStack(spacing: 18) {
-                        ThingPicture(item: item, size: DrawingStyle.page)
-                        HeadlineField("name", text: $name, style: .title)
+                    VStack(alignment: .leading, spacing: 14) {
+                      HStack(spacing: 18) {
+                          ThingPicture(item: item, size: DrawingStyle.page, fresh: fresh)
+                          HeadlineField("name", text: $name, style: .title)
+                      }
+                      if let pictures { PhotoChoice(pictures: pictures, fresh: $fresh) }
                     }
                     .padding(20).block()
                     fields()
@@ -175,7 +181,7 @@ private struct EditSheet<Fields: View>: View {
                 .column().padding(.vertical, 12)
             }
             .page().navigationTitle(title).navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("save") { Task { await save(); dismiss() } }.disabled(name.isEmpty || !canSave) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("save") { Task { await save(fresh); dismiss() } }.disabled(name.isEmpty || !canSave) } }
         }
         .tint(.ink)
     }
@@ -186,7 +192,7 @@ private struct GrinderEditor: View {
     var made: (UUID) -> Void = { _ in }
     @Environment(Library.self) private var library
     var body: some View {
-        EditSheet(title: "grinder", item: item, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
+        EditSheet(title: "grinder", item: item, name: $item.name, pictures: $item.pictures) { if await library.save(item, pictures: $0) { made(item.id) } } fields: {
             Block("burrs") {
                 VStack(alignment: .leading, spacing: 10) {
                     FactFields(fields: [.text("burrs", $item.burrs), .number("size", "mm", $item.burrDiameter), .text("shape", $item.burrGeometry)])
@@ -209,7 +215,7 @@ private struct BrewerEditor: View {
     var made: (UUID) -> Void = { _ in }
     @Environment(Library.self) private var library
     var body: some View {
-        EditSheet(title: "brewer", item: item, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
+        EditSheet(title: "brewer", item: item, name: $item.name, pictures: $item.pictures) { if await library.save(item, pictures: $0) { made(item.id) } } fields: {
             VStack(alignment: .leading, spacing: 8) {
                 ChipChoice("how it lets the coffee out", selection: Binding(get: { item.drains }, set: { item.drain = $0 }), options: [(.open, "by itself"), (.valve, "with a valve"), (.onCup, "when it stands on a cup"), (.plunger, "with a plunger"), (nil, "not said")])
                 Text("a recipe can open and close a valve, or press, only on a brewer that does.").font(.footnote).foregroundStyle(.quiet)
@@ -226,7 +232,7 @@ private struct MachineEditor: View {
     @Environment(Library.self) private var library
     private var can: Binding<Abilities> { Binding(get: { item.can }, set: { item.abilities = $0 }) }
     var body: some View {
-        EditSheet(title: "espresso machine", item: item, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
+        EditSheet(title: "espresso machine", item: item, name: $item.name, pictures: $item.pictures) { if await library.save(item, pictures: $0) { made(item.id) } } fields: {
             VStack(alignment: .leading, spacing: 10) {
                 Block("what you can set") {
                     SwitchList {
@@ -262,10 +268,10 @@ private struct AccessoryEditor: View {
     @Environment(Library.self) private var library
     var body: some View {
         let isMeter = !item.isForBrewing, things: [any Item] = (item.use == .slowFeeder ? [] : library.parcel.brewers.filter { !$0.isArchived }) + library.parcel.grinders.filter { !$0.isArchived }
-        EditSheet(title: "accessory", item: item, name: $item.name) {
+        EditSheet(title: "accessory", item: item, name: $item.name, pictures: $item.pictures) { photo in
             if isMeter { item.isUsual = false; item.goesWith = [] }
             if item.goesWith.isEmpty { item.isUsual = false }
-            if await library.save(item) { made(item.id) }
+            if await library.save(item, pictures: photo) { made(item.id) }
         } fields: {
             ChipChoice("it is a", selection: $item.use, options: Accessory.Use.allCases.map { ($0, ThingWords.use($0)) })
             if item.use == .slowFeeder {
@@ -305,7 +311,7 @@ struct VesselEditor: View {
     var made: (UUID) -> Void = { _ in }
     @Environment(Library.self) private var library
     var body: some View {
-        EditSheet(title: "empty weight", item: item, name: $item.name, canSave: item.grams > 0) { if await library.save(item) { made(item.id) } } fields: {
+        EditSheet(title: "empty weight", item: item, name: $item.name, pictures: $item.pictures, canSave: item.grams > 0) { if await library.save(item, pictures: $0) { made(item.id) } } fields: {
             ChipChoice("it is a", selection: $item.use, options: Vessel.Use.allCases.map { ($0, ThingWords.use($0)) })
             VStack(alignment: .leading, spacing: 10) {
                 NumberDial(name: "weight when empty", unit: "g", value: Binding(get: { item.grams > 0 ? item.grams : nil }, set: { item.grams = $0 ?? 0; item.isWeighed = false }), step: 0.1, tone: .soft, isMain: true)
@@ -353,7 +359,7 @@ private struct WaterEditor: View {
     var made: (UUID) -> Void = { _ in }
     @Environment(Library.self) private var library
     var body: some View {
-        EditSheet(title: "water", item: item, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
+        EditSheet(title: "water", item: item, name: $item.name) { _ in if await library.save(item) { made(item.id) } } fields: {
             VStack(alignment: .leading, spacing: 10) {
                 DialRow { isLarge in
                     NumberDial(name: "general hardness", unit: "", value: $item.hardness, step: 1, tone: .water, isWide: isLarge); NumberDial(name: "alkalinity", unit: "", value: $item.alkalinity, step: 1, tone: .water, isWide: isLarge)

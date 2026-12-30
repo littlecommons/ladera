@@ -67,6 +67,7 @@ nonisolated enum Rehearsals {
         case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
         case "pours": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { PourCorrection(brew: b) }
         case "add": AddEquipment()
+        case "cut": PhotoCut(image: UIImage(data: Demo.photo(tall: true))!) { _, _, _ in }
         case "drawings": DrawingSheet(part: n)
         case "classics": ClassicsScreen()
         case "machine": if let b = p.brewers.first(where: \.isMachine) { ThingEditor(item: b) }
@@ -98,6 +99,10 @@ nonisolated enum Rehearsals {
         if has("-drawings") {
             for name in ["Hario V60 02", "Hario Switch 03", "Flair 58 Plus 2", "DF83V"] { if let i = (Preset.brewers + Preset.machines + Preset.grinders).first(where: { $0.name == name })?.item { if let b = i as? Brewer { await library.save(b) } else if let g = i as? Grinder { await library.save(g) } } }
             await library.save(Accessory(name: "kettle", use: .kettle)); await library.save(Device(name: "Timemore Dot", model: .timemoreDot))
+        }
+        if has("-photo") {
+            // A made-up photo on one brewer and on the machine.
+            for b in library.parcel.brewers.filter({ $0.isMachine || $0.name.contains("V60") }) { var b = b; let p = Picture(); b.pictures = [p]; if let d = Pictures.square(Demo.photo(tall: true), x: 0, y: 0.3, side: 1) { await library.save(b, pictures: [p.id: d]) } }
         }
         if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
         if has("-brew") || has("-auto") { let auto: Automatic = has("-auto") ? .all : .none; preferences.autoPour = auto; preferences.autoShot = auto; preferences.hasChosenAutomatic = !has("-ask-auto") }

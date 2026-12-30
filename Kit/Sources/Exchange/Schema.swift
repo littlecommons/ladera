@@ -36,6 +36,8 @@ public enum Format {
                 Field("points", .list(.group([Field("at", .number(0...100_000), required: true), Field("value", .amount(0...20, unit), required: true)])), "in order. straight lines between them. one point means a constant", required: true),
                 Field("tolerance", .amount(0...10, unit), "how far off still counts as right")])
     }
+    /// A photo of a thing. A brew's own copy of the thing never has one.
+    static let photo = Field("pictures", pictures, "the person's own photo of it. the app shows the first one instead of a drawing")
     static let pictures: Shape = .list(.group([Field("id", .id, fill: .newID), Field("file", .text, "name of the picture inside the zip, such as pictures/abc.jpg"), Field("data", .text, "or the jpeg or png itself, as base64"), Field("caption", .text)]))
 
     static let weighed: Shape = .group([Field("grams", .amount(0...5000, "g"), required: true), Field("isMeasured", .flag, "true when a scale said so, false when it is only the plan", fill: .value(.bool(false)))])
@@ -104,7 +106,7 @@ public enum Format {
     static let grinder: [Field] = [
         Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("model", .text), Field("burrs", .text), Field("burrGeometry", .text), Field("burrDiameter", .amount(0...300, "mm")), Field("settingReference", .text, "where zero is, and what a step means"),
         Field("adjustableSpeed", .flag), Field("speedRange", span("rpm", 0...5000)), Field("slowFeeder", .text, "from version 1. now an accessory", isOld: true), Field("notes", .text),
-    ] + common
+    ] + [photo] + common
     static let brewer: [Field] = [
         Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("use", .choice(Brewer.Use.allCases.map(\.rawValue)), required: true), Field("model", .text), Field("material", .text), Field("size", .text), Field("filter", .text), Field("basket", .text), Field("holds", .amount(0...5000, "g"), "grams of water it takes while nothing runs out, for one that can hold it back"), Field("drain", .choice(Brewer.Drain.allCases.map(\.rawValue)), "for filter brewers. open: drains by itself. valve: opens and closes. onCup: holds water until it stands on a cup. plunger: pressed"),
         Field("abilities", .group([
@@ -112,14 +114,14 @@ public enum Format {
             Field("setsPreinfusion", .flag), Field("preinfusion", span("s", 0...600)), Field("takesSensor", .flag, "a wireless pressure sensor can be put on it"), Field("hasGauge", .flag), Field("most", .amount(0...2000, "ml"), "the most it can make in one shot"),
         ]), "what an espresso machine can do. leave it out when you don't know"),
         Field("accessories", .list(.text), "from version 1. now things of their own", isOld: true), Field("notes", .text),
-    ] + common
+    ] + [photo] + common
     static let accessory: [Field] = [
         Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("use", .choice(Accessory.Use.allCases.map(\.rawValue)), fill: .value(.string("other"))), Field("model", .text), Field("setting", .text, "what its dial is usually set to"),
         Field("rate", .amount(0...100, "g/s"), "beans per second, for a slow feeder"), Field("rateIsMeasured", .flag), Field("scale", .text, "what a color meter's numbers mean, such as Agtron Gourmet"), Field("goesWith", .list(link), "the grinder or brewer it belongs to"), Field("isUsual", .flag, "used for every brew with those"), Field("notes", .text),
-    ] + common
+    ] + [photo] + common
     static let vessel: [Field] = [
         Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("use", .choice(Vessel.Use.allCases.map(\.rawValue)), fill: .value(.string("other"))), Field("grams", .amount(0...10_000, "g"), "empty and dry", required: true), Field("isWeighed", .flag, "read from a scale by the app"), Field("notes", .text),
-    ] + common
+    ] + [photo] + common
     static let water: [Field] = [
         Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("hardness", .number(0...2000)), Field("alkalinity", .number(0...2000)), Field("basis", .text, "unit of hardness and alkalinity, such as ppm as CaCO3"),
     ] + ["calcium", "magnesium", "bicarbonate", "sodium", "potassium", "chloride", "sulfate", "dissolvedSolids"].map { Field($0, .amount(0...5000, "mg/L")) } + [Field("recipe", .text, "how to mix it"), Field("notes", .text)] + common
@@ -139,7 +141,7 @@ public enum Format {
     static let brew: [Field] = [
         Field("id", .id, fill: .newID),
         Field("coffee", .group([Field("id", .id), Field("name", .text, required: true), Field("roaster", .text), Field("bag", .id), Field("container", .id), Field("roasted", .day), Field("daysSinceRoast", .whole(0...100_000)), Field("daysFrozen", .whole(0...100_000)), Field("fromFrozen", .flag)])),
-        Field("method", .choice(BrewMethod.allCases.map(\.rawValue)), required: true), Field("methodName", .text, "the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is"), Field("recipe", .group(recipe), "the whole recipe as it was followed that day, with the changes of a variation in it"), Field("variation", link, "the variation that was followed"), Field("changes", .list(.group([Field("name", .text, required: true), Field("from", .text), Field("to", .text)])), "what the variation, or another amount, changed in the recipe"), Field("targetRatio", .number(0...1000), "without a recipe: grams of water, or of beverage for espresso, aimed for with each gram of coffee"), Field("grinder", .group(grinder)), Field("brewer", .group(brewer)), Field("water", .group(water)), Field("setup", .group(setup), "settings really used", fill: .value(.object([:]))),
+        Field("method", .choice(BrewMethod.allCases.map(\.rawValue)), required: true), Field("methodName", .text, "the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is"), Field("recipe", .group(recipe), "the whole recipe as it was followed that day, with the changes of a variation in it"), Field("variation", link, "the variation that was followed"), Field("changes", .list(.group([Field("name", .text, required: true), Field("from", .text), Field("to", .text)])), "what the variation, or another amount, changed in the recipe"), Field("targetRatio", .number(0...1000), "without a recipe: grams of water, or of beverage for espresso, aimed for with each gram of coffee"), Field("grinder", .group(grinder.filter { $0.key != photo.key })), Field("brewer", .group(brewer.filter { $0.key != photo.key })), Field("water", .group(water)), Field("setup", .group(setup), "settings really used", fill: .value(.object([:]))),
         Field("dose", .amount(0...500, "g")), Field("temperature", .amount(0...100, "°C")), Field("started", .moment, required: true), Field("duration", .amount(0...86400, "s"), required: true), Field("simulated", .flag, "true when readings came from the simulator. never treat it as a real brew"),
         Field("devices", .list(.group([Field("name", .text, required: true), Field("model", .text, required: true), Field("firmware", .text)]))),
         Field("finalWeight", .amount(-1000...10_000, "g"), "pour-over: water poured. espresso: beverage in the cup"), Field("ice", weighed, "in the server before the brew"), Field("addedWater", weighed, "put into the finished coffee"), Field("beverage", .amount(0...10_000, "g"), "beverage weighed by hand"), Field("cupWeight", .group([Field("vessel", link), Field("full", .amount(0...20_000, "g"), required: true), Field("empty", .amount(0...20_000, "g"), required: true)]), "how it was weighed"), Field("tds", .amount(0...40, "%"), "measured with a refractometer"), Field("tdsMeter", link),

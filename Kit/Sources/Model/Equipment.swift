@@ -16,6 +16,8 @@ public struct Grinder: Item {
     public var speedRange: Span?
     /// Only in files and brews from before accessories were things of their own.
     public var slowFeeder: String?
+    /// The person's own photo of it. Without one it is drawn.
+    public var pictures: [Picture]?
     public var notes: String?
     public var created = Date.now
     public var updated = Date.now
@@ -50,6 +52,8 @@ public struct Brewer: Item {
     public var abilities: Abilities?
     /// Only in files and brews from before accessories were things of their own.
     public var accessories: [String] = []
+    /// The person's own photo of it. Without one it is drawn.
+    public var pictures: [Picture]?
     public var notes: String?
     public var created = Date.now
     public var updated = Date.now

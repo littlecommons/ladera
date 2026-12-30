@@ -48,6 +48,29 @@
           "notes": {
             "type": "string"
           },
+          "pictures": {
+            "description": "the person's own photo of it. the app shows the first one instead of a drawing",
+            "items": {
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "or the jpeg or png itself, as base64",
+                  "type": "string"
+                },
+                "file": {
+                  "description": "name of the picture inside the zip, such as pictures/abc.jpg",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
           "rate": {
             "description": "g/s. beans per second, for a slow feeder",
             "maximum": 100,
@@ -241,6 +264,29 @@
           },
           "notes": {
             "type": "string"
+          },
+          "pictures": {
+            "description": "the person's own photo of it. the app shows the first one instead of a drawing",
+            "items": {
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "or the jpeg or png itself, as base64",
+                  "type": "string"
+                },
+                "file": {
+                  "description": "name of the picture inside the zip, such as pictures/abc.jpg",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
           },
           "size": {
             "type": "string"
@@ -2397,6 +2443,29 @@
           "notes": {
             "type": "string"
           },
+          "pictures": {
+            "description": "the person's own photo of it. the app shows the first one instead of a drawing",
+            "items": {
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "or the jpeg or png itself, as base64",
+                  "type": "string"
+                },
+                "file": {
+                  "description": "name of the picture inside the zip, such as pictures/abc.jpg",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
           "settingReference": {
             "description": "where zero is, and what a step means",
             "type": "string"
@@ -3860,6 +3929,29 @@
           },
           "notes": {
             "type": "string"
+          },
+          "pictures": {
+            "description": "the person's own photo of it. the app shows the first one instead of a drawing",
+            "items": {
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "or the jpeg or png itself, as base64",
+                  "type": "string"
+                },
+                "file": {
+                  "description": "name of the picture inside the zip, such as pictures/abc.jpg",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
           },
           "updated": {
             "format": "date-time",

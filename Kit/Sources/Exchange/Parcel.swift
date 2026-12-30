@@ -54,7 +54,7 @@ public struct Parcel: Sendable {
     public func variations(of recipe: UUID) -> [Variation] { variations.filter { $0.base.id == recipe } }
 
     /// Every picture its items show.
-    public var pictureIDs: [UUID] { (coffees.flatMap(\.pictures) + brews.flatMap(\.pictures)).map(\.id) }
+    public var pictureIDs: [UUID] { ItemKind.allCases.flatMap { k in self[k].flatMap { $0.shownPictures.map(\.id) } } }
 
     static func type(of kind: ItemKind) -> any Item.Type {
         switch kind { case .coffee: Coffee.self; case .recipe: Recipe.self; case .variation: Variation.self; case .accessory: Accessory.self; case .vessel: Vessel.self; case .brew: Brew.self; case .grinder: Grinder.self; case .brewer: Brewer.self; case .water: Water.self; case .collection: Collection.self; case .device: Device.self }

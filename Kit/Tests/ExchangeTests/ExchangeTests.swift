@@ -41,6 +41,7 @@ func full() throws -> Parcel {
     var t = Tasting(); t[.sweetness] = 8.5; t[.clarity] = 9; t.enjoyment = 9; t.words = ["lemon", "té, limón"]; t.hot = "floral"; brew.tasting = t; brew.tds = 1.38; brew.beverage = 208
     brew.pictures = [Picture()]; brew.notes = "one of the best.\nline two, with a comma"
     p.brews = [brew]; p.recordings[brew.id] = result.run.recording
+    p.brewers[0].pictures = [Picture()]
     for id in p.pictureIDs { p.pictures[id] = Pictures.prepare(picture()) }
     var shot = Recipe(name: "slow ramp", method: .espresso, dose: 18); shot.yield = 45; shot.source = Source(.ai)
     var stage = Step(.stage, name: "press", duration: 6); stage.pressure = Curve(along: .yield, [.init(0, 2), .init(20, 8.5)], tolerance: 0.4); stage.advance = .pressure; stage.advancePressure = 8
@@ -91,7 +92,7 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         #expect(try await store.all(Accessory.self).items.count == 3)
         #expect(brew.tasting == mine.brews[0].tasting && brew.events == mine.brews[0].events && brew.recipe == same(mine.brews[0].recipe!))
         #expect(try await store.recording(for: brew.id) == mine.recordings[brew.id])
-        #expect(try await store.pictureIDs().count == (zipped ? 2 : 0))
+        #expect(try await store.pictureIDs().count == (zipped ? 3 : 0))
         if zipped { #expect(try await store.picture(mine.coffees[0].pictures[0].id) == mine.pictures[mine.coffees[0].pictures[0].id]) }
         // And away again, all of it.
         try await store.apply(undo)
@@ -437,11 +438,12 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         let store = try Store(url: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).sqlite"))
         try await store.apply(try Importer.plan(try Exporter.zip(mine), into: Parcel()).changes())
         let undo = try await store.apply(Removal.changes(deleting: [coffee, brew, mine.recipes[0]], in: mine))
-        #expect(try await store.pictureIDs().isEmpty)
+        // The brewer is still there, and so is its photo.
+        #expect(try await store.pictureIDs() == Set(mine.brewers[0].shownPictures.map(\.id)))
         #expect(try await store.recording(for: brew.id) == nil)
         #expect(try await store.all(Coffee.self).items.count == 1)
         try await store.apply(undo)
-        #expect(try await store.pictureIDs().count == 2)
+        #expect(try await store.pictureIDs().count == 3)
         #expect(try await store.recording(for: brew.id) == mine.recordings[brew.id])
         #expect(try await store.item(Coffee.self, coffee.id)?.remaining == coffee.remaining)
     }

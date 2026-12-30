@@ -17,7 +17,16 @@ public protocol Item: Codable, Hashable, Identifiable, Sendable where ID == UUID
     var title: String { get }
 }
 
+/// Something to brew with that can have a photo of its own instead of its drawing.
+public protocol Pictured: Item { var pictures: [Picture]? { get set } }
+extension Grinder: Pictured {}
+extension Brewer: Pictured {}
+extension Accessory: Pictured {}
+extension Vessel: Pictured {}
+
 public extension Item {
+    /// Every picture it shows, the first one first.
+    var shownPictures: [Picture] { (self as? Coffee)?.pictures ?? (self as? Brew)?.pictures ?? (self as? any Pictured)?.pictures ?? [] }
     var isArchived: Bool { archived != nil }
 }
 

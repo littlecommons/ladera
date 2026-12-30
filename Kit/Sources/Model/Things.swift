@@ -81,6 +81,8 @@ public struct Accessory: Item {
     public var goesWith: [Link] = []
     /// It is used for every brew with those.
     public var isUsual = false
+    /// The person's own photo of it. Without one it is drawn.
+    public var pictures: [Picture]?
     public var notes: String?
     public var created = Date.now
     public var updated = Date.now
@@ -140,6 +142,8 @@ public struct Vessel: Item {
     public var grams: Double
     /// Read from a scale by the app. False when it was typed.
     public var isWeighed = false
+    /// The person's own photo of it. Without one it is drawn.
+    public var pictures: [Picture]?
     public var notes: String?
     public var created = Date.now
     public var updated = Date.now

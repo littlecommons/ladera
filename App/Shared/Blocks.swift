@@ -450,13 +450,6 @@ private struct Named: ViewModifier {
 
 // MARK: - Equipment
 
-/// The drawing of a thing.
-struct ThingPicture: View {
-    let item: any Item
-    let size: CGFloat
-    var body: some View { DrawingView(drawing: .of(item)).frame(width: size, height: size) }
-}
-
 /// Which grinder, brewer or water. What isn't chosen is only an outline.
 private struct EquipmentTile: View {
     let kind: ItemKind

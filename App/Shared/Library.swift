@@ -102,7 +102,7 @@ import SwiftUI
         return out
     }
 
-    private static func pictureIDs(_ item: any Item) -> [UUID] { ((item as? Coffee)?.pictures ?? (item as? Brew)?.pictures ?? []).map(\.id) }
+    private static func pictureIDs(_ item: any Item) -> [UUID] { item.shownPictures.map(\.id) }
 
     func archive(_ item: any Item, _ away: Bool = true) async {
         func put<T: Item>(_ item: T) async { var x = item; x.archived = away ? .now : nil; await save(x, saying: away ? "“\(item.title)” was archived" : "“\(item.title)” is back") }

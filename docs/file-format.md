@@ -590,6 +590,11 @@ A star means it is required.
 - `adjustableSpeed`: true or false
 - `speedRange`: group { low*: number in rpm, 0 to 5000, high*: number in rpm, 0 to 5000 }
 - `notes`: text
+- `pictures`: list of groups. the person's own photo of it. the app shows the first one instead of a drawing
+  - `id`: id
+  - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
+  - `data`: text. or the jpeg or png itself, as base64
+  - `caption`: text
 
 ### brewers
 
@@ -616,6 +621,11 @@ A star means it is required.
   - `hasGauge`: true or false
   - `most`: number in ml, 0 to 2000. the most it can make in one shot
 - `notes`: text
+- `pictures`: list of groups. the person's own photo of it. the app shows the first one instead of a drawing
+  - `id`: id
+  - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
+  - `data`: text. or the jpeg or png itself, as base64
+  - `caption`: text
 
 ### accessories
 
@@ -630,6 +640,11 @@ A star means it is required.
 - `goesWith`: list of groups. the grinder or brewer it belongs to { id: id, name*: text }
 - `isUsual`: true or false. used for every brew with those
 - `notes`: text
+- `pictures`: list of groups. the person's own photo of it. the app shows the first one instead of a drawing
+  - `id`: id
+  - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
+  - `data`: text. or the jpeg or png itself, as base64
+  - `caption`: text
 
 ### vessels
 
@@ -639,6 +654,11 @@ A star means it is required.
 - `grams`*: number in g, 0 to 10000. empty and dry
 - `isWeighed`: true or false. read from a scale by the app
 - `notes`: text
+- `pictures`: list of groups. the person's own photo of it. the app shows the first one instead of a drawing
+  - `id`: id
+  - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
+  - `data`: text. or the jpeg or png itself, as base64
+  - `caption`: text
 
 ### waters
 
