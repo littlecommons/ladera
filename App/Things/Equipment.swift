@@ -210,7 +210,11 @@ private struct BrewerEditor: View {
     @Environment(Library.self) private var library
     var body: some View {
         EditSheet(title: "brewer", thing: .brewer, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
-            Block("about it") { FactFields(fields: [.text("filter", $item.filter), .text("size", $item.size), .text("material", $item.material), .text("model", $item.model), .long("notes", $item.notes)]) }
+            VStack(alignment: .leading, spacing: 8) {
+                ChipChoice("how it lets the coffee out", selection: Binding(get: { item.drains }, set: { item.drain = $0 }), options: [(.open, "by itself"), (.valve, "with a valve"), (.onCup, "when it stands on a cup"), (.plunger, "with a plunger"), (nil, "not said")])
+                Text("a recipe can open and close a valve, or press, only on a brewer that does.").font(.footnote).foregroundStyle(.quiet)
+            }
+            Block("about it") { FactFields(fields: (item.drains == nil || item.drains == .open ? [] : [.number("holds while closed", "g", Binding(get: { item.room }, set: { item.holds = $0 }))]) + [.text("filter", $item.filter), .text("size", $item.size), .text("material", $item.material), .text("model", $item.model), .long("notes", $item.notes)]) }
         }
     }
 }

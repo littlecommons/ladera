@@ -31,6 +31,10 @@ public struct Brew: Item {
     public var devices: [BrewDevice] = []
     /// Last settled weight on the scale: water poured, or beverage for espresso.
     public var finalWeight: Double?
+    /// In the server before the brew.
+    public var ice: Weighed?
+    /// Put into the finished coffee.
+    public var addedWater: Weighed?
     /// Beverage in the cup, weighed by the person. For pour-over the scale can't know it.
     public var beverage: Double?
     /// How it was weighed, when a vessel with a known weight was used.
@@ -60,10 +64,20 @@ public struct Brew: Item {
         guard let tds, let dose, dose > 0, let out = beverage ?? (method.weighsBeverage ? finalWeight : nil) else { return nil }
         return tds * out / dose
     }
+    /// All the water for each gram of coffee: poured, ice, and added afterwards. For espresso, the beverage.
     public var ratio: Double? {
         guard let dose, dose > 0, let w = method.weighsBeverage ? (beverage ?? finalWeight) : finalWeight else { return nil }
-        return w / dose
+        return (w + besides) / dose
     }
+    /// Grams of ice and of water added afterwards.
+    public var besides: Double { method.weighsBeverage ? 0 : (ice?.grams ?? 0) + (addedWater?.grams ?? 0) }
+}
+
+/// Grams that were read from the scale, or only what the recipe or the person says.
+public struct Weighed: Codable, Hashable, Sendable {
+    public var grams: Double
+    public var isMeasured: Bool
+    public init(_ grams: Double, isMeasured: Bool) { self.grams = grams; self.isMeasured = isMeasured }
 }
 
 public struct BrewCoffee: Codable, Hashable, Sendable {

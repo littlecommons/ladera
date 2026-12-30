@@ -54,17 +54,19 @@ public struct Preset: Identifiable, Sendable {
     // MARK: Brewers
 
     public static let brewers: [Preset] = {
-        func brewer(_ n: Int, _ name: String, _ also: String = "", size: String? = nil, filter: String? = nil, material: String? = nil, notes: String? = nil) -> Preset {
-            var b = Brewer(name: name, use: .filter); b.id = Seeds.id(2000 + n); b.model = name; b.size = size; b.filter = filter; b.material = material; b.notes = notes; return Preset(item: b, also: also + " dripper")
+        func brewer(_ n: Int, _ name: String, _ also: String = "", size: String? = nil, filter: String? = nil, material: String? = nil, drain: Brewer.Drain? = .open, holds: Double? = nil, notes: String? = nil) -> Preset {
+            var b = Brewer(name: name, use: .filter); b.id = Seeds.id(2000 + n); b.model = name; b.size = size; b.filter = filter; b.material = material; b.drain = drain; b.holds = holds; b.notes = notes; return Preset(item: b, also: also + " dripper")
         }
+        let folds = "takes cone paper, or wave paper, which drains faster"
         return [
             brewer(1, "Hario V60 01", "cone", size: "01", filter: "V60 paper 01"), brewer(2, "Hario V60 02", "cone", size: "02", filter: "V60 paper 02"), brewer(3, "Hario V60 03", "cone", size: "03", filter: "V60 paper 03"),
-            brewer(4, "Hario Switch 02", "cone valve immersion", size: "02", filter: "V60 paper 02"), brewer(5, "Hario Switch 03", "cone valve immersion", size: "03", filter: "V60 paper 03"),
+            brewer(4, "Hario Switch 02", "cone valve immersion", size: "02", filter: "V60 paper 02", drain: .valve, holds: 200), brewer(5, "Hario Switch 03", "cone valve immersion", size: "03", filter: "V60 paper 03", drain: .valve, holds: 360),
             brewer(10, "Kalita Wave 155", "flat bottom", size: "155", filter: "Wave paper 155"), brewer(11, "Kalita Wave 185", "flat bottom", size: "185", filter: "Wave paper 185"),
-            brewer(20, "Origami S", size: "S", notes: "takes cone or wave paper"), brewer(21, "Origami M", size: "M", notes: "takes cone or wave paper"),
-            brewer(30, "Chemex 3 cup", size: "3 cup", filter: "Chemex paper", material: "glass"), brewer(31, "Chemex 6 cup", size: "6 cup", filter: "Chemex paper", material: "glass"), brewer(32, "Chemex 8 cup", size: "8 cup", filter: "Chemex paper", material: "glass"),
-            brewer(40, "AeroPress", "plunger immersion", filter: "AeroPress paper"), brewer(41, "AeroPress XL", "plunger immersion", size: "XL", filter: "AeroPress XL paper"),
-            brewer(50, "Clever Dripper", "immersion"),
+            brewer(20, "Origami S", size: "S", notes: folds), brewer(21, "Origami M", size: "M", notes: folds),
+            brewer(30, "Chemex 3 cup", size: "3 cup", filter: "Chemex paper for 3 cups", material: "glass"), brewer(31, "Chemex 6 cup", size: "6 cup", filter: "Chemex paper", material: "glass"), brewer(32, "Chemex 8 cup", size: "8 cup", filter: "Chemex paper", material: "glass"), brewer(33, "Chemex 10 cup", size: "10 cup", filter: "Chemex paper", material: "glass"),
+            brewer(70, "Melitta 1x2", "wedge cone number 2", size: "2", filter: "wedge paper number 2"), brewer(71, "Melitta 1x4", "wedge cone number 4", size: "4", filter: "wedge paper number 4"),
+            brewer(50, "Clever Dripper", "immersion valve wedge", drain: .onCup, notes: "opens when it stands on a cup. wedge paper: number 2 for the one with 300 ml, number 4 for 500 ml"),
+            brewer(40, "AeroPress", "plunger immersion", filter: "AeroPress paper", drain: .plunger), brewer(42, "AeroPress Go", "plunger immersion travel", size: "Go", filter: "AeroPress paper", drain: .plunger, holds: 235), brewer(41, "AeroPress XL", "plunger immersion", size: "XL", filter: "AeroPress XL paper", drain: .plunger),
             brewer(60, "Orea O1", "flat bottom", size: "O1", filter: "155 or small flat paper", material: "plastic"), brewer(61, "Orea O2", "flat bottom", size: "O2", filter: "185 or large flat paper", material: "plastic"), brewer(62, "Orea V4", "flat bottom"),
         ]
     }()

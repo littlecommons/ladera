@@ -32,6 +32,20 @@ public struct Brewer: Item {
     public var name: String
     public var use: Use = .filter
     public var model, material, size, filter, basket: String?
+    /// How the coffee leaves a brewer, which decides what recipes work on it. Nil until somebody said so.
+    public enum Drain: String, Codable, CaseIterable, Sendable {
+        /// By itself, from the first drop.
+        case open
+        /// It can be opened and closed.
+        case valve
+        /// It holds everything until it stands on a cup.
+        case onCup
+        /// A plunger pushes it out.
+        case plunger
+    }
+    public var drain: Drain?
+    /// Grams of water it takes while nothing runs out. Only for one that can hold it back.
+    public var holds: Double?
     /// What a machine can do. Nil until somebody said so.
     public var abilities: Abilities?
     /// Only in files and brews from before accessories were things of their own.

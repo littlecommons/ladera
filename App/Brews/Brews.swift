@@ -169,6 +169,7 @@ struct BrewPage: View {
                         tasting(b)
                         NextSteps(brew: b, compare: { navigator.open(BrewsScreen.Place.compare([$0, b.id])) }) { navigator.brew($0) }
                     }
+                    LaterWater(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } }))
                     if !b.method.weighsBeverage, b.beverage == nil { CupButton(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } })) }
                     if !b.pictures.isEmpty { PictureStrip(pictures: b.pictures) }
                     if let n = b.notes { Block("notes") { Text(n) } }

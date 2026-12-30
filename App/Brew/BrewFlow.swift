@@ -105,7 +105,7 @@ struct PrepareScreen: View {
                     AlsoUsed(setup: $plan.setup)
                     source
                     automatic
-                    if let problems = plan.used.map({ $0.problems() + (library.brewer(plan.brewer)?.misfits($0) ?? []) }), !problems.isEmpty {
+                    if let problems = plan.used.map({ r in r.problems() + (library.brewer(plan.brewer).map { $0.fitting(r) == nil ? $0.misfits(r) : [] } ?? []) }), !problems.isEmpty {
                         VStack(alignment: .leading, spacing: 4) { ForEach(problems, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.subheadline) } }.foregroundStyle(.alert)
                     }
                 }
@@ -213,11 +213,17 @@ struct PrepareScreen: View {
             DialRow { isLarge in
                 NumberDial(name: "coffee", unit: "g", value: $plan.dose, step: 0.1, usual: library.usualDose(plan.coffee), tone: .soft, isWide: isLarge)
                 if plan.whole?.output != nil {
-                    let ratio = plan.dose.flatMap { d in plan.output.flatMap { d > 0 && $0 > 0 ? "1:\(Say.number($0 / d))" : nil } }
+                    let ratio = plan.dose.flatMap { d in plan.output.flatMap { d > 0 && $0 > 0 ? "1:\(Say.number(($0 + plan.besides) / d))" : nil } }
                     NumberDial(name: plan.method.weighsBeverage ? "cup" : "water", unit: "g", value: $plan.output, step: plan.method.weighsBeverage ? 1 : 5, aside: ratio, tone: .water, isWide: isLarge)
                 }
                 if plan.recipe == nil { NumberDial(name: "target ratio", unit: "", value: $plan.ratio, step: plan.method.weighsBeverage ? 0.1 : 0.5, usual: plan.method.weighsBeverage ? 2 : 16, tone: .water, isWide: isLarge, lead: "1:") }
                 if plan.recipe != nil, asks.temperature { heat(isLarge) }
+            }
+            if !plan.method.weighsBeverage, plan.iceNow != nil || plan.addedNow != nil {
+                DialRow { isLarge in
+                    if plan.iceNow != nil { NumberDial(name: "ice in the server", unit: "g", value: $plan.iceNow, step: 5, isWide: isLarge || plan.addedNow == nil) }
+                    if plan.addedNow != nil { NumberDial(name: "water added after", unit: "g", value: $plan.addedNow, step: 5, isWide: isLarge || plan.iceNow == nil) }
+                }
             }
             if let aim = plan.aim {
                 HStack(spacing: 12) {
@@ -234,11 +240,15 @@ struct PrepareScreen: View {
                     if asks.pressure { NumberDial(name: "pressure", unit: "bar", value: $plan.setup.pressure, step: 0.5, usual: 9, isWide: isLarge) }
                 }
             }
+            // Hot water running over is worth a word right here.
+            if let r = plan.used, let b = library.brewer(plan.brewer), b.fitting(r) != nil, let why = b.misfits(r).first { Label(why, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(.alert).padding(.vertical, 4) }
             FlowRow {
+                if let r = plan.used, let fit = library.brewer(plan.brewer)?.fitting(r) { Button("make it \(Say.number(fit.output)) g, so it fits") { withAnimation { plan.output = fit.output; plan.dose = fit.dose } } }
+                if plan.recipe == nil, !plan.method.weighsBeverage { if plan.ice == nil { Button("brew it on ice", systemImage: "plus") { withAnimation { plan.ice = 100 } } } else { Button("no ice", systemImage: "minus") { withAnimation { plan.ice = nil } } } }
                 if let g = scale?.grams, scale?.isFresh() == true, g > 4, g < 80, abs(g - (plan.dose ?? 0)) > 0.05 { Button("use \(Say.grams(g)) from the scale", systemImage: "scalemass") { plan.dose = (g * 10).rounded() / 10 } }
                 if let d = plan.dose, d > 0, let out = plan.output, let r = plan.whole, let whole = r.output {
                     let kept = (d * whole / r.dose).rounded()
-                    if abs(kept - out) >= 1, abs(d - r.dose) > 0.05 { Button("\(Say.number(kept)) g keeps 1:\(Say.number(whole / r.dose))") { withAnimation { plan.output = kept } } }
+                    if abs(kept - out) >= 1, abs(d - r.dose) > 0.05 { Button("\(Say.number(kept)) g keeps 1:\(Say.number(r.ratio ?? whole / r.dose))") { withAnimation { plan.output = kept } } }
                     else if plan.amount != nil { Button("back to \(Say.number(whole)) g") { withAnimation { plan.amount = nil } } }
                 }
             }
@@ -362,17 +372,18 @@ private struct LiveScreen: View {
     private struct Big { var name: String, detail: String?, isNow: Bool, act: () -> Void }
     private var big: Big? {
         let g = session.guide, isShot = session.plan.method.weighsBeverage
+        if session.phase == .ready, session.isTakingIce { return Big(name: "the ice is in", detail: session.iceReading.map { "\(Say.weight($0)) g, weighed" } ?? session.iceWanted.map { "not weighed, so \(Say.number($0)) g are written down" }, isNow: session.iceReading != nil) { session.takeIce() } }
         if session.phase == .ready { return session.startsByHand ? Big(name: "start", detail: g.isArriving ? isShot ? "counts from the first pressure" : "counts from the first water" : nil, isNow: true) { session.start() } : nil }
         guard session.phase == .running else { return nil }
         if let t = g.ended { return Big(name: "end at \(Say.clock(t))", detail: g.total.map { _ in isShot ? "when it stopped" : "when it was lifted" }, isNow: true) { session.finish() } }
         if session.recipe != nil, g.next != nil, g.moment != .stop {
-            return session.auto.steps ? nil : Big(name: "next", detail: g.next.map { LiveWords.short($0.step) ?? "the next step" }, isNow: g.isDue) { session.next() }
+            return session.auto.steps ? nil : Big(name: "next", detail: g.next.map { LiveWords.short($0.step, on: g.drain) ?? "the next step" }, isNow: g.isDue) { session.next() }
         }
         return session.auto.ends && session.hasScale ? nil : Big(name: "end", detail: nil, isNow: g.moment == .stop || g.hasReached) { session.finish() }
     }
     /// Its room stays the same through the brew, so the picture doesn't jump.
     private var needsBig: Bool {
-        session.phase == .ready ? session.startsByHand : session.recipe != nil && !session.auto.steps || !session.auto.ends || !session.hasScale
+        session.phase == .ready ? session.startsByHand || session.isTakingIce : session.recipe != nil && !session.auto.steps || !session.auto.ends || !session.hasScale
     }
     private func bigButton(_ b: Big, isWide: Bool) -> some View {
         Button(action: b.act) {
@@ -407,7 +418,7 @@ private struct LiveScreen: View {
             } else {
                 if big?.name != "end" { control("end", "stop.fill") { isAsking = true } }
                 if session.guide.moment == .drawdown { control("drained", "checkmark") { session.markDrained() } }
-                else if session.guide.moment == .handsOn { control("let go", "hand.raised.slash") { session.guide.step?.kind == .handsOn && session.guide.left != nil ? session.next() : session.swirlDone() } }
+                else if session.guide.moment == .handsOn { let isBrewer = session.guide.action?.movesValve == true || session.guide.action == .press; if !isBrewer || big == nil { control(isBrewer ? "did it" : "let go", isBrewer ? "checkmark" : "hand.raised.slash") { session.guide.step?.kind == .handsOn && session.guide.left != nil ? session.next() : session.swirlDone() } } }
                 else if !session.plan.method.weighsBeverage { control("swirl", "arrow.trianglehead.2.clockwise") { session.swirl() } }
                 if session.recipe != nil, session.auto.steps, session.guide.moment != .drawdown, session.guide.moment != .handsOn { control("next", "forward.end.fill") { session.next() } }
             }
@@ -512,6 +523,7 @@ extension BrewPlan {
         if let t = b.temperature, t != temperature { parts.append("\(Say.number(t)) °C") }
         if let d = b.dose, let mine = dose, abs(d - mine) > 0.25 { parts.append(Say.grams(d)) }
         if let w = b.recipe?.output, w != output { parts.append("\(Say.grams(w)) \(method.weighsBeverage ? "in the cup" : "water")") }
+        if !method.weighsBeverage, let i = b.ice?.grams, abs(i - (iceNow ?? 0)) > 3 { parts.append("\(Say.number(i)) g of ice") }
         if recipe == nil, let r = b.targetRatio, r != ratio { parts.append("1:\(Say.number(r))") }
         if let v = b.setup.speed, v != setup.speed { parts.append("\(Say.number(v, 0)) rpm") }
         if let g = b.grinder, g.id != grinder { parts.append(g.name) }

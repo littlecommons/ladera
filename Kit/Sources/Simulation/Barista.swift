@@ -57,10 +57,12 @@ public struct Barista: Sendable {
         flow += (wanted - flow) * min(dt * 5.5, 1)
         if wanted == 0, flow < 0.08 { flow = 0 }
         water += max(flow, 0) * dt
-        if flow > 0.5 { lastPourEnd = g.clock }
+        // Nothing drains while the valve is closed.
+        if flow > 0.5 || g.isClosed == true { lastPourEnd = g.clock }
         // Hands on the dripper: the scale feels pulls, lifts and landings.
         var pull = 0.0
-        if g.moment == .handsOn { pull = -(140 + 60 * sin(g.clock * 7)) * min(reacting * 5, 1); let left = g.left ?? 3.4 - reacting; if left < 0.35 { pull *= max(left, 0) / 0.35 } }
+        // A valve is a small nudge. Pressing happens with the cup off the scale.
+        if g.moment == .handsOn, g.action?.movesValve == true { pull = reacting < 1 ? -14 : 0 } else if g.moment == .handsOn, g.action == .press { pull = -(vessel * 0.8) } else if g.moment == .handsOn { pull = -(140 + 60 * sin(g.clock * 7)) * min(reacting * 5, 1); let left = g.left ?? 3.4 - reacting; if left < 0.35 { pull *= max(left, 0) / 0.35 } }
         if let at = habits.liftsAt, g.clock > at, g.clock < at + 2.2 { pull = -190 }
         if g.moment == .drawdown || g.moment == .free && water > (g.target ?? 240) - 4, let end = lastPourEnd, g.clock > end + habits.drains { pull = -(vessel * 0.32 + 40) }
         lifted += (pull - lifted) * min(dt * 16, 1)

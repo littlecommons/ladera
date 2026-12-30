@@ -82,7 +82,8 @@ public struct Analysis: Sendable, Hashable {
         pours = beverage ? [] : Self.measure(detected, on: curve, recipe: brew.recipe)
         stages = beverage ? Self.stages(brew, recording, curve) : []
         metrics = beverage ? Self.shot(brew, recording, curve) : Self.pourOver(brew, pours, curve)
-        if let r = brew.ratio { metrics.append(Metric("ratio", "ratio", r, "", .calculated, how: beverage ? "beverage in the cup divided by dry coffee" : "water poured divided by dry coffee", planned: brew.recipe?.ratio)) }
+        if let r = brew.ratio { metrics.append(Metric("ratio", "ratio", r, "", .calculated, how: beverage ? "beverage in the cup divided by dry coffee" : brew.besides > 0 ? "all the water divided by dry coffee: poured, \([brew.ice.map { _ in "ice" }, brew.addedWater.map { _ in "added afterwards" }].compactMap { $0 }.joined(separator: " and "))" : "water poured divided by dry coffee", planned: brew.recipe?.ratio)) }
+        if brew.besides > 0, let w = brew.finalWeight, let d = brew.dose, d > 0 { metrics.append(Metric("pouredRatio", "ratio through the coffee", w / d, "", .calculated, how: "only the water that was poured, divided by dry coffee", planned: brew.recipe?.pouredRatio)) }
         if let e = brew.extraction { metrics.append(Metric("extraction", "extraction yield", e, "%", .calculated, how: "measured strength (TDS)\(brew.tdsMeter.map { " from \($0.name)" } ?? "") times the coffee in the cup, divided by dry coffee")) }
     }
 
@@ -190,6 +191,10 @@ public struct Analysis: Sendable, Hashable {
     private static func pourOver(_ brew: Brew, _ pours: [PourMeasure], _ curve: [CurvePoint]) -> [Metric] {
         var m = [Metric("time", "total time", brew.duration, "s", .measured, how: "from the first water to the end of the brew", planned: brew.recipe?.time?.middle)]
         if let w = brew.finalWeight { m.append(Metric("water", "water poured", w, "g", .measured, how: "weight added to the scale, without the stretches when the dripper was held", planned: brew.recipe?.water)) }
+        // Ice that nobody weighed is still in the cup. It counts as planned, and says so.
+        for (id, name, w, planned) in [("ice", "ice", brew.ice, brew.recipe?.ice), ("addedWater", "water added after", brew.addedWater, brew.recipe?.addedWater)] {
+            if let w { m.append(Metric(id, name, w.grams, "g", w.isMeasured ? .measured : .interpreted, how: w.isMeasured ? "read from the scale" : "taken from what you planned. it wasn't weighed here", planned: planned)) }
+        }
         if let b = brew.beverage {
             let how = brew.cupWeight.map { "the full \($0.vessel?.name ?? "cup"), \(Words.number($0.full)) g, less \(Words.number($0.empty)) g empty" }
             m.append(Metric("beverage", "coffee in the cup", b, "g", how == nil ? .measured : .calculated, how: how ?? "typed in after the brew"))

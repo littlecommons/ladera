@@ -1,17 +1,19 @@
 import AVFoundation
 import Brewing
 import CoreHaptics
+import Model
 import SwiftUI
 
 /// Turns what the brew engine says into short sounds, taps and, when wanted, words.
 final class Cues: NSObject {
     private let preferences: Preferences
+    private let drain: Brewer.Drain?
     private var players: [String: AVAudioPlayer] = [:]
     private var haptics: CHHapticEngine?
     private lazy var voice = AVSpeechSynthesizer()
 
-    init(_ preferences: Preferences) {
-        self.preferences = preferences
+    init(_ preferences: Preferences, drain: Brewer.Drain? = nil) {
+        self.preferences = preferences; self.drain = drain
         super.init()
         if preferences.sounds || preferences.voice {
             // Heard over music, and with the phone on silent: these are part of the brew and can be turned off.
@@ -25,7 +27,7 @@ final class Cues: NSObject {
     func play(_ cue: Cue) {
         if let s = Self.sound(cue), preferences.sounds { ring(s) }
         if preferences.taps { tap(Self.pattern(cue)) }
-        guard let words = Self.words(cue) else { return }
+        guard let words = Self.words(cue, on: drain) else { return }
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: words) }
         else if preferences.voice {
             voice.stopSpeaking(at: .immediate)
@@ -34,13 +36,13 @@ final class Cues: NSObject {
         }
     }
 
-    static func words(_ cue: Cue) -> String? {
+    static func words(_ cue: Cue, on drain: Brewer.Drain? = nil) -> String? {
         switch cue {
         case .ready: "pour when you're ready"
         case .pour(let g): g.map { "pour to \(Say.number($0))" } ?? "pour"
         case .stopPouring, .yieldReached: "stop"
         case .soon(3): "get ready"
-        case .handsOn(let a, _): a == .other ? "hands on" : a.rawValue
+        case .handsOn(let a, _): a.words(on: drain)
         case .handsOff: "let go"
         case .drawdown: "let it drain"
         case .stage(let name): name

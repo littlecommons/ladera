@@ -29,11 +29,12 @@ public enum AssistantGuide {
     4. A step's "target" is the TOTAL on the scale when the step is done, not what that step adds. In a 240 g pour-over with three pours it could be 50, 150, 240.
     5. In pour-over, weight is water poured. In espresso, weight is beverage in the cup.
     6. Swirls and stirs are steps of their own, kind "handsOn", with a "duration" of 5 to 10 seconds, placed after a pour. Nobody can pour during them.
-    7. Leave out what you don't know. Never invent tasting notes, dates, minerals, grind settings or results.
-    8. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.
-    9. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
-    10. A grind setting only means something for one grinder with one burr set. Always name both.
-    11. When I want one of my recipes with small changes, for a coffee or a day of a calendar, write a variation and not another recipe. “base” names my recipe. Everything you leave out stays as the recipe has it. If you aren't sure which recipe I mean, ask.
+    7. “water” is what is poured over the coffee, and the pours add up to it. Ice in the server goes in “ice”, and water put into the finished coffee in “addedWater”. The ratio counts all three. Opening or closing a valve is a "handsOn" step with "action": "openValve" or "closeValve". A pour with cooler or hotter water than the rest says so in its own "temperature".
+    8. Leave out what you don't know. Never invent tasting notes, dates, minerals, grind settings or results.
+    9. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.
+    10. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
+    11. A grind setting only means something for one grinder with one burr set. Always name both.
+    12. When I want one of my recipes with small changes, for a coffee or a day of a calendar, write a variation and not another recipe. “base” names my recipe. Everything you leave out stays as the recipe has it. If you aren't sure which recipe I mean, ask.
     """
 
     static let example = """
@@ -134,7 +135,7 @@ public enum AssistantGuide {
             let can = [a.setsTemperature ? "temperature" + span(a.temperature, "°C") : nil, a.setsPressure ? "pressure" + span(a.pressure, "bar") : nil, a.setsFlow ? "flow" : nil, a.setsPreinfusion ? "pre-infusion" + span(a.preinfusion, "s") : nil].compactMap(\.self)
             return "espresso machine" + (a.isLever ? ", lever" : "") + (can.isEmpty ? ", nothing can be set" : ", can set " + can.joined(separator: ", ")) + (a.most.map { ", at most \(Checker.tidy($0)) ml in a shot" } ?? "")
         }
-        return p.brewers.filter { !$0.isArchived }.map { "\($0.name) (\($0.isMachine ? machine($0) : "brewer"))" }
+        return p.brewers.filter { !$0.isArchived }.map { "\($0.name) (\($0.isMachine ? machine($0) : "brewer" + ($0.drains.flatMap { [.valve: ", opens and closes", .onCup: ", holds water until it stands on a cup", .plunger: ", pressed with a plunger"][$0] } ?? "") + ($0.room.map { ", holds \(Words.number($0, 0)) g while closed" } ?? "")))" }
             + p.grinders.filter { !$0.isArchived }.map { "\($0.name) (grinder\($0.burrs.map { ", burrs \($0)" } ?? ""))" }
             + p.accessories.filter { !$0.isArchived && $0.isForBrewing }.map { a in "\(a.name) (\(a.use == .slowFeeder ? "slow feeder" : a.use == .puckScreen ? "puck screen" : a.use.rawValue)\(a.setting.map { ", usually at \($0)" } ?? ""))" }
     }

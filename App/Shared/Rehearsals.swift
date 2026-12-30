@@ -15,6 +15,8 @@ import SwiftUI
 ///                        -graph, -no-graph
 ///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection, add, classics,
 ///                        machine, accessory, vessel, new-variation, cup, ask; -n which one
+///   -classic n           adds classic recipe n of the ways to pour and uses it for -brew, -open recipe and -sheet recipe; -ice stays while the ice goes in
+///   -brewer name         adds that brewer from the list and uses it in the classic recipe
 ///   -on-scale 614.2      what a pretend scale says on the pages that weigh something
 ///   -look dark           light or dark for this start only
 ///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test
@@ -47,6 +49,7 @@ nonisolated enum Rehearsals {
         }
     }
 
+    @MainActor private static func classic(_ library: Library) -> Recipe? { value("-classic").flatMap(Int.init).flatMap { Classic.ways.indices.contains($0) ? library.recipe(Classic.ways[$0].id) : nil } }
     /// The editors, straight away.
     @MainActor @ViewBuilder static func sheet(_ name: String, _ library: Library) -> some View {
         let p = library.parcel, n = value("-n").flatMap(Int.init) ?? 0
@@ -56,6 +59,9 @@ nonisolated enum Rehearsals {
         case "bag": if let b = p.coffees.first(where: { !$0.bags.isEmpty })?.bags.first { BagEditor(bag: b, isNew: false) { _ in } }
         case "divide": if let b = p.coffees.flatMap(\.bags).first(where: { ($0.loose ?? 0) > 60 }) { DivideSheet(bag: b) { _ in } }
         case "new-recipe": RecipeEditor(recipe: .starter(BrewMethod.allCases[min(n, BrewMethod.allCases.count - 1)]), isNew: true)
+        case "recipe" where classic(library) != nil: RecipeEditor(recipe: classic(library)!, isNew: false)
+        case "later-water": LaterWaterSheet(wanted: 60) { _ in }
+        case "brewer": if let b = p.brewers.first(where: { !$0.isMachine }) { ThingEditor(item: b) }
         case "recipe": if p.recipes.indices.contains(n) { RecipeEditor(recipe: p.recipes[n], isNew: false) }
         case "step": if p.recipes.indices.contains(n), let s = p.recipes[n].steps.first { StepEditor(step: s, method: p.recipes[n].method) { _ in } }
         case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
@@ -83,13 +89,18 @@ nonisolated enum Rehearsals {
     @MainActor static func run(library: Library, navigator: Navigator, preferences: Preferences) async {
         #if DEBUG
         if has("-demo"), library.parcel.brews.isEmpty { await Demo.fill(library) }
+        if let n = value("-classic").flatMap(Int.init), Classic.ways.indices.contains(n) {
+            var r = Classic.ways[n].recipe; r.created = .now
+            if let b = value("-brewer").flatMap({ name in Preset.brewers.first { $0.name == name.replacing("_", with: " ") } }) { await library.save(b.item as! Brewer); r.setup.brewer = Link(id: b.id, name: b.name) }
+            await library.save(r)
+        }
         if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
         if has("-brew") || has("-auto") { let auto: Automatic = has("-auto") ? .all : .none; preferences.autoPour = auto; preferences.autoShot = auto; preferences.hasChosenAutomatic = !has("-ask-auto") }
         if has("-brew") { preferences.showsGraph = has("-graph"); preferences.showsGraphFreely = !has("-no-graph") }
         if let s = value("-sheet") { navigator.rehearsed = .init(id: s) }
         if let p = value("-import"), let d = FileManager.default.contents(atPath: p) { navigator.importing = .init(data: d) }
         if let n = value("-brew").flatMap(Int.init) {
-            let all = library.parcel.recipes
+            var all = library.parcel.recipes; if let c = classic(library) { all[n < all.count ? n : 0] = c }
             var plan = BrewPlan(recipe: all.indices.contains(n) ? all[n] : nil, in: library); plan.source = has("-clock") ? .clock : .simulated
             if !all.indices.contains(n), let m = value("-method").flatMap(BrewMethod.init(rawValue:)) { plan.method = m }
             if let r = value("-ratio").flatMap(Double.init) { plan.recipe = nil; plan.variation = nil; plan.ratio = r; plan.dose = plan.dose ?? 15 }
@@ -101,6 +112,7 @@ nonisolated enum Rehearsals {
             case "coffee": if let c = library.parcel.coffees.first { navigator.open(CoffeesScreen.Place.coffee(c.id)) }
             case "bag": if let c = library.parcel.coffees.first(where: { !$0.bags.isEmpty }) { navigator.open(BagPlace(coffee: c.id, bag: c.bags[0].id)) }
             case "kinds": navigator.open(SettingsScreen.Place.kinds)
+            case "recipe" where classic(library) != nil: navigator.open(RecipesScreen.Place.recipe(classic(library)!.id))
             case "recipe": if let r = library.parcel.recipes.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(RecipesScreen.Place.recipe(r.id)) }
             case "variation": if let v = library.parcel.variations.first { navigator.open(RecipesScreen.Place.variation(v.id)) }
             case "brew": if let b = library.parcel.brews.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(BrewsScreen.Place.brew(b.id)) }

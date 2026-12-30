@@ -130,6 +130,8 @@ struct UsedFields: View {
     @Binding var brew: Brew
     @Environment(Library.self) private var library
     @State private var isChoosing = false
+    /// A number that is typed was not read from the scale any more.
+    private func grams(_ w: Binding<Weighed?>) -> Binding<Double?> { Binding(get: { w.wrappedValue?.grams }, set: { if $0 != w.wrappedValue?.grams { w.wrappedValue = $0.map { Weighed($0, isMeasured: false) } } }) }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             PageField("coffee", value: brew.coffee?.name) { isChoosing = true }
@@ -139,6 +141,22 @@ struct UsedFields: View {
             DialRow { isLarge in
                 NumberDial(name: "dose", unit: "g", value: $brew.dose, step: 0.1, usual: library.usualDose(brew.coffee?.id), tone: .soft, isWide: isLarge)
                 NumberDial(name: "temperature", unit: "°C", value: $brew.temperature, step: 1, usual: brew.recipe?.temperature ?? 93, isWide: isLarge)
+            }
+            if !brew.method.weighsBeverage {
+                let ice = grams($brew.ice), added = grams($brew.addedWater)
+                if brew.ice != nil || brew.addedWater != nil {
+                    DialRow { isLarge in
+                        if brew.ice != nil { NumberDial(name: "ice in the server", unit: "g", value: ice, step: 1, isWide: isLarge || brew.addedWater == nil) }
+                        if brew.addedWater != nil { NumberDial(name: "water added after", unit: "g", value: added, step: 1, isWide: isLarge || brew.ice == nil) }
+                    }
+                }
+                if brew.ice == nil || brew.addedWater == nil {
+                    FlowRow {
+                        if brew.ice == nil { Button("it was on ice", systemImage: "plus") { withAnimation { brew.ice = Weighed(brew.recipe?.ice ?? 100, isMeasured: false) } } }
+                        if brew.addedWater == nil { Button("i added water after", systemImage: "plus") { withAnimation { brew.addedWater = Weighed(brew.recipe?.addedWater ?? 50, isMeasured: false) } } }
+                    }
+                    .buttonStyle(ChipButton(rest: Theme.block))
+                }
             }
             GrindDial(grind: $brew.setup.grind, usual: brew.recipe?.setup.grind)
             EquipmentBlock(choices: SetupChoices(setup: $brew.setup, grinder: Binding(get: { brew.grinder?.id }, set: { brew.grinder = library.grinder($0) }), brewer: Binding(get: { brew.brewer?.id }, set: { brew.brewer = library.brewer($0) }), water: Binding(get: { brew.water?.id }, set: { brew.water = library.water($0) }), library: library, isShot: brew.method.weighsBeverage)).padding(.top, 16)
@@ -261,7 +279,7 @@ struct WhatHappened: View {
     }
     static func say(_ e: BrewEvent, _ b: Brew) -> String {
         switch e.kind {
-        case .step: e.text ?? e.step.flatMap { i in b.recipe.flatMap { $0.steps.indices.contains(i) ? $0.steps[i] : nil } }.map { $0.name ?? ($0.kind == .handsOn ? ($0.action ?? .swirl).rawValue : $0.kind == .drawdown ? "draining" : $0.kind.rawValue) } ?? "next step"
+        case .step: e.text ?? e.step.flatMap { i in b.recipe.flatMap { $0.steps.indices.contains(i) ? $0.steps[i] : nil } }.map { $0.name ?? ($0.kind == .handsOn ? RecipeWords.step($0, on: b.brewer?.drains) : $0.kind == .drawdown ? "draining" : $0.kind.rawValue) } ?? "next step"
         case .tare: "set to zero"
         case .skipped: "went on to the next step early"
         case .handsOnStart: "hands on the brewer"
@@ -337,6 +355,7 @@ struct AfterBrew: View {
                             Text(BrewWords.numbers(b)).font(.serif(.title3))
                         }
                         let mine = Binding(get: { brew ?? b }, set: { brew = $0 })
+                        LaterWater(brew: mine)
                         TastingFields(tasting: mine.tasted, coffee: b.coffee?.id)
                         if !b.method.weighsBeverage { CupButton(brew: mine) }
                         NextSteps(brew: b) { p in Task { await save(); again(p) } }

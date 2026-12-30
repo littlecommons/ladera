@@ -25,7 +25,7 @@ struct LiveView: View {
                     } else if session.plan.method.weighsBeverage {
                         ShotPicture(now: now, session: session, place: place)
                     } else {
-                        PourPicture(now: now, place: place, isStill: isStill, startsByHand: session.startsByHand, hasScale: session.hasScale, stage: LiveWords.stage(session.guide, session.run.plan.map(\.step)))
+                        PourPicture(now: now, place: place, isStill: isStill, startsByHand: session.startsByHand, hasScale: session.hasScale, ice: session.isTakingIce ? session.iceWanted : nil, stage: LiveWords.stage(session.guide, session.run.plan.map(\.step)))
                     }
                 }
                 .frame(width: whole.width, height: whole.height)
@@ -33,7 +33,7 @@ struct LiveView: View {
             .ignoresSafeArea()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LiveWords.sentence(session.guide, method: session.plan.method))
+        .accessibilityLabel(session.isTakingIce ? "put \(Say.number(session.iceWanted ?? 0)) grams of ice in. \(session.guide.total.map { "\(Say.weight($0)) grams are on the scale" } ?? "no weight yet")" : LiveWords.sentence(session.guide, method: session.plan.method))
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityAction(named: "swirl") { session.guide.moment == .handsOn ? session.swirlDone() : session.swirl() }
         .accessibilityAction(named: "next step") { session.next() }
@@ -113,7 +113,9 @@ final class Motion {
 // MARK: - Pour-over
 
 private struct PourPicture: View {
-    let now: Motion.Frame, place: Place, isStill: Bool, startsByHand: Bool, hasScale: Bool, stage: String?
+    let now: Motion.Frame, place: Place, isStill: Bool, startsByHand: Bool, hasScale: Bool
+    /// Grams of ice to put in first.
+    let ice: Double?, stage: String?
     private var g: BrewRun.Guide { now.guide }
     private var surfaceY: CGFloat { place.floor - now.level * (place.floor - place.line) }
 
@@ -134,11 +136,11 @@ private struct PourPicture: View {
     // MARK: Pouring
 
     private var pour: some View {
-        let u = place.u, y = surfaceY, sx = place.stream, w = place.width, flow = g.flowTarget, water = water()
-        let wide = (flow?.accepted.high ?? 6) * w, target = g.target
+        let u = place.u, y = surfaceY, sx = place.stream, w = place.width, flow = ice == nil ? g.flowTarget : nil, water = water()
+        let wide = (flow?.accepted.high ?? 6) * w, target = ice ?? g.target
         let isBlind = g.total == nil || !g.scaleIsFresh
         return ZStack(alignment: .topLeading) {
-            if flow != nil || !isBlind {
+            if ice == nil, flow != nil || !isBlind {
                 // Between the posts is right. Past them it spills over in red.
                 Rectangle().fill(.soft).frame(width: wide, height: max(y, 0)).position(x: sx, y: y / 2)
                 if g.pace == .fast { Rectangle().fill(.alert).frame(width: now.flow * w, height: y + 10).position(x: sx, y: y / 2) }
@@ -158,7 +160,7 @@ private struct PourPicture: View {
                 let at = place.floor - (planned - g.from) / (target - g.from) * (place.floor - place.line)
                 Notch().fill(at < y ? Theme.ink : Theme.onWater).frame(width: 15 * u, height: 20 * u).position(x: 7.5 * u, y: at)
             }
-            if !isBlind || flow != nil {
+            if ice == nil, !isBlind || flow != nil {
                 VStack(spacing: 0) {
                     if !isBlind { Text(Say.flow(now.flow)).font(.number(30 * u)) }
                     if let flow { Text(LiveWords.flow(flow)).font(.number(place.small(18))) }
@@ -179,7 +181,7 @@ private struct PourPicture: View {
             }
             if g.moment == .ready { ready } else if let t = g.ended { word("over at \(Say.clock(t))?", .ink, small: true) } else if g.isDue || g.hasReached { there } else if g.isOff { word("put it back", .alert) } else if isBlind { word("by the clock", .ink, small: true) }
             else if g.pace == .fast { word("slower", .alert) } else if g.pace == .slow { word("faster", .ink) }
-            if g.moment != .ready || !place.isWide {
+            if ice == nil, g.moment != .ready || !place.isWide {
                 Footer(guide: g, place: place).foregroundStyle(.ink)
                 if !isBlind || now.level <= 0 { Footer(guide: g, place: place).foregroundStyle(.onWater).mask(water) }
             }
@@ -207,7 +209,13 @@ private struct PourPicture: View {
             Text("put the kettle down").font(.number(place.small(20))).at(place.left, place.line + 58 * place.u, place.u)
         }
     }
-    private var ready: some View { Text(g.isArriving ? "water is\narriving" : startsByHand ? "tap start\nand pour" : "pour when\nyou're ready").font(.number(32 * place.u)).at(place.left, place.line + 54 * place.u, place.u) }
+    private var ready: some View {
+        ZStack(alignment: .topLeading) {
+            readyWords
+            if ice == nil, let notes = LiveWords.before(g) { Text(notes).font(.number(place.small(21))).at(place.isWide ? place.side : place.left, place.line + (place.isWide ? 54 : 118) * place.u, place.u) }
+        }
+    }
+    private var readyWords: some View { Text(ice.map { (g.total ?? 0) > $0 * 1.7 ? "tare with the\nempty server" : "now put the ice\nin the server" } ?? (g.isArriving ? "water is\narriving" : startsByHand ? "tap start\nand pour" : "pour when\nyou're ready")).font(.number(32 * place.u)).at(place.left, place.line + 54 * place.u, place.u) }
 
     // MARK: Waiting: the next line comes down to its place
 
@@ -219,10 +227,11 @@ private struct PourPicture: View {
             Rectangle().fill(.soft).frame(width: place.W, height: down).position(x: place.W / 2, y: down / 2)
             Rectangle().fill(.ink).frame(width: place.W, height: 4 * u).position(x: place.W / 2, y: down)
             if let goal = g.next?.step.target { Text("to \(Say.number(goal))").font(.number(50 * u)).at(place.left, max(down + 42 * u, place.top + (place.isStacked ? 104 : 80) * u), u) }
-            Text(g.isDue ? g.step?.kind == .handsOn ? "let go" : g.next?.step.kind == .pour ? "pour" : "now" : Say.clock(left.rounded(.up))).font(.number((g.isDue ? 112 : 150) * u)).at(place.left - 5 * u, place.number, u)
+            else if let next = g.next?.step, next.kind == .handsOn, let words = LiveWords.short(next, on: g.drain) { Text("then\n\(words)").font(.number(30 * u)).at(place.left, max(down + 50 * u, place.top + (place.isStacked ? 112 : 88) * u), u) }
+            Text(g.isDue ? g.step?.kind == .handsOn && g.step?.action?.movesValve != true ? "let go" : g.next?.step.kind == .pour ? "pour" : "now" : Say.clock(left.rounded(.up))).font(.number((g.isDue ? 112 : 150) * u)).at(place.left - 5 * u, place.number, u)
             if g.total != nil, g.scaleIsFresh { Text("\(Say.weight(max(now.grams, 0))) g").font(.number(40 * u)).foregroundStyle(place.isWide ? .ink : .onWater).at(place.isWide ? place.side : place.left, place.isWide ? place.number - 36 * u : place.floor + 36 * u, u) }
             if abs(down - place.top - 54 * u) > 24 * u || !place.isStacked { clock } else { Text(Say.clock(g.clock)).font(.number(30 * u)).at(place.left, place.top + 26 * u, u) }
-            if let next = g.next?.step, next.kind == .pour, let words = LiveWords.how(next, withFlow: true) {
+            if let next = g.next?.step, next.kind == .pour, let words = LiveWords.joined([g.heat.map { "water at \(Say.number($0)) °C" }, LiveWords.valve(g), LiveWords.how(next, withFlow: true)]) {
                 let width = place.isWide ? place.W - place.side - 20 : place.W - place.left * 2
                 Text(words).font(.number(place.small(20))).lineLimit(4).minimumScaleFactor(0.8).frame(width: width, height: place.isWide ? place.sideHeight : max(place.floor - place.number - 84 * u, 20), alignment: .topLeading)
                     .position(x: place.isWide ? place.side + width / 2 : place.W / 2, y: place.isWide ? place.sideTop + place.sideHeight / 2 : (place.number + 80 * u + place.floor - 4 * u) / 2)
@@ -251,7 +260,7 @@ private struct PourPicture: View {
             water.fill(.water)
             let room = place.floor - y, size = place.isWide ? min(150 * u, room * 1.05) : 150 * u
             Text(Say.clock(g.clock)).font(.number(size)).foregroundStyle(.onWater).at(place.left - 5 * u, place.isWide ? y + room / 2 : y + 92 * u, u)
-            if g.moment != .finished { Text(g.ended.map { "it looked over at \(Say.clock($0))" } ?? "lift the dripper when it's empty").font(.number(24 * u)).foregroundStyle(.onWater).at(place.isWide ? place.W * 0.48 : place.left, place.isWide ? y + room / 2 : min(y + 190 * u, place.H - place.bottom - 100), u) }
+            if g.moment != .finished { Text(g.ended.map { "it looked over at \(Say.clock($0))" } ?? (g.drain == .onCup ? "take it off the cup when it's empty" : "lift the dripper when it's empty")).font(.number(24 * u)).foregroundStyle(.onWater).at(place.isWide ? place.W * 0.48 : place.left, place.isWide ? y + room / 2 : min(y + 190 * u, place.H - place.bottom - 100), u) }
         }
         .foregroundStyle(.ink)
     }
@@ -265,15 +274,27 @@ private struct HandsPicture: View {
         let middle = place.isWide ? CGPoint(x: place.W * 0.62, y: place.H * 0.62) : CGPoint(x: place.W / 2, y: place.H * 0.48)
         ZStack(alignment: .topLeading) {
             water.fill(.water)
+            if action.movesValve || action == .press { tool(action, place.isWide ? u * 0.66 : u).position(x: middle.x, y: place.isWide ? place.H * 0.55 : middle.y) } else {
             Swirl(loops: g.strength == .gentle ? 2 : g.strength == .strong ? 4.2 : 3.2, turn: isStill ? 0 : now.t * 4.4, isStir: action == .stir)
                 .stroke(.onWater, style: StrokeStyle(lineWidth: 13 * u, lineCap: .round, lineJoin: .round))
                 .frame(width: (action == .stir ? 200 : 270) * u, height: 160 * u).position(middle)
-            Text(action == .other ? "hands on" : action.rawValue).font(.number(76 * u)).foregroundStyle(.onWater).at(place.left, place.H * (place.isWide ? 0.58 : 0.7), u)
+            }
+            let words = action.words(on: g.drain), isLong = words.count > 9
+            Text(isLong ? Self.broken(words) : words).font(.number((isLong ? 54 : 76) * u)).foregroundStyle(.onWater).at(place.left, place.H * (place.isWide ? 0.58 : 0.7), u)
             if let s = g.strength { Text(s.rawValue).font(.number(30 * u)).foregroundStyle(.onWater).at(place.left, place.H * (place.isWide ? 0.58 : 0.7) + 54 * u, u) }
-            if let left = g.left { Text("\(Int(left.rounded(.up)))").font(.number(130 * u)).foregroundStyle(.onWater).fixedSize().position(x: place.W - 74 * u, y: place.H * (place.isWide ? 0.58 : 0.72)) }
+            if let left = g.left { Text("\(Int(left.rounded(.up)))").font(.number((left > 9 ? 100 : 130) * u)).foregroundStyle(.onWater).fixedSize().position(x: place.W - 74 * u, y: place.H * (place.isWide ? 0.58 : 0.72)) }
             Text(Say.clock(g.clock)).font(.number(30 * u)).foregroundStyle(.ink).at(place.left, place.top + 26 * u, u)
         }
     }
+    /// The valve turns to where it has to be, the plunger goes down as slowly as it should, and a brewer moves on or off its cup.
+    @ViewBuilder private func tool(_ action: Step.Action, _ u: CGFloat) -> some View {
+        let done = isStill ? 1 : min(max((now.since - 0.4) / 0.7, 0), 1), line = StrokeStyle(lineWidth: 13 * u, lineCap: .round, lineJoin: .round)
+        if action == .press { PlungerShape(down: now.guide.progress ?? 0).stroke(.onWater, style: line).frame(width: 150 * u, height: 200 * u) }
+        else if now.guide.drain == .onCup { OnCupShape(gap: action == .openValve ? 1 - done : done).stroke(.onWater, style: line).frame(width: 170 * u, height: 200 * u) }
+        else { ValveShape(turn: action == .openValve ? 1 - done : done).stroke(.onWater, style: line).frame(width: 130 * u, height: 210 * u) }
+    }
+    /// "open the valve" in two lines, broken before its last two words. The seconds stand beside it.
+    private static func broken(_ s: String) -> String { let w = s.split(separator: " "); return w.count < 3 ? s : w.dropLast(2).joined(separator: " ") + "\n" + w.suffix(2).joined(separator: " ") }
 }
 
 /// Small words: how to pour, and what comes after. At the bottom, or beside the number when the screen is wide.
@@ -282,7 +303,7 @@ private struct Footer: View {
     var body: some View {
         let wide = place.isWide ? max(place.stream - 80 * place.u - place.side, 80) : place.W - place.left * 2
         VStack(alignment: .leading, spacing: 3 * place.u) {
-            if let how = guide.step.flatMap({ LiveWords.how($0) }) { Text(how).font(.number(place.small(19))).lineLimit(place.isWide ? 3 : 2) }
+            if let how = LiveWords.joined([guide.moment == .ready ? nil : LiveWords.ahead(guide), guide.moment == .ready ? nil : LiveWords.valve(guide), guide.step.flatMap { LiveWords.how($0) }]) { Text(how).font(.number(place.small(19))).lineLimit(place.isWide ? 3 : 2) }
             if guide.moment != .ready, let next { Text("then \(next)").font(.number(place.small(24))).lineLimit(1) }
         }
         .minimumScaleFactor(0.7)
@@ -290,7 +311,7 @@ private struct Footer: View {
         .frame(height: place.isWide ? place.sideHeight : place.footerHeight, alignment: place.isWide ? .topLeading : .bottomLeading)
         .position(x: place.isWide ? place.side + wide / 2 : place.W / 2, y: place.isWide ? place.sideTop + place.sideHeight / 2 : place.H - place.bottom - 80 - place.footerHeight / 2)
     }
-    private var next: String? { guide.next.flatMap { LiveWords.short($0.step) } }
+    private var next: String? { guide.next.flatMap { LiveWords.short($0.step, on: guide.drain) } }
 }
 
 // MARK: - Shapes
@@ -321,6 +342,53 @@ struct Swirl: Shape {
                 else { let a = u * loops * 2 * .pi + turn, far = 0.28 + 0.72 * u; at = CGPoint(x: r.midX + cos(a) * far * r.width / 2, y: r.midY + sin(a) * far * r.height / 2) }
                 if i == 0 { p.move(to: at) } else { p.addLine(to: at) }
             }
+        }
+    }
+}
+
+/// A ball in a pipe with a way through it. 0 is open, 1 is closed.
+struct ValveShape: Shape {
+    var turn: Double
+    var animatableData: Double { get { turn } set { turn = newValue } }
+    nonisolated func path(in r: CGRect) -> Path {
+        let ball = min(r.width, r.height * 0.62) / 2, c = CGPoint(x: r.midX, y: r.midY), half = ball * 0.42, a = turn * .pi / 2
+        return Path { p in
+            for x in [-half, half] {
+                p.move(to: CGPoint(x: c.x + x, y: r.minY)); p.addLine(to: CGPoint(x: c.x + x, y: c.y - ball))
+                p.move(to: CGPoint(x: c.x + x, y: c.y + ball)); p.addLine(to: CGPoint(x: c.x + x, y: r.maxY))
+                let long = ball * 0.6
+                func at(_ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x * cos(a) - y * sin(a), y: c.y + x * sin(a) + y * cos(a)) }
+                p.move(to: at(-long)); p.addLine(to: at(long))
+            }
+            p.addEllipse(in: CGRect(x: c.x - ball, y: c.y - ball, width: ball * 2, height: ball * 2))
+        }
+    }
+}
+
+/// A plunger in its tube, from the top to the bottom.
+struct PlungerShape: Shape {
+    var down: Double
+    nonisolated func path(in r: CGRect) -> Path {
+        let top = r.minY + r.height * 0.22, y = top + (r.maxY - top) * (0.14 + 0.66 * min(max(down, 0), 1)), rise = r.height * 0.36
+        return Path { p in
+            p.move(to: CGPoint(x: r.minX, y: top)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX, y: top))
+            let edge = r.width * 0.2
+            p.move(to: CGPoint(x: r.minX + edge, y: y)); p.addLine(to: CGPoint(x: r.maxX - edge, y: y))
+            p.move(to: CGPoint(x: r.midX, y: y)); p.addLine(to: CGPoint(x: r.midX, y: y - rise))
+            p.move(to: CGPoint(x: r.midX - edge, y: y - rise)); p.addLine(to: CGPoint(x: r.midX + edge, y: y - rise))
+        }
+    }
+}
+
+/// A brewer above a cup, or standing on it.
+private struct OnCupShape: Shape {
+    var gap: Double
+    nonisolated func path(in r: CGRect) -> Path {
+        let h = r.height * 0.4, y = r.maxY - h - r.height * 0.2 * gap - r.height * 0.05
+        return Path { p in
+            p.move(to: CGPoint(x: r.minX, y: y - h)); p.addLine(to: CGPoint(x: r.midX - r.width * 0.14, y: y)); p.addLine(to: CGPoint(x: r.midX + r.width * 0.14, y: y)); p.addLine(to: CGPoint(x: r.maxX, y: y - h)); p.closeSubpath()
+            let x = r.width * 0.2
+            p.move(to: CGPoint(x: r.minX + x, y: r.maxY - h)); p.addLine(to: CGPoint(x: r.minX + x, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX - x, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX - x, y: r.maxY - h))
         }
     }
 }
@@ -483,11 +551,22 @@ enum LiveWords {
         default: return step.name
         }
     }
+    static func joined(_ parts: [String?]) -> String? { let all = parts.compactMap { $0 }; return all.isEmpty ? nil : all.joined(separator: ", ") }
+    /// Whether the water is held back right now. Silent about a brewer that always runs.
+    static func valve(_ g: BrewRun.Guide) -> String? { g.isClosed.flatMap { c in g.drain == .onCup ? (c ? nil : "it's running into the cup") : c ? "valve closed" : "valve open" } }
+    /// What has to be right before the first water.
+    static func before(_ g: BrewRun.Guide) -> String? {
+        let valve = g.isClosed.map { c in g.drain == .onCup ? (c ? "not on the cup yet" : "on the cup") : c ? "close the valve" : "open the valve" }
+        let all = [valve, g.heat.map { "water at \(Say.number($0)) °C" }].compactMap { $0 }
+        return all.isEmpty ? nil : all.joined(separator: "\n")
+    }
+    /// Water takes a while to change its temperature, so it is said one pour early.
+    static func ahead(_ g: BrewRun.Guide) -> String? { g.moment == .pour ? g.heatAfter.flatMap { h in g.heat.map { "\(h < $0 ? "let the water cool" : "heat the water") to \(Say.number(h)) °C next" } } : nil }
     /// A step in a few words, for what comes next.
-    static func short(_ step: Step) -> String? {
+    static func short(_ step: Step, on drain: Brewer.Drain? = nil) -> String? {
         switch step.kind {
         case .pour: step.target.map { "to \(Say.number($0))" } ?? "pour"
-        case .handsOn: [step.strength?.rawValue, (step.action ?? .swirl).rawValue].compactMap { $0 }.joined(separator: " ")
+        case .handsOn: step.action == nil ? "swirl" : step.handsWords(on: drain)
         case .wait: step.duration.map { "wait \(Say.clock($0))" } ?? "wait"
         case .drawdown: "let it drain"
         case .stage: step.name ?? "the next stage"
@@ -505,16 +584,18 @@ enum LiveWords {
     static func sentence(_ g: BrewRun.Guide, method: BrewMethod) -> String {
         var parts = [Say.clock(g.clock)]
         switch g.moment {
-        case .ready: parts.append(method.weighsBeverage ? "press when you're ready" : "pour when you're ready")
+        case .ready: parts.append(method.weighsBeverage ? "press when you're ready" : "pour when you're ready"); if let b = before(g) { parts.append(b.replacing("\n", with: ", ")) }
         case .pour: parts.append(g.target.map { "pour to \(Say.number($0)) grams" } ?? "pour"); if let r = g.remaining, g.total != nil { parts.append("\(Say.weight(r)) to go") }
         case .wait: parts.append("wait \(Int(g.left ?? 0)) seconds")
-        case .handsOn: parts.append("\((g.action ?? .swirl).rawValue)\(g.left.map { ", \(Int($0.rounded(.up))) seconds left" } ?? "")")
+        case .handsOn: parts.append("\((g.action ?? .swirl).words(on: g.drain))\(g.left.map { ", \(Int($0.rounded(.up))) seconds left" } ?? "")")
         case .drawdown: parts.append("draining")
         case .stage: parts.append(g.step?.name ?? "stage"); if let b = g.pressure { parts.append("\(Say.flow(b)) bar") }; if let t = g.pressureTarget { parts.append("target \(Say.flow(t))") }
         case .stop: parts.append("stop")
         case .free: break
         case .finished: parts.append("finished")
         }
+        if let a = ahead(g) { parts.append(a) }
+        if g.moment == .pour || g.moment == .wait, let v = valve(g) { parts.append(v) }
         if g.isDue { parts.append("that's done, go on when you're ready") }
         if g.hasReached { parts.append("the weight you wanted is there") }
         if let t = g.ended { parts.append("it looked over at \(Say.clock(t))") }

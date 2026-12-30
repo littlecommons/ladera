@@ -209,8 +209,23 @@
             "format": "date-time",
             "type": "string"
           },
+          "drain": {
+            "description": "for filter brewers. open: drains by itself. valve: opens and closes. onCup: holds water until it stands on a cup. plunger: pressed",
+            "enum": [
+              "open",
+              "valve",
+              "onCup",
+              "plunger"
+            ]
+          },
           "filter": {
             "type": "string"
+          },
+          "holds": {
+            "description": "g. grams of water it takes while nothing runs out, for one that can hold it back",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
           },
           "id": {
             "type": "string"
@@ -253,6 +268,25 @@
     "brews": {
       "items": {
         "properties": {
+          "addedWater": {
+            "description": "put into the finished coffee",
+            "properties": {
+              "grams": {
+                "description": "g",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "isMeasured": {
+                "description": "true when a scale said so, false when it is only the plan",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "grams"
+            ],
+            "type": "object"
+          },
           "analysis": {
             "description": "made by the app for reading. ignored when importing",
             "properties": {},
@@ -388,8 +422,23 @@
                 "format": "date-time",
                 "type": "string"
               },
+              "drain": {
+                "description": "for filter brewers. open: drains by itself. valve: opens and closes. onCup: holds water until it stands on a cup. plunger: pressed",
+                "enum": [
+                  "open",
+                  "valve",
+                  "onCup",
+                  "plunger"
+                ]
+              },
               "filter": {
                 "type": "string"
+              },
+              "holds": {
+                "description": "g. grams of water it takes while nothing runs out, for one that can hold it back",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
               },
               "id": {
                 "type": "string"
@@ -735,6 +784,25 @@
             ],
             "type": "object"
           },
+          "ice": {
+            "description": "in the server before the brew",
+            "properties": {
+              "grams": {
+                "description": "g",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "isMeasured": {
+                "description": "true when a scale said so, false when it is only the plan",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "grams"
+            ],
+            "type": "object"
+          },
           "id": {
             "type": "string"
           },
@@ -807,6 +875,12 @@
           "recipe": {
             "description": "the whole recipe as it was followed that day, with the changes of a variation in it",
             "properties": {
+              "addedWater": {
+                "description": "g. water put into the finished coffee, never through the bed",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
               "archived": {
                 "description": "only when put away",
                 "format": "date-time",
@@ -844,6 +918,12 @@
               },
               "favorite": {
                 "type": "boolean"
+              },
+              "ice": {
+                "description": "g. ice in the server before the brew, when it is made on ice",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
               },
               "id": {
                 "type": "string"
@@ -1056,11 +1136,14 @@
                 "items": {
                   "properties": {
                     "action": {
-                      "description": "for handsOn",
+                      "description": "for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger",
                       "enum": [
                         "swirl",
                         "stir",
                         "tap",
+                        "openValve",
+                        "closeValve",
+                        "press",
                         "other"
                       ]
                     },
@@ -1285,6 +1368,12 @@
                       "maximum": 5000,
                       "minimum": 0,
                       "type": "number"
+                    },
+                    "temperature": {
+                      "description": "°C. for a pour, only when it wants other water than the rest of the recipe",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
                     }
                   },
                   "required": [
@@ -1346,7 +1435,7 @@
                 "type": "integer"
               },
               "water": {
-                "description": "g. all water poured. required for pourOver",
+                "description": "g. water poured over the coffee, without ice and without what is added afterwards. required for pourOver",
                 "maximum": 5000,
                 "minimum": 0,
                 "type": "number"
@@ -2352,6 +2441,12 @@
     "recipes": {
       "items": {
         "properties": {
+          "addedWater": {
+            "description": "g. water put into the finished coffee, never through the bed",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
           "archived": {
             "description": "only when put away",
             "format": "date-time",
@@ -2389,6 +2484,12 @@
           },
           "favorite": {
             "type": "boolean"
+          },
+          "ice": {
+            "description": "g. ice in the server before the brew, when it is made on ice",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
           },
           "id": {
             "type": "string"
@@ -2601,11 +2702,14 @@
             "items": {
               "properties": {
                 "action": {
-                  "description": "for handsOn",
+                  "description": "for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger",
                   "enum": [
                     "swirl",
                     "stir",
                     "tap",
+                    "openValve",
+                    "closeValve",
+                    "press",
                     "other"
                   ]
                 },
@@ -2828,6 +2932,12 @@
                 "target": {
                   "description": "g. TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso",
                   "maximum": 5000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "temperature": {
+                  "description": "°C. for a pour, only when it wants other water than the rest of the recipe",
+                  "maximum": 100,
                   "minimum": 0,
                   "type": "number"
                 }
@@ -2891,7 +3001,7 @@
             "type": "integer"
           },
           "water": {
-            "description": "g. all water poured. required for pourOver",
+            "description": "g. water poured over the coffee, without ice and without what is added afterwards. required for pourOver",
             "maximum": 5000,
             "minimum": 0,
             "type": "number"
@@ -2916,6 +3026,12 @@
     "variations": {
       "items": {
         "properties": {
+          "addedWater": {
+            "description": "g. 0 for none",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
           "archived": {
             "description": "only when put away",
             "format": "date-time",
@@ -2979,6 +3095,12 @@
             "minimum": 0,
             "type": "number"
           },
+          "ice": {
+            "description": "g. 0 for none",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
           "id": {
             "type": "string"
           },
@@ -3001,11 +3123,14 @@
             "items": {
               "properties": {
                 "action": {
-                  "description": "for handsOn",
+                  "description": "for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger",
                   "enum": [
                     "swirl",
                     "stir",
                     "tap",
+                    "openValve",
+                    "closeValve",
+                    "press",
                     "other"
                   ]
                 },
@@ -3228,6 +3353,12 @@
                 "target": {
                   "description": "g. TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso",
                   "maximum": 5000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "temperature": {
+                  "description": "°C. for a pour, only when it wants other water than the rest of the recipe",
+                  "maximum": 100,
                   "minimum": 0,
                   "type": "number"
                 }
@@ -3405,11 +3536,14 @@
             "items": {
               "properties": {
                 "action": {
-                  "description": "for handsOn",
+                  "description": "for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger",
                   "enum": [
                     "swirl",
                     "stir",
                     "tap",
+                    "openValve",
+                    "closeValve",
+                    "press",
                     "other"
                   ]
                 },
@@ -3629,6 +3763,12 @@
                   "maximum": 5000,
                   "minimum": 0,
                   "type": "number"
+                },
+                "temperature": {
+                  "description": "°C. for a pour, only when it wants other water than the rest of the recipe",
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "number"
                 }
               },
               "required": [
@@ -3670,7 +3810,7 @@
             "type": "string"
           },
           "water": {
-            "description": "g. all water. the pours change along in proportion",
+            "description": "g. water poured. the pours change along in proportion",
             "maximum": 5000,
             "minimum": 0,
             "type": "number"

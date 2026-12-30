@@ -170,6 +170,8 @@ public struct WeightTracker: Sendable {
         if state == .settling {
             // After a swirl a few grams either way are drips and nudges, not water.
             if isCalm, abs(change) <= 8 { return resume(at: t, movingOffsetBy: abs(change) > 0.3 ? change : 0) }
+            // It stands on something else now: a brewer that drains into a cup came back with the cup.
+            if isCalm, change > 40, let calmSince, t - calmSince > 1.5 { return resume(at: t, movingOffsetBy: change) }
             // Already pouring again on a dripper that is back.
             if away > 0.5, change > -8, change < 40, let slope = slope, slope > 1.5, slope < Self.fastest, steady { return resume(at: t, movingOffsetBy: change - slope * 0.4) }
         } else {

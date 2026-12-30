@@ -328,7 +328,7 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         let recipes = try await store.all(Recipe.self).items
         #expect(recipes.count == theirs.recipes.count && Set(recipes.map(\.name)) == Set(theirs.recipes.map(\.name)))
         #expect(recipes.first { $0.id == theirs.recipes[1].id }?.source.credit == "an old credit")
-        let brew = try #require(await store.all(Brew.self).items.first)
+        let brew = try #require(await store.all(Brew.self).items.first { $0.id == theirs.brews[0].id })
         #expect(brew.recipe?.id == theirs.recipes[0].id && brew.recipe?.name == "the old name" && brew.recipe?.steps == theirs.brews[0].recipe?.steps)
         #expect(try await store.all(Coffee.self).items.count == theirs.coffees.count)
         // A second time there is nothing to do.

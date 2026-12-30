@@ -30,13 +30,14 @@ public enum Comparison {
         return [
             row("coffee") { $0.coffee?.name }, row("days since roast") { b in b.coffee?.daysSinceRoast.map { "\($0)" } }, row("days in the freezer") { b in b.coffee?.daysFrozen.map { "\($0)" } },
             row("recipe") { b in b.recipe.map { "\($0.name), version \($0.version)" + (b.variation.map { ", \($0.name)" } ?? "") } }, row("dose") { n($0.dose, "g") },
-            row("water") { $0.method.weighsBeverage ? nil : n($0.recipe?.water, "g") }, row("ratio") { n($0.ratio, "").map { "1:" + $0 } },
+            row("water") { $0.method.weighsBeverage ? nil : n($0.recipe?.water, "g") }, row("ice") { n($0.ice?.grams ?? $0.recipe?.ice, "g") }, row("water added after") { n($0.addedWater?.grams ?? $0.recipe?.addedWater, "g") }, row("ratio") { n($0.ratio, "").map { "1:" + $0 } },
             row("aimed for") { n($0.targetRatio, "").map { "1:" + $0 } }, row("temperature") { n($0.temperature, "°C") }, row("pre-infusion") { n($0.setup.preinfusion, "s") }, row("pressure set") { n($0.setup.pressure, "bar") }, row("grinder") { $0.grinder?.name ?? $0.setup.grinder?.name ?? $0.recipe?.setup.grinder?.name },
             row("burrs") { $0.grinder?.burrs ?? setup($0, \.burrs) }, row("grind") { setup($0, \.grind) }, row("speed") { n($0.setup.speed ?? $0.recipe?.setup.speed, "rpm", 0) },
             row("slow feeding") { b in (b.setup.slowFeeding ?? b.recipe?.setup.slowFeeding).map { [$0.feeder, $0.setting].compactMap { $0 }.joined(separator: ", ") }.map { $0.isEmpty ? "yes" : $0 } ?? "no" },
             row("water profile") { $0.water?.name ?? $0.setup.water?.name ?? $0.recipe?.setup.water?.name }, row("brewer") { $0.brewer?.name ?? $0.setup.brewer?.name ?? $0.recipe?.setup.brewer?.name }, row("filter") { setup($0, \.filter) ?? $0.brewer?.filter },
             row("also used") { b in let a = b.setup.accessories.isEmpty ? b.recipe?.setup.accessories ?? [] : b.setup.accessories; return a.isEmpty ? nil : a.map(\.words).joined(separator: ", ") },
             row("pour flow") { b in let f = b.recipe?.steps.compactMap(\.flow?.target) ?? []; return f.isEmpty ? nil : f.map { $0.formatted(.number.precision(.fractionLength(1))) }.joined(separator: ", ") + " g/s" },
+            row("pour temperature") { b in let own = b.recipe?.steps.filter { $0.kind == .pour } ?? []; return own.contains { $0.temperature != nil } ? own.map { n($0.temperature ?? b.recipe?.temperature, "") ?? "?" }.joined(separator: ", ") + " °C" : nil },
             row("pour height") { b in let h = b.recipe?.steps.compactMap(\.height) ?? []; return h.isEmpty ? nil : h.map { "\(n($0.low, "")!)–\(n($0.high, "")!)" }.joined(separator: ", ") + " cm" },
         ].filter { $0.values.contains { $0 != nil } }
     }

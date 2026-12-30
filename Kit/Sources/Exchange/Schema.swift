@@ -38,6 +38,8 @@ public enum Format {
     }
     static let pictures: Shape = .list(.group([Field("id", .id, fill: .newID), Field("file", .text, "name of the picture inside the zip, such as pictures/abc.jpg"), Field("data", .text, "or the jpeg or png itself, as base64"), Field("caption", .text)]))
 
+    static let weighed: Shape = .group([Field("grams", .amount(0...5000, "g"), required: true), Field("isMeasured", .flag, "true when a scale said so, false when it is only the plan", fill: .value(.bool(false)))])
+
     static let setup: [Field] = [
         Field("brewer", link), Field("filter", .text, "filter paper"), Field("grinder", link), Field("burrs", .text, "the burr set. a grind setting only means something for one grinder with one burr set"),
         Field("grind", .text, "the setting on the dial, as text"), Field("speed", .amount(0...5000, "rpm")),
@@ -53,8 +55,9 @@ public enum Format {
         Field("duration", .amount(0...86400, "s"), "required for handsOn"),
         Field("target", .amount(0...5000, "g"), "TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso"),
         Field("flow", .group([Field("target", .amount(0...50, "g/s"), required: true), Field("range", span("g/s", 0...50), "accepted range. without it, 20% either way")])),
+        Field("temperature", .amount(0...100, "°C"), "for a pour, only when it wants other water than the rest of the recipe"),
         Field("style", .text, "how to move the kettle, and how much of the bed to cover"), Field("height", span("cm", 0...100), "spout above the slurry"),
-        Field("action", .choice(Step.Action.allCases.map(\.rawValue)), "for handsOn"), Field("strength", .choice(Step.Strength.allCases.map(\.rawValue)), "for handsOn"),
+        Field("action", .choice(Step.Action.allCases.map(\.rawValue)), "for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger"), Field("strength", .choice(Step.Strength.allCases.map(\.rawValue)), "for handsOn"),
         Field("pressure", curve("bar"), "for stage: target pressure"), Field("flowCurve", curve("g/s"), "for stage: target beverage flow, never flow into the puck"),
         Field("lever", .text, "for stage: what to do with the lever"),
         Field("advance", .choice(Step.Advance.allCases.map(\.rawValue)), "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown"),
@@ -65,7 +68,7 @@ public enum Format {
 
     static let recipe: [Field] = [
         Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("method", .choice(BrewMethod.allCases.map(\.rawValue)), required: true), Field("methodName", .text, "the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is"), Field("coffee", link, "only if made for one coffee"),
-        Field("dose", .amount(0...500, "g"), "dry coffee", required: true), Field("water", .amount(0...5000, "g"), "all water poured. required for pourOver"), Field("yield", .amount(0...2000, "g"), "beverage in the cup. required for espresso methods"),
+        Field("dose", .amount(0...500, "g"), "dry coffee", required: true), Field("water", .amount(0...5000, "g"), "water poured over the coffee, without ice and without what is added afterwards. required for pourOver"), Field("ice", .amount(0...5000, "g"), "ice in the server before the brew, when it is made on ice"), Field("addedWater", .amount(0...5000, "g"), "water put into the finished coffee, never through the bed"), Field("yield", .amount(0...2000, "g"), "beverage in the cup. required for espresso methods"),
         Field("temperature", .amount(0...100, "°C")), Field("setup", .group(setup), "equipment and settings, written out in full", fill: .value(.object([:]))), Field("time", span("s", 0...86400), "expected total time"),
         Field("steps", .list(.group(step)), "every step in order", required: true),
         Field("source", .group([Field("kind", .choice(Source.Kind.allCases.map(\.rawValue)), "ai when you made it, adaptation when it changes someone else's recipe", required: true), Field("credit", .text), Field("link", .text)]), fill: .value(.object(["kind": .string("community"), "credit": .string("imported. it didn't say where it came from")]))),
@@ -78,7 +81,7 @@ public enum Format {
         Field("id", .id, fill: .newID), Field("name", .text, "short. leave out when the day or the coffee says enough", fill: .value(.string(""))),
         Field("base", link, "the recipe it changes, by its exact name. add the id when you were given it", required: true), Field("coffee", link, "the coffee it is for"),
         Field("collection", link, "the calendar it belongs to"), Field("number", .whole(0...10_000), "the day in that calendar"),
-        Field("dose", .amount(0...500, "g")), Field("water", .amount(0...5000, "g"), "all water. the pours change along in proportion"), Field("yield", .amount(0...2000, "g"), "beverage in the cup"), Field("temperature", .amount(0...100, "°C")), Field("time", span("s", 0...86400)),
+        Field("dose", .amount(0...500, "g")), Field("water", .amount(0...5000, "g"), "water poured. the pours change along in proportion"), Field("ice", .amount(0...5000, "g"), "0 for none"), Field("addedWater", .amount(0...5000, "g"), "0 for none"), Field("yield", .amount(0...2000, "g"), "beverage in the cup"), Field("temperature", .amount(0...100, "°C")), Field("time", span("s", 0...86400)),
         Field("setup", .group(setup), "only what is different, such as the grind", fill: .value(.object([:]))),
         Field("steps", .list(.group([Field("step", .text, "which step of the recipe: its id, its number counted from 1, or its name", required: true), Field("skip", .flag, "true to leave it out")] + changeable)), "only the steps that differ, and only what differs in them. a longer wait moves the steps after it by itself"),
         Field("ownSteps", .list(.group(step)), "only when steps are added or moved: all of them, in full. they replace the recipe's"),
@@ -103,7 +106,7 @@ public enum Format {
         Field("adjustableSpeed", .flag), Field("speedRange", span("rpm", 0...5000)), Field("slowFeeder", .text, "from version 1. now an accessory", isOld: true), Field("notes", .text),
     ] + common
     static let brewer: [Field] = [
-        Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("use", .choice(Brewer.Use.allCases.map(\.rawValue)), required: true), Field("model", .text), Field("material", .text), Field("size", .text), Field("filter", .text), Field("basket", .text),
+        Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("use", .choice(Brewer.Use.allCases.map(\.rawValue)), required: true), Field("model", .text), Field("material", .text), Field("size", .text), Field("filter", .text), Field("basket", .text), Field("holds", .amount(0...5000, "g"), "grams of water it takes while nothing runs out, for one that can hold it back"), Field("drain", .choice(Brewer.Drain.allCases.map(\.rawValue)), "for filter brewers. open: drains by itself. valve: opens and closes. onCup: holds water until it stands on a cup. plunger: pressed"),
         Field("abilities", .group([
             Field("setsTemperature", .flag), Field("temperature", span("°C", 0...150)), Field("setsPressure", .flag), Field("pressure", span("bar", 0...20)), Field("isLever", .flag, "the pressure is made by hand"), Field("setsFlow", .flag),
             Field("setsPreinfusion", .flag), Field("preinfusion", span("s", 0...600)), Field("takesSensor", .flag, "a wireless pressure sensor can be put on it"), Field("hasGauge", .flag), Field("most", .amount(0...2000, "ml"), "the most it can make in one shot"),
@@ -139,7 +142,7 @@ public enum Format {
         Field("method", .choice(BrewMethod.allCases.map(\.rawValue)), required: true), Field("methodName", .text, "the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is"), Field("recipe", .group(recipe), "the whole recipe as it was followed that day, with the changes of a variation in it"), Field("variation", link, "the variation that was followed"), Field("changes", .list(.group([Field("name", .text, required: true), Field("from", .text), Field("to", .text)])), "what the variation, or another amount, changed in the recipe"), Field("targetRatio", .number(0...1000), "without a recipe: grams of water, or of beverage for espresso, aimed for with each gram of coffee"), Field("grinder", .group(grinder)), Field("brewer", .group(brewer)), Field("water", .group(water)), Field("setup", .group(setup), "settings really used", fill: .value(.object([:]))),
         Field("dose", .amount(0...500, "g")), Field("temperature", .amount(0...100, "°C")), Field("started", .moment, required: true), Field("duration", .amount(0...86400, "s"), required: true), Field("simulated", .flag, "true when readings came from the simulator. never treat it as a real brew"),
         Field("devices", .list(.group([Field("name", .text, required: true), Field("model", .text, required: true), Field("firmware", .text)]))),
-        Field("finalWeight", .amount(-1000...10_000, "g"), "pour-over: water poured. espresso: beverage in the cup"), Field("beverage", .amount(0...10_000, "g"), "beverage weighed by hand"), Field("cupWeight", .group([Field("vessel", link), Field("full", .amount(0...20_000, "g"), required: true), Field("empty", .amount(0...20_000, "g"), required: true)]), "how it was weighed"), Field("tds", .amount(0...40, "%"), "measured with a refractometer"), Field("tdsMeter", link),
+        Field("finalWeight", .amount(-1000...10_000, "g"), "pour-over: water poured. espresso: beverage in the cup"), Field("ice", weighed, "in the server before the brew"), Field("addedWater", weighed, "put into the finished coffee"), Field("beverage", .amount(0...10_000, "g"), "beverage weighed by hand"), Field("cupWeight", .group([Field("vessel", link), Field("full", .amount(0...20_000, "g"), required: true), Field("empty", .amount(0...20_000, "g"), required: true)]), "how it was weighed"), Field("tds", .amount(0...40, "%"), "measured with a refractometer"), Field("tdsMeter", link),
         Field("events", .list(.group([Field("id", .id, fill: .newID), Field("at", .amount(-10...86400, "s"), required: true), Field("kind", .choice(BrewEvent.Kind.allCases.map(\.rawValue)), required: true), Field("step", .whole(0...1000), "counted from 0"), Field("text", .text), Field("value", .number())]))),
         Field("excluded", .list(.group([Field("from", .amount(-10...86400, "s"), required: true), Field("to", .amount(-10...86400, "s"), required: true), Field("reason", .choice(Exclusion.Reason.allCases.map(\.rawValue)), required: true)])), "stretches that don't count, because someone was holding the dripper"),
         Field("pours", .list(.group([Field("id", .id, fill: .newID), Field("from", .number(0...86400), required: true), Field("to", .number(0...86400), required: true)])), "corrected by the person"),

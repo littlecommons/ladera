@@ -37,7 +37,7 @@ struct RecipeEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("save") { save() }.disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty || recipe.dose <= 0) }
             }
             .confirmationDialog("leave without saving?", isPresented: $isLeaving, titleVisibility: .visible) { Button("don't save", role: .destructive) { dismiss() }; Button("keep editing", role: .cancel) {} }
-            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s)) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
+            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s), hands: hands, drain: drain) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
         }
         .tint(.ink)
         .interactiveDismissDisabled(recipe != original)
@@ -92,12 +92,35 @@ struct RecipeEditor: View {
                 Button("fit the steps to \(Say.number(out)) g") { withAnimation { var x = recipe; if x.method.weighsBeverage { x.yield = poured } else { x.water = poured }; recipe = x.scaled(to: out) } }.buttonStyle(ChipButton(isOn: true)).padding(.vertical, 4)
             }
             DialRow { isLarge in
-                NumberDial(name: "ratio, 1 to", unit: "", value: Binding(get: { recipe.ratio.map { ($0 * 100).rounded() / 100 } }, set: { if let r = $0, r >= 1, r <= 40 { recipe = recipe.scaled(to: (recipe.dose * r).rounded()) } }), step: 0.5, isWide: isLarge)
+                NumberDial(name: "ratio, 1 to", unit: "", value: Binding(get: { recipe.ratio.map { ($0 * 100).rounded() / 100 } }, set: { if let r = $0, r >= 1, r <= 40, let out = recipe.poured(forRatio: r) { recipe = recipe.scaled(to: out.rounded()) } }), step: 0.5, isWide: isLarge)
                 NumberDial(name: "temperature", unit: "°C", value: $recipe.temperature, step: 1, usual: Recipe.starter(recipe.method).temperature, isWide: isLarge)
             }
+            besides
             GrindDial(grind: $recipe.setup.grind, note: recipe.setup.grinder.map { "on \($0.name)" })
         }
     }
+
+    /// Ice and water that never run through the coffee. Out of the way until a recipe has them.
+    @ViewBuilder private var besides: some View {
+        if !recipe.method.weighsBeverage {
+            if recipe.ice != nil || recipe.addedWater != nil {
+                DialRow { isLarge in
+                    if recipe.ice != nil { NumberDial(name: "ice in the server", unit: "g", value: $recipe.ice, step: 5, usual: 100, isWide: isLarge || recipe.addedWater == nil) }
+                    if recipe.addedWater != nil { NumberDial(name: "water added after", unit: "g", value: $recipe.addedWater, step: 5, usual: 50, isWide: isLarge || recipe.ice == nil) }
+                }
+                if recipe.besides > 0, let through = recipe.pouredRatio { Text("the ratio counts all of it. only 1:\(Say.number(through)) runs through the coffee.").font(.footnote).foregroundStyle(.quiet) }
+            }
+            FlowRow {
+                if recipe.ice == nil { Button("brew it on ice", systemImage: "plus") { withAnimation { recipe.ice = 100 } } } else { Button("no ice", systemImage: "minus") { withAnimation { recipe.ice = nil } } }
+                if recipe.addedWater == nil { Button("add water after", systemImage: "plus") { withAnimation { recipe.addedWater = 50 } } } else { Button("no water after", systemImage: "minus") { withAnimation { recipe.addedWater = nil } } }
+            }
+            .buttonStyle(ChipButton(rest: Theme.block)).padding(.vertical, 2)
+        }
+    }
+
+    /// What this brewer can do besides being poured into. A recipe keeps a step it has, whatever it is made on.
+    private var drain: Brewer.Drain? { library.drain(for: recipe.setup.brewer) }
+    private var hands: [Step.Action] { recipe.hands(on: drain) }
 
     /// Grams poured when this step begins. A new one comes last.
     private func before(_ s: Step) -> Double { recipe.plan().first { $0.step.id == s.id }?.from ?? recipe.steps.compactMap(\.target).last ?? 0 }
@@ -115,7 +138,7 @@ struct RecipeEditor: View {
                 let plan = recipe.plan(), whole = max(plan.map(\.to).max() ?? 0, 1)
                 ForEach(plan, id: \.step.id) { p in
                     HStack(spacing: 0) {
-                        Button { step = p.step } label: { StepLine(planned: p, whole: whole).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("opens the step")
+                        Button { step = p.step } label: { StepLine(planned: p, whole: whole).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("opens the step").environment(\.brewerDrain, drain)
                         Menu("move or remove", systemImage: "line.3.horizontal") {
                             Button("move up", systemImage: "arrow.up") { move(p.step.id, -1) }.disabled(p.step.id == recipe.steps.first?.id)
                             Button("move down", systemImage: "arrow.down") { move(p.step.id, 1) }.disabled(p.step.id == recipe.steps.last?.id)
@@ -134,6 +157,7 @@ struct RecipeEditor: View {
                     Button("pour") { var s = Step(.pour); s.target = recipe.water; s.flow = FlowTarget(5); step = s }
                     Button("wait") { step = Step(.wait, duration: 10) }
                     Button("swirl or stir") { var s = Step(.handsOn, duration: 5); s.action = .swirl; s.strength = .gentle; step = s }
+                    ForEach(hands.filter { $0.movesValve || $0 == .press }, id: \.self) { a in Button(a.words(on: drain)) { var s = Step(.handsOn, duration: a == .press ? 30 : 3); s.action = a; step = s } }
                     Button("let it drain") { step = Step(.drawdown) }
                 }
             }
@@ -165,6 +189,11 @@ struct RecipeEditor: View {
     }
 }
 
+extension EnvironmentValues {
+    /// How the brewer of the recipe on screen lets go of its water, for the words of its steps.
+    @Entry var brewerDrain: Brewer.Drain?
+}
+
 /// One step: how full it is afterwards, what happens, and when.
 struct StepLine: View {
     let planned: PlannedStep
@@ -173,13 +202,14 @@ struct StepLine: View {
     /// In the editor long instructions are cut, because touching a step shows them.
     var isShort = true
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.brewerDrain) private var drain
     var body: some View {
         let more = RecipeWords.details(planned)
         HStack(spacing: 14) {
             if !type.isAccessibilitySize { StepGlass(step: planned.step, level: planned.step.kind == .drawdown ? 0 : planned.to / whole) }
             VStack(alignment: .leading, spacing: 2) {
                 if type.isAccessibilitySize { Text(Say.clock(planned.start)).font(.serif(.body)).foregroundStyle(.quiet) }
-                Text(RecipeWords.step(planned.step)).font(.serif(.headline))
+                Text(RecipeWords.step(planned.step, on: drain)).font(.serif(.headline))
                 if !more.isEmpty { Text(more).font(.footnote).foregroundStyle(.quiet).lineLimit(isShort ? 3 : nil) }
             }
             .multilineTextAlignment(.leading)
@@ -202,6 +232,8 @@ struct StepGlass: View {
         .frame(width: 38, height: 46)
         .overlay {
             switch step.kind {
+            case .handsOn where step.action?.movesValve == true: glyph(ValveShape(turn: step.action == .openValve ? 0 : 1)).padding(.vertical, 5).padding(.horizontal, 9)
+            case .handsOn where step.action == .press: glyph(PlungerShape(down: 0.35)).padding(8)
             case .handsOn: Swirl(loops: 2, isStir: step.action == .stir).stroke(Theme.block, style: StrokeStyle(lineWidth: 5, lineCap: .round)).overlay { Swirl(loops: 2, isStir: step.action == .stir).stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round)) }.padding(7)
             case .drawdown: Image(systemName: "arrow.down").font(.body.weight(.semibold)).foregroundStyle(.water)
             default: EmptyView()
@@ -210,6 +242,8 @@ struct StepGlass: View {
         .clipShape(.rect(topLeadingRadius: 6, bottomLeadingRadius: 13, bottomTrailingRadius: 13, topTrailingRadius: 6))
         .accessibilityHidden(true)
     }
+    /// A thin line with a light edge, so it can be seen on water and above it.
+    private func glyph(_ s: some Shape) -> some View { ZStack { s.stroke(Theme.block, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)); s.stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)) } }
 }
 
 /// One step. Only the fields that kind of step has are there.
@@ -218,15 +252,17 @@ struct StepEditor: View {
     let method: BrewMethod
     /// Grams poured before this step.
     var before = 0.0
+    var hands: [Step.Action] = [.swirl, .stir, .tap, .other]
+    var drain: Brewer.Drain?
     let done: (Step?) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    ChipChoice("what happens", selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, "stage")] : []) + [(.pour, "pour"), (.wait, "wait"), (.handsOn, "swirl or stir"), (.drawdown, "let it drain")])
+                    ChipChoice("what happens", selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, "stage")] : []) + [(.pour, "pour"), (.wait, "wait"), (.handsOn, hands.contains { $0.movesValve || $0 == .press } ? "something by hand" : "swirl or stir"), (.drawdown, "let it drain")])
                     if step.kind != .drawdown { dials }
-                    if step.kind == .handsOn { hands }
+                    if step.kind == .handsOn { what }
                     if step.kind == .stage { CurveEditor(title: "pressure", unit: "bar", curve: $step.pressure); CurveEditor(title: "flow in the cup", unit: "g/s", curve: $step.flowCurve) }
                     if step.kind != .drawdown { goesOn }
                     Block("more") { FactFields(fields: more) }
@@ -257,11 +293,11 @@ struct StepEditor: View {
         }
     }
 
-    private var hands: some View {
+    private var what: some View {
         VStack(alignment: .leading, spacing: 18) {
-            ChipChoice("what", selection: Binding(get: { step.action ?? .swirl }, set: { step.action = $0 }), options: Step.Action.allCases.map { ($0, $0.rawValue) })
-            ChipChoice("how strong", selection: $step.strength, options: Step.Strength.allCases.map { (Step.Strength?.some($0), $0.rawValue) } + [(nil, "not set")])
-            Text("the scale is ignored during this step, because someone is holding the dripper.").font(.footnote).foregroundStyle(.quiet)
+            ChipChoice("what", selection: Binding(get: { step.action ?? .swirl }, set: { step.action = $0 }), options: hands.map { ($0, $0.words(on: drain)) })
+            if step.action == nil || step.action == .swirl || step.action == .stir { ChipChoice("how strong", selection: $step.strength, options: Step.Strength.allCases.map { (Step.Strength?.some($0), $0.rawValue) } + [(nil, "not set")]) }
+            Text("the scale is ignored during this step, because a hand is on the brewer.").font(.footnote).foregroundStyle(.quiet)
         }
     }
 
@@ -275,7 +311,7 @@ struct StepEditor: View {
     private var more: [FactFields.Field] {
         var f: [FactFields.Field] = [.text("name", $step.name), .number("starts at", "s", $step.start)]
         if step.kind == .pour {
-            f += [.number("lasts", "s", $step.duration), .span("height", "cm", $step.height)]
+            f += [.number("lasts", "s", $step.duration), .number("water at, if not as usual", "°C", $step.temperature), .span("height", "cm", $step.height)]
             if step.flow != nil { f.append(.span("flow that's still right", "g/s", Binding(get: { step.flow?.range }, set: { step.flow?.range = $0 }))) }
             f.append(.long("how to pour", $step.style))
         }

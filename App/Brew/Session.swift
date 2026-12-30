@@ -25,6 +25,9 @@ struct BrewPlan: Hashable {
     var temperature: Double?
     /// Water to pour or beverage wanted, when it isn't what the recipe says.
     var amount: Double?
+    /// Ice in the server and water for afterwards, when they aren't what the recipe says. Without a recipe only ice.
+    var ice: Double?
+    var addedWater: Double?
     /// Water or beverage for each gram of coffee, to aim for without a recipe.
     var ratio: Double?
     /// The brew these settings came from, when there is no recipe.
@@ -45,7 +48,7 @@ struct BrewPlan: Hashable {
     /// The recipe with the variation in it.
     var whole: Recipe? { recipe.map { r in variation.map { r.with($0) } ?? r } }
     /// Grams to aim for without a recipe.
-    var aim: Double? { recipe == nil ? ratio.flatMap { r in dose.flatMap { r > 0 && $0 > 0 ? (r * $0 * 10).rounded() / 10 : nil } } : nil }
+    var aim: Double? { recipe == nil ? ratio.flatMap { r in dose.flatMap { r > 0 && $0 > 0 ? max(((r * $0 - (ice ?? 0)) * 10).rounded() / 10, 1) : nil } } : nil }
     /// What the machine lets you set. Nil when it isn't a machine, or nobody has said what it can do.
     func abilities(in library: Library) -> Abilities? { method.weighsBeverage ? library.brewer(brewer)?.abilities : nil }
 
@@ -54,7 +57,7 @@ struct BrewPlan: Hashable {
         let isOther = new.method.weighsBeverage != method.weighsBeverage; kind = new
         guard isOther else { return }
         let mine = (grinder, setup)
-        grinder = nil; brewer = nil; setup = Setup(); setup.water = mine.1.water; amount = nil; dose = nil; temperature = nil; ratio = nil; lastMade = nil
+        grinder = nil; brewer = nil; setup = Setup(); setup.water = mine.1.water; amount = nil; dose = nil; temperature = nil; ratio = nil; lastMade = nil; ice = nil
         fillEquipment(in: library)
         if grinder == nil { grinder = mine.0; setup.grinder = mine.1.grinder; setup.burrs = mine.1.burrs }
         takeLast(in: library)
@@ -64,12 +67,12 @@ struct BrewPlan: Hashable {
     mutating func takeLast(in library: Library) {
         guard recipe == nil, coffee != nil else { return }
         guard let b = library.parcel.brews.first(where: { !$0.simulated && !$0.isArchived && $0.coffee?.id == coffee && $0.method.weighsBeverage == method.weighsBeverage }) else { if lastMade != nil { startEmpty(in: library) }; return }
-        setup = Setup(filling: b.setup, from: b.recipe?.setup ?? Setup()); dose = b.dose; temperature = b.temperature; ratio = b.targetRatio; amount = nil
+        setup = Setup(filling: b.setup, from: b.recipe?.setup ?? Setup()); dose = b.dose; temperature = b.temperature; ratio = b.targetRatio; amount = nil; ice = method.weighsBeverage ? nil : b.ice.map { $0.grams.rounded() }
         grinder = library.grinder(b.grinder?.id)?.id; brewer = library.brewer(b.brewer?.id)?.id; water = library.water(b.water?.id)?.id
         lastMade = b.started
     }
     mutating func startEmpty(in library: Library) {
-        let mine = setup.water; setup = Setup(); setup.water = mine; dose = nil; temperature = nil; ratio = nil; amount = nil; lastMade = nil; grinder = nil; brewer = nil
+        let mine = setup.water; setup = Setup(); setup.water = mine; dose = nil; temperature = nil; ratio = nil; amount = nil; ice = nil; lastMade = nil; grinder = nil; brewer = nil
         fillEquipment(in: library)
     }
 
@@ -96,7 +99,17 @@ struct BrewPlan: Hashable {
     }
 
     /// The recipe with the amount chosen for this brew.
-    var used: Recipe? { amount.flatMap { whole?.scaled(to: $0) } ?? whole }
+    var used: Recipe? {
+        guard var r = scaled else { return nil }
+        if let ice { r.ice = ice > 0 ? ice : nil }
+        if let addedWater { r.addedWater = addedWater > 0 ? addedWater : nil }
+        return r
+    }
+    private var scaled: Recipe? { amount.flatMap { whole?.scaled(to: $0) } ?? whole }
+    var iceNow: Double? { get { ice ?? scaled?.ice } set { ice = newValue == scaled?.ice ? nil : newValue ?? (recipe == nil ? nil : 0) } }
+    var addedNow: Double? { get { addedWater ?? scaled?.addedWater } set { addedWater = newValue == scaled?.addedWater ? nil : newValue ?? 0 } }
+    /// Grams that don't run through the coffee and count in the ratio all the same.
+    var besides: Double { method.weighsBeverage ? 0 : used?.besides ?? ice ?? 0 }
     var output: Double? {
         get { amount ?? whole?.output }
         set { amount = newValue == whole?.output ? nil : newValue }
@@ -104,7 +117,7 @@ struct BrewPlan: Hashable {
 
     /// Takes the settings of an earlier brew. The recipe and the coffee stay.
     mutating func use(_ b: Brew, in library: Library) {
-        dose = b.dose ?? dose; temperature = b.temperature ?? temperature; if recipe != nil { output = b.recipe?.output ?? output } else { ratio = b.targetRatio ?? ratio }
+        dose = b.dose ?? dose; temperature = b.temperature ?? temperature; if recipe != nil { output = b.recipe?.output ?? output; if let r = b.recipe { iceNow = r.ice; addedNow = r.addedWater } } else { ratio = b.targetRatio ?? ratio }
         setup = Setup(filling: b.setup, from: setup)
         grinder = library.grinder(b.grinder?.id)?.id ?? grinder; brewer = library.brewer(b.brewer?.id)?.id ?? brewer; water = library.water(b.water?.id)?.id ?? water
     }
@@ -129,6 +142,8 @@ struct BrewPlan: Hashable {
         b.setup.grinder = b.grinder.map { Link(id: $0.id, name: $0.name) } ?? b.setup.grinder
         b.setup.brewer = b.brewer.map { Link(id: $0.id, name: $0.name) } ?? b.setup.brewer
         b.setup.water = b.water.map { Link(id: $0.id, name: $0.name) } ?? b.setup.water
+        // Ice counts as what was planned until it is weighed. Water for afterwards counts once someone says it went in.
+        if !method.weighsBeverage { b.ice = (used?.ice ?? (recipe == nil ? ice : nil)).flatMap { $0 > 0 ? Weighed($0, isMeasured: false) : nil } }
         // What the machine can't do wasn't set, whatever a recipe asked for.
         if let can = abilities(in: library) {
             if !can.setsTemperature { b.temperature = nil }
@@ -142,6 +157,13 @@ struct BrewPlan: Hashable {
 }
 
 extension Library {
+    /// How a brewer lets go of its water. Also for one from the list that isn't among the person's things.
+    func drain(for link: Model.Link?) -> Brewer.Drain? {
+        guard let link else { return nil }
+        if let mine = brewer(link.id) { return mine.drains }
+        var known = Brewer(name: link.name); if let id = link.id { known.id = id }
+        return known.drains
+    }
     /// The newest real brew with a recipe or a coffee. Versions of one recipe count as different recipes.
     func lastBrew(recipe: UUID? = nil, variation: UUID? = nil, coffee: UUID? = nil) -> Brew? {
         parcel.brews.first { b in !b.simulated && !b.isArchived && (recipe == nil || b.recipe?.id == recipe) && (variation == nil || b.variation?.id == variation) && (coffee == nil || b.coffee?.id == coffee) }
@@ -211,6 +233,10 @@ extension Library {
     private(set) var taringUntil: Double?
     /// What there is to say about the last time it was set to zero.
     private(set) var tareNote: String?
+    /// The ice goes in and is weighed before anything else.
+    private(set) var isTakingIce = false
+    let iceWanted: Double?
+    @ObservationIgnored private var pretendIce = 0.0
 
     init(plan: BrewPlan, library: Library, radio: Radio, preferences: Preferences, replaying recording: Recording? = nil) {
         self.plan = plan; self.radio = radio; recipe = plan.used
@@ -232,12 +258,15 @@ extension Library {
             : [scale, sensor].compactMap { $0 }.map { BrewDevice(name: $0.name, model: $0.model.name, firmware: $0.firmware) }
         brew = draft
         run = BrewRun(recipe: recipe, method: plan.method, usesScale: scale != nil || isSimulated, usesPressure: measures, auto: auto, aim: plan.aim)
+        run.drain = library.drain(for: plan.setup.brewer)
+        iceWanted = draft.ice?.grams
+        if draft.ice != nil, recording == nil, scale != nil || isSimulated { isTakingIce = true; run.takesIce = true }
         if let recording { replay = (recording, 0, 0) }
         if plan.method.weighsBeverage { barista = Barista(vessel: 186.4) }
         let id = scale?.id
         mayCommand = library.parcel.devices.contains { $0.peripheral == id && $0.readingChecked != nil }
         startsTimer = preferences.scaleTimer && mayCommand
-        cues = Cues(preferences)
+        cues = Cues(preferences, drain: run.drain)
     }
 
     var hasScale: Bool { scale != nil || isSimulated }
@@ -291,12 +320,13 @@ extension Library {
     func skip(to clock: Double) {
         guard isSimulated else { run.start(at: now - clock); for t in stride(from: 0, through: clock, by: 0.1) { run.tick(at: now - clock + t) }; _ = run.takeCues(); return settle() }
         // At nought it stands there with everything on the scale, before the first water.
-        if clock == 0 { simulate(until: 0.8) }
+        if clock == 0 { simulate(until: isTakingIce ? 8 : 0.8); if isTakingIce, !Rehearsals.has("-ice") { takeIce(); simulate(until: simulatedTime + 0.8) } }
         var due = 0.0
         while run.clock < clock, run.phase != .finished, simulatedTime < 900 {
             simulate(until: simulatedTime + 0.1); _ = run.takeCues()
+            if isTakingIce, simulatedTime > 7 { takeIce() }
             // Does what a person would when the app leaves it to them: starts, and goes on a second after it's time.
-            if run.phase == .ready || run.phase == .preparing, !auto.starts, simulatedTime > 1 { run.start(at: now) }
+            if run.phase == .ready || run.phase == .preparing, !auto.starts, !isTakingIce, simulatedTime > 1 { run.start(at: now) }
             if run.phase == .running, !auto.steps { due = run.guide.isDue ? due + 0.1 : 0; if due > 1 { run.next(at: now); due = 0 } }
         }
         began = steadyNow() - simulatedTime / speed
@@ -317,7 +347,11 @@ extension Library {
                 if clock > max(recording.weight.last?.t ?? 0, recording.pressure.last?.t ?? 0) + 1 { run.finish(at: t) }
                 continue
             }
-            var world = barista.live(run.guide, method: plan.method, dt: 0.1, waitsForStart: startsByHand)
+            var world = barista.live(run.guide, method: plan.method, dt: 0.1, waitsForStart: startsByHand || isTakingIce)
+            if isTakingIce, simulatedTime > 1, pretendIce == 0 { settle(); if (guide.total ?? 0) > 100 { tare() } }
+            // Handfuls of ice, a little more than asked for, as it goes.
+            if isTakingIce, let wanted = iceWanted, simulatedTime > 2 { pretendIce = min(pretendIce + 2.6, wanted + 1.4) }
+            world.grams += pretendIce
             #if DEBUG
             if let at = Rehearsals.value("-touch").flatMap(Double.init), run.phase == .running, run.clock >= at, run.clock < at + 0.5 { world.grams += 185 }
             #endif
@@ -374,6 +408,15 @@ extension Library {
         if phase != .ready { taringUntil = nil } else if let g = idleGrams, abs(g) < 0.35 { taringUntil = nil; run.tare(at: now) } else if now > until { countFromHere(asked: true) }
     }
 
+    /// What the scale says about the ice, when it can be that. A server that was never set to zero can't.
+    var iceReading: Double? { iceWanted.flatMap { w in guide.total.flatMap { guide.scaleIsFresh && $0 > w * 0.3 && $0 < w * 1.7 ? ($0 * 10).rounded() / 10 : nil } } }
+    /// The ice is in: its weight is kept, and the brew counts from here.
+    func takeIce() {
+        guard isTakingIce, phase == .ready else { return }
+        if let g = iceReading { brew.ice = Weighed(g, isMeasured: true) }
+        isTakingIce = false; run.takesIce = false
+        tare()
+    }
     func start() { run.start(at: now); settle() }
     func next() { run.next(at: now); settle() }
     func swirl() { run.beginHandsOn(at: now); settle() }

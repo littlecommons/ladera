@@ -24,14 +24,19 @@ Nothing here has been tried with this app yet. Go in this order; each step makes
 12. Lift the brewer at the end. With the end switch on, the brew should end and be saved. With it off, the app should offer the time from before you lifted it.
 13. Weigh your server empty and save it. After a brew, weigh it full. Does the coffee in the cup match what you work out yourself?
 
+14. Brew something on ice. Tare with the empty server, put the ice in, touch “the ice is in”, then put the brewer on. Does it wait for the first water, and is the ice's weight right?
+15. With a Clever: the brew should go on after you set it on the cup, and the weight should still make sense. With a Switch: is the word to open the valve early enough?
+16. With an AeroPress: take the cup off the scale and press. The brew should end by itself or offer to.
+17. Add water after a brew, on the scale, up to the line.
+
 ## Espresso
 
-14. Add the pressure sensor. It should read about 0 without pressure.
-15. Pull a shot with the sensor and the scale together. Do both lines start at the right moment?
+18. Add the pressure sensor. It should read about 0 without pressure.
+19. Pull a shot with the sensor and the scale together. Do both lines start at the right moment?
 
 ## A DiFluid R2
 
-16. Close DiFluid's own app. Add the meter in settings, scales and sensors. Measure with its button and open a brew: the result should be offered there, the same as on its display.
+20. Close DiFluid's own app. Add the meter in settings, scales and sensors. Measure with its button and open a brew: the result should be offered there, the same as on its display.
 
 ## If something is wrong
 

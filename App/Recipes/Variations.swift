@@ -185,6 +185,12 @@ struct VariationEditor: View {
                             NumberDial(name: base.method.weighsBeverage ? "cup" : "water", unit: "g", value: Binding(get: { whole.output }, set: { new in if let new, new > 0 { let b = field(\.self) { r, _ in r = r.scaled(to: new) }; b.wrappedValue = whole } }), step: base.method.weighsBeverage ? 1 : 5, tone: .water, isWide: l)
                             NumberDial(name: "temperature", unit: "°C", value: field(\.temperature) { $0.temperature = $1 }, step: 1, usual: base.temperature ?? 93, isWide: l)
                         }
+                        if whole.ice != nil || whole.addedWater != nil || base.ice != nil || base.addedWater != nil {
+                            DialRow { l in
+                                if whole.ice != nil || base.ice != nil { NumberDial(name: "ice in the server", unit: "g", value: field(\.ice) { $0.ice = $1 == 0 ? nil : $1 }, step: 5, usual: base.ice, isWide: l) }
+                                if whole.addedWater != nil || base.addedWater != nil { NumberDial(name: "water added after", unit: "g", value: field(\.addedWater) { $0.addedWater = $1 == 0 ? nil : $1 }, step: 5, usual: base.addedWater, isWide: l) }
+                            }
+                        }
                         FlowRow { Button("change its steps", systemImage: "list.bullet") { steps = whole } }.buttonStyle(ChipButton(rest: Theme.block)).padding(.top, 6)
                     }
                     Block("what's different") { ChangeChips(changes: base.changes(to: whole), most: 20) }
@@ -255,7 +261,7 @@ struct ClassicsScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     Text("a few that are worth knowing. add what you'd like to try, then change it as you please.").font(.serif(.title3))
-                    group("espresso", Classic.shots); group("pour-over", Classic.pours)
+                    group("good to start with", Classic.ways.filter(\.isSuggested)); group("pour-over", Classic.pours); group("other ways to pour", Classic.ways.filter { !$0.isSuggested }); group("espresso", Classic.shots)
                 }
                 .column().padding(.vertical, 12)
             }
@@ -264,6 +270,12 @@ struct ClassicsScreen: View {
         .tint(.ink)
     }
     private func group(_ name: String, _ all: [Classic]) -> some View { Block(name) { VStack(spacing: 8) { ForEach(all) { row($0) } } } }
+    /// A brewer of theirs that can do it, or could with less water.
+    private func brewer(for c: Classic) -> String? {
+        let able = library.parcel.brewers.filter { b in !b.isArchived && !b.isMachine && b.drains != nil && b.drains != .open && (b.misfits(c.recipe).isEmpty || b.fitting(c.recipe) != nil) }
+        if let b = able.first(where: { $0.misfits(c.recipe).isEmpty }) { return "works with your \(b.name)" }
+        return able.first.flatMap { b in b.fitting(c.recipe).map { "your \(b.name) holds \(Say.number($0.output)) g of it, so brew it smaller" } }
+    }
     private func row(_ c: Classic) -> some View {
         let r = c.recipe, mine = library.recipe(r.id), machines = library.parcel.brewers.filter { $0.isMachine && !$0.isArchived && $0.abilities != nil }
         // Only when no machine of theirs can do it.
@@ -273,7 +285,9 @@ struct ClassicsScreen: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(r.name).font(.serif(.title3)); Text([RecipeWords.line(r), r.setup.brewer?.name].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
                     Text(c.line).font(.subheadline).foregroundStyle(.quiet)
-                    if let credit = r.source.credit, credit != "a common way to make it" { Text(credit).font(.footnote).foregroundStyle(.quiet) }
+                    if let credit = r.source.credit, !credit.hasPrefix("a common way") { Text(credit).font(.footnote).foregroundStyle(.quiet) }
+                    // Said once and plainly, because it decides whether it can be made at all.
+                    if let needs = c.needs { let mine = brewer(for: c); Label(mine ?? needs, systemImage: mine == nil ? "info.circle" : "checkmark.circle").font(.footnote.weight(.medium)) }
                     ForEach(misfits, id: \.self) { Text($0).font(.footnote).foregroundStyle(.alert) }
                 }
                 Spacer(minLength: 0)

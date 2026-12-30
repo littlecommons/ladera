@@ -16,8 +16,12 @@ public struct Recipe: Item {
     public var coffee: Link?
     /// Grams of dry coffee.
     public var dose: Double
-    /// Grams of water poured, for pour-over.
+    /// Grams of water poured over the coffee, for pour-over.
     public var water: Double?
+    /// Grams of ice waiting in the server. It melts into the coffee, so it counts as water, but nobody pours it.
+    public var ice: Double?
+    /// Grams of water that go into the finished coffee and never touch the bed.
+    public var addedWater: Double?
     /// Grams of beverage in the cup, for espresso.
     public var yield: Double?
     /// Celsius.
@@ -43,11 +47,30 @@ public struct Recipe: Item {
 
     public init(name: String, method: BrewMethod = .pourOver, dose: Double) { self.name = name; self.method = method; self.dose = dose }
     public var title: String { name }
-    /// Water or beverage for each gram of coffee.
+    /// Everything that ends up as drink for each gram of coffee: all the water, with ice and what is added afterwards.
+    /// For espresso, the beverage.
     public var ratio: Double? {
         guard let out = method.weighsBeverage ? yield : (water ?? yield), dose > 0 else { return nil }
-        return out / dose
+        return (out + besides) / dose
     }
+    /// What hands can do in a step: a valve or a plunger only where there is one, or where the recipe has such a step already.
+    public func hands(on drain: Brewer.Drain?) -> [Step.Action] {
+        Step.Action.allCases.filter { a in
+            if steps.contains(where: { $0.action == a }) { return true }
+            return switch a {
+            case .openValve: drain == .valve || drain == .onCup
+            case .closeValve: drain == .valve
+            case .press: drain == .plunger
+            default: true
+            }
+        }
+    }
+    /// Only what runs through the coffee.
+    public var pouredRatio: Double? { output.flatMap { dose > 0 ? $0 / dose : nil } }
+    /// What to pour so that everything together comes to this ratio, with ice and later water growing along.
+    public func poured(forRatio r: Double) -> Double? { output.flatMap { out in out > 0 ? r * dose * out / (out + besides) : nil } }
+    /// Grams of ice and of water added afterwards.
+    public var besides: Double { method.weighsBeverage ? 0 : (ice ?? 0) + (addedWater ?? 0) }
 }
 
 public struct Source: Codable, Hashable, Sendable {
@@ -97,7 +120,15 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
         /// Part of an espresso shot.
         case stage
     }
-    public enum Action: String, Codable, CaseIterable, Sendable { case swirl, stir, tap, other }
+    public enum Action: String, Codable, CaseIterable, Sendable {
+        case swirl, stir, tap
+        /// For a brewer that can hold the water back.
+        case openValve, closeValve
+        /// Pushes the water through with a plunger. The cup is off the scale meanwhile, which would only feel the hand.
+        case press
+        case other
+        public var movesValve: Bool { self == .openValve || self == .closeValve }
+    }
     public enum Strength: String, Codable, CaseIterable, Sendable { case gentle, moderate, strong }
     public enum Advance: String, Codable, CaseIterable, Sendable { case time, weight, pressure, firstDrip, manual }
 
@@ -112,6 +143,8 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
     public var target: Double?
     /// Grams each second.
     public var flow: FlowTarget?
+    /// Celsius, when this pour wants other water than the rest of the recipe.
+    public var temperature: Double?
     public var style: String?
     /// Centimetres above the slurry.
     public var height: Span?
@@ -179,7 +212,30 @@ public struct Curve: Codable, Hashable, Sendable {
     }
 }
 
+public extension [Step] {
+    /// Whether the brewer holds the water back during a step. Before the first valve step it is the other way round
+    /// from what that step does. Nil in a recipe that never touches a valve.
+    func isClosed(at index: Int) -> Bool? {
+        if let last = prefix(index + 1).last(where: { $0.action?.movesValve == true }) { return last.action == .closeValve }
+        return first { $0.action?.movesValve == true }.map { $0.action == .openValve }
+    }
+}
+
 public extension Recipe {
+    var usesValve: Bool { steps.contains { $0.action?.movesValve == true } }
+    var isPressed: Bool { steps.contains { $0.action == .press } }
+    /// The most water that stands in the brewer at once because nothing lets it out. What runs through an open one isn't counted.
+    var mostHeld: Double? {
+        if isPressed { return output }
+        guard usesValve else { return nil }
+        var held = 0.0, most = 0.0
+        for (i, p) in plan().enumerated() {
+            held = steps.isClosed(at: i) == true ? held + max(p.to - p.from, 0) : 0
+            most = max(most, held)
+        }
+        return most > 0 ? most : nil
+    }
+
     /// Steps with every start worked out: a step without one begins when the step before it is planned to end.
     func plan() -> [PlannedStep] {
         var clock = 0.0, reached = 0.0
@@ -203,7 +259,8 @@ public extension Recipe {
         if name.trimmingCharacters(in: .whitespaces).isEmpty { found.append("it needs a name") }
         if !(dose > 0 && dose <= 500) { found.append("the dose must be between 0 and 500 g") }
         if let temperature, !(0...100).contains(temperature) { found.append("the temperature must be between 0 and 100 °C") }
-        var clock = -Double.infinity, reached = 0.0
+        for (name, grams) in [("ice", ice), ("water to add", addedWater)] { if let grams, !(grams >= 0 && grams <= 5000) { found.append("the \(name) must be between 0 and 5000 g") } }
+        var clock = -Double.infinity, reached = 0.0, valve: Step.Action?
         for (i, step) in steps.enumerated() {
             let label = "step \(i + 1)"
             if let start = step.start { if start < clock { found.append("\(label) starts before the step before it") }; clock = start }
@@ -214,6 +271,11 @@ public extension Recipe {
             }
             if step.kind == .pour, step.target == nil, step.duration == nil { found.append("\(label) is a pour without a weight or a length") }
             if step.kind == .handsOn, step.duration == nil { found.append("\(label) needs a length in seconds") }
+            if let t = step.temperature, !(0...100).contains(t) { found.append("\(label) has a temperature that can't be right") }
+            if let action = step.action, action.movesValve {
+                if action == valve { found.append("\(label) \(action == .openValve ? "opens" : "closes") the valve, but it is \(action == .openValve ? "open" : "closed") already") }
+                valve = action
+            }
             if let flow = step.flow, !(flow.target > 0 && flow.target <= 50) { found.append("\(label) has a flow that can't be right") }
             for curve in [step.pressure, step.flowCurve].compactMap({ $0 }) {
                 if curve.points.isEmpty { found.append("\(label) has an empty target curve") }

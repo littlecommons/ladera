@@ -60,6 +60,14 @@ public struct BrewRun: Sendable {
         public var planned: Double?
         public var flow: Double?
         public var flowTarget: FlowTarget?
+        /// Celsius: what this pour or the next one wants, when that isn't the same for the whole recipe.
+        public var heat: Double?
+        /// What the pour after that wants, when it is another temperature. Said early, because water cools slowly.
+        public var heatAfter: Double?
+        /// Whether the brewer holds the water back. Nil in a recipe without a valve.
+        public var isClosed: Bool?
+        /// How the brewer lets go of its water, for the words.
+        public var drain: Brewer.Drain?
         public var pace: Pace?
         public var pressure: Double?
         public var pressureTarget: Double?
@@ -105,6 +113,9 @@ public struct BrewRun: Sendable {
     /// What counts as nothing on the screen before the start: what the scale calls so, until the person says otherwise.
     /// The brew itself finds its own empty weight.
     private var idleZero = 0.0, lastGrams: Double?
+    /// Ice is going into the server. It lands on the scale like water, and nothing may start from it.
+    public var takesIce = false
+    public var drain: Brewer.Drain?
     private var zeroTime = 0.0
     private var now = 0.0
     private var index = 0
@@ -140,7 +151,7 @@ public struct BrewRun: Sendable {
         self.recipe = recipe; self.method = method ?? recipe?.method ?? .pourOver
         var plan = recipe?.plan() ?? []
         // A pour-over always ends by draining, even when a recipe forgets to say so.
-        if let last = plan.last, !self.method.weighsBeverage, last.step.kind != .drawdown {
+        if let last = plan.last, !self.method.weighsBeverage, last.step.kind != .drawdown, last.step.action != .press {
             let end = max(recipe?.time?.middle ?? last.end, last.end)
             plan.append(PlannedStep(step: Step(.drawdown), start: last.end, end: end, from: last.to, to: last.to))
         }
@@ -172,11 +183,15 @@ public struct BrewRun: Sendable {
         if let a = arrival { now = max(now, t); begin(at: a.t, offset: a.offset) } else { begin(at: t, offset: nil) }
     }
 
+    /// Pressing is the last thing that happens, and the scale can't see it.
+    private var isPressingLast: Bool { index == plan.count - 1 && current?.step.action == .press }
+
     /// Skips to the next step.
     public mutating func next(at t: Double) {
         guard phase == .running else { return }
         advance(to: t)
         if ownHandsOn != nil { return endHandsOn(at: t) }
+        if isPressingLast { return finish(at: t) }
         guard index < plan.count else { return }
         if !isDue, !isNearlyDone { log(.skipped, step: index) }
         goOn()
@@ -302,6 +317,7 @@ public struct BrewRun: Sendable {
     /// Water arriving steadily for half a second is a pour. A dripper being put down is a jump, and is not.
     private mutating func lookForStart(at t: Double) {
         guard phase == .ready else { return }
+        if takesIce { return settleNewWeight(at: t) }
         let recent = before.compactMap(\.weight).filter { t - $0.t <= 1.6 }
         if method.weighsBeverage {
             // A shot starts with pressure or by hand. Until then whatever stands still on the scale is the empty cup.
@@ -382,6 +398,7 @@ public struct BrewRun: Sendable {
 
     /// The step is done. The app goes on, or says so and waits. The last one belongs to the end.
     private mutating func pass() {
+        if isPressingLast { if auto.ends { end(at: clock) } else if wentOnAt == nil { offerEnd(at: clock) }; return }
         if auto.steps || index + 1 >= plan.count { return goOn() }
         guard !isDue, let kind = current?.step.kind else { return }
         if kind == .handsOn, ownHandsOn == nil { tracker.endHandsOn(at: clock) }
@@ -416,7 +433,7 @@ public struct BrewRun: Sendable {
     private var isEnding: Bool {
         if method.weighsBeverage { return stopping != nil || (tracker.total ?? 0) >= 0.6 * (recipe?.yield ?? recipe?.steps.compactMap(\.target).last ?? aim ?? 20) }
         // Someone may forget to go on to the draining, and lift the dripper all the same.
-        if !auto.steps, let all = plan.compactMap(\.step.target).last, (tracker.total ?? 0) >= 0.95 * all, current?.step.kind != .handsOn { return true }
+        if !auto.steps, let all = plan.compactMap(\.step.target).last, (tracker.total ?? 0) >= 0.95 * all, current?.step.kind != .handsOn, !plan.dropFirst(index + 1).contains(where: { $0.step.action.map { $0.movesValve || $0 == .press } ?? false }) { return true }
         return plan.isEmpty ? (tracker.total ?? 0) > (aim.map { $0 * 0.6 } ?? 60) : current?.step.kind == .drawdown || index >= plan.count
     }
 
@@ -614,6 +631,12 @@ public struct BrewRun: Sendable {
         g.flowTarget = shown?.step.kind == .stage ? stageFlow : shown?.step.flow
         g.next = phase == .running ? (index + 1 < plan.count ? plan[index + 1] : nil) : nil
         g.window = recipe?.time
+        g.isClosed = plan.map(\.step).isClosed(at: phase == .running ? index : -1)
+        g.drain = drain
+        if let usual = recipe?.temperature, plan.contains(where: { ($0.step.temperature ?? usual) != usual }) {
+            let heats = plan.dropFirst(index).filter { $0.step.kind == .pour }.prefix(2).map { $0.step.temperature ?? usual }
+            g.heat = heats.first; if heats.count == 2, heats[0] != heats[1] { g.heatAfter = heats[1] }
+        }
         g.pressureTarget = pressureTarget(ahead: 0); g.pressureTolerance = shown?.step.pressure?.tolerance ?? 0.5
         guard phase == .running else { g.moment = .ready; return g }
         if case .disturbed(lifted: true) = tracker.state { g.isOff = clock - tracker.since > 0.6 }

@@ -71,6 +71,12 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - Small changes to a recipe are called variations. They hold only what differs, belong to their recipe, and never show up as a recipe of their own. A brew made with one keeps the whole recipe as it was followed.
 - What an espresso machine can do decides what the app asks and shows. Hiding never deletes anything from older brews. A machine nobody described can do everything.
 - The list of equipment (`Kit/Sources/Model/Presets.swift`) holds what the makers say, and nothing where they say nothing. The Flair 58 Plus 2 makes up to about 120 ml, and BOOKOO's pressure sensor doesn't fit a Breville (both from the owner). Classic recipes are added one by one, never on their own. Soup says it was popularized by the Espresso Aficionados Discord and Lance Hedrick, as the owner asked.
+- One ratio rule (30 December 2026). "Water" is only what is poured over the coffee. Ice in the server and water added after the brew are kept apart from it. The ratio counts all three, and "through the coffee" counts only what was poured. Extraction is strength times the weighed drink over the dose, so strength and weight have to be of the same finished drink: ice melted, water in, stirred.
+- Ice is weighed before the start and never starts a brew. What the scale can't have weighed right isn't taken: the recipe's amount is written down as not weighed. Water for afterwards counts only once someone says it went in.
+- A valve, a plunger and standing a brewer on its cup are steps for the hands. They are offered only when the brewer has one or the recipe already does. Without a valve step nothing about a valve is shown. Going on after one follows the same switch as every other step.
+- A brewer says how it lets the coffee out, and how much it holds while closed. A recipe that would run over is said to, beside a button that makes it fit.
+- A pour can have its own temperature. The brew screen says it one pour early, because water cools slowly.
+- The pour-overs under "good to start with" and "other ways to pour" are the middle of several published ones and say so. Nobody here has brewed them yet. Recipes that belong to one person wait for the owner's word on how to credit them.
 - The DiFluid R2 is only listened to. Writing to it is the owner's decision. No code comes from GPL projects.
 - Coffee in the cup is the full server less its saved empty weight. A weight that can't be right is refused with a reason, an unlikely one is asked about.
 - The assistant is optional and off. Its answers go through the same checks and preview as an imported file.
@@ -134,7 +140,11 @@ Every item of the original request. "Done" means built and seen working in the s
 | A new version from what a brew really used | Done |
 | Variations of a recipe, for a coffee or a day, listed under it, made by hand, from a brew or by an assistant | Done, tested |
 | A recipe lists the coffees made with it and what was changed. A coffee says what its recipe is based on | Done |
-| Classic recipes to add | Done, tested |
+| Classic recipes to add, with pour-overs that work differently: soaked, on ice, pressed, for dark roasts, a big pot. They say which brewer they need | Done, tested |
+| Opening and closing a valve, pressing, setting a brewer on its cup, as steps | Done, tested. Untried with a real brewer |
+| Ice in the server, water added after the brew, and the ratio that counts them | Done, tested. Untried with real ice |
+| A temperature for a single pour | Done, tested |
+| A brewer that would run over says so, and the recipe can be made to fit | Done, tested |
 | A target ratio without a recipe | Done |
 | A coffee without a recipe starts with its last settings | Done |
 | The two first recipes, the first approved and the second not | Done, tested word for word |
@@ -150,6 +160,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | Sounds, taps and voice for each cue, each can be turned off | Built. Untried on a phone |
 | Screen stays on | Built. Untried on a phone |
 | Start, next step and end by hand or by itself, three switches, off at first | Done, tested. Untried with a real scale |
+| The valve's place, ice weighed first, the next pour's temperature, water added after up to a line | Done in the simulator. Untried with a real scale |
 | Skip, swirl now, end early, brew without a recipe or without a scale | Done |
 | Nothing measured while swirling or stirring | Done, tested |
 | Notes while brewing, with better words afterwards | Done |
@@ -215,7 +226,7 @@ Tested on the Mac: the engine, analysis, storage, undo, broken and AI-written fi
 
 Done by hand in the simulator: adding a coffee from an assistant's text and from a photo, freezing it in doses, brewing one by the clock, saving a new version with another grind.
 
-The new pages of 30 December (equipment, variations, classic recipes, coffee in the cup, switches, target ratio) were looked at on an iPhone in light and dark, sideways and with very large text, and on an iPad. Not on the iPhone Duo.
+The new pages of 30 December (equipment, variations, classic recipes, coffee in the cup, switches, target ratio, ice, valve, water added after) were looked at on an iPhone in light and dark, sideways and with very large text, and on an iPad. Not on the iPhone Duo.
 
 Looked at in the simulator on iOS 27.2: whole simulated brews from start to saved result (pour-over at three times the speed, espresso at normal speed), saving an interrupted brew, deleting with undo, light and dark, very large text, iPhone 18 Pro both ways up, iPhone 18 Pro Max, iPhone Duo closed and open, iPad Pro 13-inch both ways up. VoiceOver labels were read on the live screen, today, brews and one brew.
 

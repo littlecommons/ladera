@@ -90,7 +90,7 @@ struct CupSheet: View {
     }
 
     var body: some View {
-        let water = brew.finalWeight, doubt = cup?.doubt(water: water, dose: brew.dose), isWrong = doubt == .lighterThanEmpty || doubt == .nothing
+        let water = brew.finalWeight.map { $0 + brew.besides }, doubt = cup?.doubt(water: water, dose: brew.dose), isWrong = doubt == .lighterThanEmpty || doubt == .nothing
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
@@ -148,5 +148,93 @@ struct CupSheet: View {
             if let doubt { Label(BrewWords.doubt(doubt, water: water, vessel: cup.vessel.map { "“\($0.name)”" } ?? "it"), systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).padding(.top, 6) }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading).block(.soft, corner: 24).accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Water for afterwards
+
+/// A recipe that is thinned at the end isn't done when the brewer is empty. Gone once it's said what went in.
+struct LaterWater: View {
+    @Binding var brew: Brew
+    @State private var isOpen = false
+    var body: some View {
+        if let wanted = brew.recipe?.addedWater, wanted > 0, brew.addedWater == nil, !brew.method.weighsBeverage {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) { Text("now add \(Say.number(wanted)) g of water").font(.serif(.title2)); Text("to the coffee in the server, not to the brewer").font(.subheadline) }
+                FlowRow {
+                    Button("pour it on the scale") { isOpen = true }.buttonStyle(ChipButton(isOn: true))
+                    Button("i didn't add any") { withAnimation { brew.addedWater = Weighed(0, isMeasured: false) } }.buttonStyle(ChipButton(rest: Theme.paper))
+                }
+            }
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading).block(.soft)
+            .sheet(isPresented: $isOpen) { LaterWaterSheet(wanted: wanted) { w in withAnimation { brew.addedWater = w } } }
+        }
+    }
+}
+
+/// The server on the scale, and water poured in up to a line.
+struct LaterWaterSheet: View {
+    let wanted: Double
+    let save: (Weighed) -> Void
+    @Environment(Radio.self) private var radio
+    @Environment(Preferences.self) private var preferences
+    @Environment(\.dismiss) private var dismiss
+    /// What the scale said when the counting began.
+    @State private var from: Double?
+    @State private var typed: Double?
+    #if DEBUG
+    private var pretend: Double? { Rehearsals.value("-on-scale").flatMap(Double.init) }
+    #else
+    private let pretend: Double? = nil
+    #endif
+    private var onScale: Double? { let all = radio.connections.filter { $0.model.weighs && $0.isFresh() }; return pretend ?? (all.first { $0.id == preferences.activeScale } ?? all.first)?.grams }
+
+    var body: some View {
+        NavigationStack {
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                let now = onScale, added = from.flatMap { f in now.map { max($0 - f, 0) } }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        glass(added, now)
+                        if now == nil {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("no scale is connected. say how much you added.").font(.footnote).foregroundStyle(.quiet)
+                                NumberDial(name: "water added after", unit: "g", value: Binding(get: { typed ?? wanted }, set: { typed = $0 ?? 0 }), step: 5, isWide: true)
+                            }
+                        } else if from != nil { Button("count from here again") { from = now }.buttonStyle(ChipButton()) }
+                        Text("strength is measured in the finished drink, so stir first and measure after this water is in.").font(.footnote).foregroundStyle(.quiet)
+                    }
+                    .column().padding(.vertical, 12)
+                }
+                .safeAreaInset(edge: .bottom) {
+                    Button(now == nil ? "\(Say.number(typed ?? wanted)) g went in" : from == nil ? "the server is on the scale" : "that's in") {
+                        if now == nil { save(Weighed(typed ?? wanted, isMeasured: false)); dismiss() }
+                        else if from == nil { from = now }
+                        else if let added { save(Weighed((added * 10).rounded() / 10, isMeasured: true)); dismiss() }
+                    }
+                    .buttonStyle(BigButton()).disabled(from != nil && now != nil && (added ?? 0) < 1).column().padding(.vertical, 10).background(.paper)
+                }
+            }
+            .page().navigationTitle("water added after").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } } }
+        }
+        .tint(.ink)
+        #if DEBUG
+        .onAppear { from = Rehearsals.value("-from").flatMap(Double.init) }
+        #endif
+    }
+
+    private func glass(_ added: Double?, _ now: Double?) -> some View {
+        let part = min(max((added ?? 0) / max(wanted, 1), 0), 1.08), rest = wanted - (added ?? 0), isOver = rest < -5
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("to \(Say.number(wanted))").font(.number(34))
+            Spacer(minLength: 0)
+            Text(added.map { "\(Say.weight($0)) g" } ?? "take the brewer off,\nput the server on the scale").font(.number(added == nil ? 26 : 72)).lineLimit(2).minimumScaleFactor(0.5)
+            if added != nil { Text(isOver ? "\(Say.weight(-rest)) g more than the recipe" : rest < 0.5 ? "that's it" : "\(Say.weight(rest)) to go").font(.number(22)) }
+        }
+        .padding(20).frame(maxWidth: .infinity, minHeight: 300, alignment: .leading)
+        .background(alignment: .bottom) { GeometryReader { g in VStack(spacing: 0) { Spacer(minLength: 0); Rectangle().fill(.soft).frame(height: g.size.height * 0.8 * part) }.overlay(alignment: .top) { Rectangle().fill(.ink).frame(height: 3).offset(y: g.size.height * 0.2) } } }
+        .background(.field).clipShape(.rect(cornerRadius: 24)).animation(.linear(duration: 0.12), value: part)
+        .accessibilityElement(children: .combine)
     }
 }

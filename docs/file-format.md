@@ -58,11 +58,12 @@ Version 2 added variations, accessories, vessels with their empty weight, what a
 4. A step's "target" is the TOTAL on the scale when the step is done, not what that step adds. In a 240 g pour-over with three pours it could be 50, 150, 240.
 5. In pour-over, weight is water poured. In espresso, weight is beverage in the cup.
 6. Swirls and stirs are steps of their own, kind "handsOn", with a "duration" of 5 to 10 seconds, placed after a pour. Nobody can pour during them.
-7. Leave out what you don't know. Never invent tasting notes, dates, minerals, grind settings or results.
-8. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.
-9. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
-10. A grind setting only means something for one grinder with one burr set. Always name both.
-11. When I want one of my recipes with small changes, for a coffee or a day of a calendar, write a variation and not another recipe. “base” names my recipe. Everything you leave out stays as the recipe has it. If you aren't sure which recipe I mean, ask.
+7. “water” is what is poured over the coffee, and the pours add up to it. Ice in the server goes in “ice”, and water put into the finished coffee in “addedWater”. The ratio counts all three. Opening or closing a valve is a "handsOn" step with "action": "openValve" or "closeValve". A pour with cooler or hotter water than the rest says so in its own "temperature".
+8. Leave out what you don't know. Never invent tasting notes, dates, minerals, grind settings or results.
+9. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.
+10. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
+11. A grind setting only means something for one grinder with one burr set. Always name both.
+12. When I want one of my recipes with small changes, for a coffee or a day of a calendar, write a variation and not another recipe. “base” names my recipe. Everything you leave out stays as the recipe has it. If you aren't sure which recipe I mean, ask.
 
 ## Example
 
@@ -202,7 +203,9 @@ A star means it is required.
 - `methodName`: text. the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is
 - `coffee`: group. only if made for one coffee { id: id, name*: text }
 - `dose`*: number in g, 0 to 500. dry coffee
-- `water`: number in g, 0 to 5000. all water poured. required for pourOver
+- `water`: number in g, 0 to 5000. water poured over the coffee, without ice and without what is added afterwards. required for pourOver
+- `ice`: number in g, 0 to 5000. ice in the server before the brew, when it is made on ice
+- `addedWater`: number in g, 0 to 5000. water put into the finished coffee, never through the bed
 - `yield`: number in g, 0 to 2000. beverage in the cup. required for espresso methods
 - `temperature`: number in °C, 0 to 100
 - `setup`: group. equipment and settings, written out in full
@@ -236,9 +239,10 @@ A star means it is required.
   - `flow`: group
     - `target`*: number in g/s, 0 to 50
     - `range`: group. accepted range. without it, 20% either way { low*: number in g/s, 0 to 50, high*: number in g/s, 0 to 50 }
+  - `temperature`: number in °C, 0 to 100. for a pour, only when it wants other water than the rest of the recipe
   - `style`: text. how to move the kettle, and how much of the bed to cover
   - `height`: group. spout above the slurry { low*: number in cm, 0 to 100, high*: number in cm, 0 to 100 }
-  - `action`: one of `swirl`, `stir`, `tap`, `other`. for handsOn
+  - `action`: one of `swirl`, `stir`, `tap`, `openValve`, `closeValve`, `press`, `other`. for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger
   - `strength`: one of `gentle`, `moderate`, `strong`. for handsOn
   - `pressure`: group. for stage: target pressure
     - `along`*: one of `time`, `yield`. time: seconds since the stage began. yield: grams of beverage since the shot began
@@ -275,7 +279,9 @@ A star means it is required.
 - `collection`: group. the calendar it belongs to { id: id, name*: text }
 - `number`: whole number. the day in that calendar
 - `dose`: number in g, 0 to 500
-- `water`: number in g, 0 to 5000. all water. the pours change along in proportion
+- `water`: number in g, 0 to 5000. water poured. the pours change along in proportion
+- `ice`: number in g, 0 to 5000. 0 for none
+- `addedWater`: number in g, 0 to 5000. 0 for none
 - `yield`: number in g, 0 to 2000. beverage in the cup
 - `temperature`: number in °C, 0 to 100
 - `time`: group { low*: number in s, 0 to 86400, high*: number in s, 0 to 86400 }
@@ -309,9 +315,10 @@ A star means it is required.
   - `flow`: group
     - `target`*: number in g/s, 0 to 50
     - `range`: group. accepted range. without it, 20% either way { low*: number in g/s, 0 to 50, high*: number in g/s, 0 to 50 }
+  - `temperature`: number in °C, 0 to 100. for a pour, only when it wants other water than the rest of the recipe
   - `style`: text. how to move the kettle, and how much of the bed to cover
   - `height`: group. spout above the slurry { low*: number in cm, 0 to 100, high*: number in cm, 0 to 100 }
-  - `action`: one of `swirl`, `stir`, `tap`, `other`. for handsOn
+  - `action`: one of `swirl`, `stir`, `tap`, `openValve`, `closeValve`, `press`, `other`. for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger
   - `strength`: one of `gentle`, `moderate`, `strong`. for handsOn
   - `pressure`: group. for stage: target pressure
     - `along`*: one of `time`, `yield`. time: seconds since the stage began. yield: grams of beverage since the shot began
@@ -335,9 +342,10 @@ A star means it is required.
   - `flow`: group
     - `target`*: number in g/s, 0 to 50
     - `range`: group. accepted range. without it, 20% either way { low*: number in g/s, 0 to 50, high*: number in g/s, 0 to 50 }
+  - `temperature`: number in °C, 0 to 100. for a pour, only when it wants other water than the rest of the recipe
   - `style`: text. how to move the kettle, and how much of the bed to cover
   - `height`: group. spout above the slurry { low*: number in cm, 0 to 100, high*: number in cm, 0 to 100 }
-  - `action`: one of `swirl`, `stir`, `tap`, `other`. for handsOn
+  - `action`: one of `swirl`, `stir`, `tap`, `openValve`, `closeValve`, `press`, `other`. for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger
   - `strength`: one of `gentle`, `moderate`, `strong`. for handsOn
   - `pressure`: group. for stage: target pressure
     - `along`*: one of `time`, `yield`. time: seconds since the stage began. yield: grams of beverage since the shot began
@@ -376,7 +384,9 @@ A star means it is required.
   - `methodName`: text. the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is
   - `coffee`: group. only if made for one coffee { id: id, name*: text }
   - `dose`*: number in g, 0 to 500. dry coffee
-  - `water`: number in g, 0 to 5000. all water poured. required for pourOver
+  - `water`: number in g, 0 to 5000. water poured over the coffee, without ice and without what is added afterwards. required for pourOver
+  - `ice`: number in g, 0 to 5000. ice in the server before the brew, when it is made on ice
+  - `addedWater`: number in g, 0 to 5000. water put into the finished coffee, never through the bed
   - `yield`: number in g, 0 to 2000. beverage in the cup. required for espresso methods
   - `temperature`: number in °C, 0 to 100
   - `setup`: group. equipment and settings, written out in full
@@ -410,9 +420,10 @@ A star means it is required.
     - `flow`: group
       - `target`*: number in g/s, 0 to 50
       - `range`: group. accepted range. without it, 20% either way { low*: number in g/s, 0 to 50, high*: number in g/s, 0 to 50 }
+    - `temperature`: number in °C, 0 to 100. for a pour, only when it wants other water than the rest of the recipe
     - `style`: text. how to move the kettle, and how much of the bed to cover
     - `height`: group. spout above the slurry { low*: number in cm, 0 to 100, high*: number in cm, 0 to 100 }
-    - `action`: one of `swirl`, `stir`, `tap`, `other`. for handsOn
+    - `action`: one of `swirl`, `stir`, `tap`, `openValve`, `closeValve`, `press`, `other`. for handsOn. openValve and closeValve only for a brewer that can hold water back, press only for one with a plunger
     - `strength`: one of `gentle`, `moderate`, `strong`. for handsOn
     - `pressure`: group. for stage: target pressure
       - `along`*: one of `time`, `yield`. time: seconds since the stage began. yield: grams of beverage since the shot began
@@ -462,6 +473,8 @@ A star means it is required.
   - `size`: text
   - `filter`: text
   - `basket`: text
+  - `holds`: number in g, 0 to 5000. grams of water it takes while nothing runs out, for one that can hold it back
+  - `drain`: one of `open`, `valve`, `onCup`, `plunger`. for filter brewers. open: drains by itself. valve: opens and closes. onCup: holds water until it stands on a cup. plunger: pressed
   - `abilities`: group. what an espresso machine can do. leave it out when you don't know
     - `setsTemperature`: true or false
     - `temperature`: group { low*: number in °C, 0 to 150, high*: number in °C, 0 to 150 }
@@ -518,6 +531,12 @@ A star means it is required.
 - `simulated`: true or false. true when readings came from the simulator. never treat it as a real brew
 - `devices`: list of groups { name*: text, model*: text, firmware: text }
 - `finalWeight`: number in g, -1000 to 10000. pour-over: water poured. espresso: beverage in the cup
+- `ice`: group. in the server before the brew
+  - `grams`*: number in g, 0 to 5000
+  - `isMeasured`: true or false. true when a scale said so, false when it is only the plan
+- `addedWater`: group. put into the finished coffee
+  - `grams`*: number in g, 0 to 5000
+  - `isMeasured`: true or false. true when a scale said so, false when it is only the plan
 - `beverage`: number in g, 0 to 10000. beverage weighed by hand
 - `cupWeight`: group. how it was weighed
   - `vessel`: group { id: id, name*: text }
@@ -582,6 +601,8 @@ A star means it is required.
 - `size`: text
 - `filter`: text
 - `basket`: text
+- `holds`: number in g, 0 to 5000. grams of water it takes while nothing runs out, for one that can hold it back
+- `drain`: one of `open`, `valve`, `onCup`, `plunger`. for filter brewers. open: drains by itself. valve: opens and closes. onCup: holds water until it stands on a cup. plunger: pressed
 - `abilities`: group. what an espresso machine can do. leave it out when you don't know
   - `setsTemperature`: true or false
   - `temperature`: group { low*: number in °C, 0 to 150, high*: number in °C, 0 to 150 }

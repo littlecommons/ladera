@@ -4,24 +4,24 @@ import SwiftUI
 
 enum RecipeWords {
     static func line(_ r: Recipe) -> String {
-        ["\(Say.grams(r.dose))", (r.method.weighsBeverage ? r.yield : r.water).map { "\(Say.number($0)) g" }, r.temperature.map { "\(Say.number($0)) °C" }].compactMap { $0 }.joined(separator: " · ")
+        ["\(Say.grams(r.dose))", (r.method.weighsBeverage ? r.yield : r.water).map { "\(Say.number($0)) g" + (r.ice.map { " on \(Say.number($0)) g of ice" } ?? "") + (r.addedWater.map { " and \(Say.number($0)) g after" } ?? "") }, r.temperature.map { "\(Say.number($0)) °C" }].compactMap { $0 }.joined(separator: " · ")
     }
     static func source(_ s: Source) -> String {
         let kind = switch s.kind { case .roaster: "from the roaster"; case .community: "from others"; case .personal: "yours"; case .ai: "written by an assistant"; case .adaptation: "adapted" }
         return s.credit.map { "\(kind). \($0)" } ?? kind
     }
-    static func step(_ s: Step) -> String {
+    static func step(_ s: Step, on drain: Brewer.Drain? = nil) -> String {
         switch s.kind {
         case .pour: s.target.map { "pour to \(Say.number($0)) g" } ?? "pour"
         case .wait: "wait"
-        case .handsOn: [s.strength?.rawValue, (s.action ?? .swirl) == .other ? "hands on" : (s.action ?? .swirl).rawValue].compactMap { $0 }.joined(separator: " ")
+        case .handsOn: s.action == nil ? "swirl" : s.handsWords(on: drain)
         case .drawdown: "let it drain"
         case .stage: s.name ?? "stage"
         }
     }
     static func details(_ p: PlannedStep) -> String {
         let s = p.step
-        return Say.kept([s.kind == .pour || s.kind == .wait ? s.name : nil, s.kind == .pour && p.from > 0 && p.to > p.from ? "\(Say.number(p.to - p.from)) g more" : nil, s.flow.map { f in "\(Say.flow(f.target)) g/s" + (f.range.map { " (\(Say.flow($0.low))–\(Say.flow($0.high)))" } ?? "") },
+        return Say.kept([s.kind == .pour || s.kind == .wait ? s.name : nil, s.temperature.map { "water at \(Say.number($0)) °C" }, s.kind == .pour && p.from > 0 && p.to > p.from ? "\(Say.number(p.to - p.from)) g more" : nil, s.flow.map { f in "\(Say.flow(f.target)) g/s" + (f.range.map { " (\(Say.flow($0.low))–\(Say.flow($0.high)))" } ?? "") },
                 s.pressure.map { c in c.points.map { Say.number($0.value) }.joined(separator: " to ") + " bar" + (c.along == .yield ? ", by weight" : "") }, s.flowCurve.map { c in c.points.map { Say.flow($0.value) }.joined(separator: " to ") + " g/s in the cup" },
                 s.kind != .pour ? s.duration.map { "\(Say.number($0)) s" } : nil, s.kind == .stage ? s.target.map { "until \(Say.number($0)) g" } : nil, s.style, s.height.map { "\(Say.number($0.low))–\(Say.number($0.high)) cm high" }, s.lever, s.note].compactMap { $0 }.joined(separator: ", "))
     }
@@ -173,6 +173,7 @@ struct RecipePage: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(r.name).font(.serif(.title)).accessibilityAddTraits(.isHeader)
                 Text([RecipeWords.line(r), r.ratio.map { "1:\(Say.number($0))" }].compactMap { $0 }.joined(separator: " · "))
+                if r.besides > 0, let through = r.pouredRatio { Text("1:\(Say.number(through)) of it runs through the coffee").font(.subheadline) }
                 if r.validated { Label(isOurs(r) ? "brewed and approved before it came with ladera" : "you brewed it and approved it", systemImage: "checkmark.seal.fill").font(.subheadline) }
                 if r.isArchived { Label("archived", systemImage: "archivebox").font(.subheadline) }
             }
@@ -186,7 +187,7 @@ struct RecipePage: View {
         Block("steps") {
             VStack(alignment: .leading, spacing: 8) {
                 let plan = r.plan(), whole = max(plan.map(\.to).max() ?? 1, 1)
-                ForEach(plan, id: \.step.id) { p in StepLine(planned: p, whole: whole, isShort: false).padding(14).frame(maxWidth: .infinity, alignment: .leading).block() }
+                ForEach(plan, id: \.step.id) { p in StepLine(planned: p, whole: whole, isShort: false).environment(\.brewerDrain, library.drain(for: r.setup.brewer)).padding(14).frame(maxWidth: .infinity, alignment: .leading).block() }
                 if let t = r.time { Text("expect \(Say.clock(t.low)) to \(Say.clock(t.high))").foregroundStyle(.quiet).padding(.top, 6) }
                 ForEach(r.problems(), id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(.alert).padding(.top, 6) }
             }

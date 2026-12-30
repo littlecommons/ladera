@@ -1,7 +1,7 @@
 import Foundation
 
 public extension Recipe {
-    /// Everything that is meant to come out: water poured, or beverage for espresso.
+    /// What the scale is meant to say at the end: water poured, or beverage for espresso. Ice and added water aren't in it.
     var output: Double? { method.weighsBeverage ? yield : (water ?? yield) }
 
     /// The same recipe for another amount of water or beverage. Every pour grows by the same part at the same flow,
@@ -12,6 +12,7 @@ public extension Recipe {
         func grams(_ g: Double) -> Double { abs(g - now) < 0.001 ? amount : (g * part * 10).rounded() / 10 }
         var new = self, late = 0.0
         if method.weighsBeverage || water == nil { new.yield = amount } else { new.water = amount }
+        new.ice = ice.map { ($0 * part).rounded() }; new.addedWater = addedWater.map { ($0 * part).rounded() }
         for i in new.steps.indices {
             new.steps[i].target = steps[i].target.map(grams)
             if let c = steps[i].pressure, c.along == .yield { new.steps[i].pressure?.points = c.points.map { .init($0.at * part, $0.value) } }
