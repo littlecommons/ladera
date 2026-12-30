@@ -14,7 +14,7 @@ struct DevicesScreen: View {
                 if let t = radio.trouble { Text(t).foregroundStyle(.alert) }
                 if known.isEmpty { Text("the app can read a Timemore DOT, a BOOKOO Themis Ultra or Mini, a BOOKOO Espresso Monitor and a DiFluid R2 Extract. a scale and a pressure sensor can work together.").foregroundStyle(.quiet) }
                 VStack(spacing: 8) {
-                    ForEach(known) { d in NavigationLink(value: SettingsScreen.Place.device(d.id)) { HStack(spacing: 14) { ThingPicture(item: d, size: 52); DeviceLine(name: d.name, connection: radio.connection(d.peripheral), absent: "not connected") }.padding(18).frame(minHeight: 72).block().contentShape(.rect(cornerRadius: 22)) }.buttonStyle(.plain).itemMenu(d) }
+                    ForEach(known) { d in NavigationLink(value: SettingsScreen.Place.device(d.id)) { HStack(spacing: 14) { ThingPicture(item: d, size: DrawingStyle.row); DeviceLine(name: d.name, connection: radio.connection(d.peripheral), absent: "not connected") }.padding(18).frame(minHeight: 72).block().contentShape(.rect(cornerRadius: 22)) }.buttonStyle(.plain).itemMenu(d) }
                 }
                 let scales = known.filter { $0.model.weighs }
                 if scales.count > 1 {

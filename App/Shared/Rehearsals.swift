@@ -67,6 +67,7 @@ nonisolated enum Rehearsals {
         case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
         case "pours": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { PourCorrection(brew: b) }
         case "add": AddEquipment()
+        case "drawings": DrawingSheet(part: n)
         case "classics": ClassicsScreen()
         case "machine": if let b = p.brewers.first(where: \.isMachine) { ThingEditor(item: b) }
         case "accessory": if p.accessories.indices.contains(n) { ThingEditor(item: p.accessories[n]) }
