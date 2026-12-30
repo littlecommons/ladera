@@ -62,17 +62,17 @@ public struct Classic: Identifiable, Sendable {
     /// Pour-overs that work differently from one another. The numbers are the middle of several published ones, and the
     /// lengths of the pours are this app's own. Nobody here has brewed them yet.
     public static let ways: [Classic] = {
-        enum Do { case pour(String?, Double, to: Double, String? = nil, flow: Span? = nil), wait(Double, String? = nil), hands(Step.Action, Double, String? = nil), drain(String? = nil) }
-        func way(_ n: Int, _ name: String, _ dose: Double, _ water: Double, _ heat: Double, _ time: Span, grind: String, brewer: String? = nil, ice: Double? = nil, added: Double? = nil, first: Bool = false, _ line: String, how: String? = nil, _ all: [Do]) -> Classic {
+        enum Do { case pour(String?, Double, to: Double, String? = nil, flow: Span? = nil, heat: Double? = nil), wait(Double, String? = nil), hands(Step.Action, Double, String? = nil), drain(String? = nil) }
+        func way(_ n: Int, _ name: String, _ dose: Double, _ water: Double, _ heat: Double, _ time: Span, grind: String, brewer: String? = nil, ice: Double? = nil, added: Double? = nil, first: Bool = false, _ line: String, how: String? = nil, credit: String? = nil, link: String? = nil, _ all: [Do]) -> Classic {
             var r = Recipe(name: name, dose: dose); r.id = Seeds.id(6000 + n * 100); r.water = water; r.ice = ice; r.addedWater = added; r.temperature = heat; r.time = time; r.intent = line; r.instructions = how; r.setup.grind = grind
-            r.source = Source(.community, credit: "a common way to make it, put together from several recipes")
+            r.source = Source(.community, credit: credit ?? "a common way to make it, put together from several recipes", link: link)
             if let b = brewer.flatMap({ b in Preset.brewers.first { $0.name == b } }) { r.setup.brewer = Link(id: b.id, name: b.name); r.setup.filter = (b.item as? Brewer)?.filter }
             var clock = 0.0, reached = 0.0
             for (i, one) in all.enumerated() {
                 var s: Step
                 switch one {
-                case .pour(let name, let length, let target, let style, let range):
-                    s = Step(.pour, name: name, start: clock, duration: length, target: target); s.style = style
+                case .pour(let name, let length, let target, let style, let range, let heat):
+                    s = Step(.pour, name: name, start: clock, duration: length, target: target); s.style = style; s.temperature = heat
                     if let range { let usual = (target - reached) / length; s.flow = FlowTarget((usual * 10).rounded() / 10, range: range) }
                     reached = target; clock += length
                 case .wait(let length, let note): s = Step(.wait, start: clock, duration: length); s.note = note; clock += length
@@ -99,7 +99,7 @@ public struct Classic: Identifiable, Sendable {
             way(16, "slow center pour", 15, 250, 96, Span(165, 195), grind: "medium-fine", brewer: v60, first: true, "half the usual speed, only in the center, nothing stirred. soft and clear.",
                 how: "keep the water low above the coffee. it wants a kettle with a thin spout. if the cup is thin or sour, stir more or grind finer.",
                 [.pour("bloom", 10, to: 50, wet, flow: Span(4, 6)), .wait(35), .pour("circles", 10, to: 100, circles, flow: Span(4, 6)), .pour("center", 70, to: 250, "straight into the center", flow: Span(1.5, 2.7)), .drain()]),
-            way(23, "soak and press", 15, 200, 93, Span(110, 135), grind: "medium-fine", brewer: "AeroPress", first: true, "one quick, full cup from an AeroPress.",
+            way(23, "soak and press", 15, 200, 93, Span(110, 135), grind: "medium-fine", brewer: "AeroPress", "one quick, full cup from an AeroPress.",
                 how: "take the cup off the scale before you press. the scale would only feel your hand.",
                 [.pour("pour it all", 15, to: 200, "as fast as you like"), .hands(.stir, 10), .wait(65, "put the plunger on, so nothing drips"), .hands(.press, 30, "take the cup off the scale first, then press slowly")]),
             way(17, "pour, then soak", 15, 240, 93, Span(180, 210), grind: "medium", "half runs through, half soaks. more body than a V60.", how: "for a Hario Switch, also the small one.",
@@ -108,6 +108,14 @@ public struct Classic: Identifiable, Sendable {
                 [.pour("bloom", 12, to: 60, wet, flow: Span(4, 6)), .wait(33), .pour("second pour", 18, to: 150, circles, flow: Span(4, 6)), .wait(17), .pour("last pour", 18, to: 240, circles, flow: Span(4, 6)), .drain()]),
             way(22, "no way around", 20, 340, 98, Span(240, 300), grind: "medium-coarse", "for a sealed brewer, where no water runs past the coffee.", how: "pour again when the water is about 1 cm above the coffee. the times are only a guide.",
                 [.pour("bloom", 12, to: 60, wet, flow: Span(4, 6)), .hands(.swirl, 5), .wait(28), .hands(.openValve, 5), .pour("second pour", 18, to: 150, circles, flow: Span(4, 6)), .wait(27), .pour("third pour", 13, to: 215, circles, flow: Span(4, 6)), .wait(32), .pour("fourth pour", 13, to: 280, circles, flow: Span(4, 6)), .wait(32), .pour("last pour", 12, to: 340, circles, flow: Span(4, 6)), .drain()]),
+            // The numbers are the inventor's own, so the source says whose they are.
+            way(11, "sweet or bright", 20, 300, 92, Span(200, 220), grind: "coarse", brewer: v60, first: true, "five pours. the first two decide between sweet and bright, the last three how strong it gets.",
+                how: "sweeter: pour less first, 50 g and then 70 g. brighter: 70 g and then 50 g. lighter: pour the last 180 g in one or two parts.",
+                credit: "the 4:6 method by Tetsu Kasuya", link: "https://hario-europe.com/blogs/hario-community/v60-ambassadors-tetsu-kasuya",
+                [.pour("first pour", 10, to: 50, "a small one for sweet", flow: Span(4, 6)), .wait(35), .pour("second pour", 14, to: 120, circles, flow: Span(4, 6)), .wait(31), .pour("third pour", 12, to: 180, circles, flow: Span(4, 6)), .wait(28), .pour("fourth pour", 12, to: 240, circles, flow: Span(4, 6)), .wait(18), .pour("last pour", 12, to: 300, circles, flow: Span(4, 6)), .drain()]),
+            way(18, "hot start, cool finish", 15, 240, 96, Span(150, 180), grind: "medium", brewer: v60, "for a medium or darker coffee that starts nice and ends bitter.",
+                how: "keep only a little more water in the kettle than the last pour needs. about 15 g of cool water in 85 g of hot brings it to 85 °C.",
+                [.pour("bloom", 9, to: 45, wet, flow: Span(4, 6)), .wait(31), .pour("second pour", 19, to: 140, circles, flow: Span(4, 6)), .wait(41, "cool the kettle to 85 °C"), .pour("last pour", 20, to: 240, circles, flow: Span(4, 6), heat: 85), .drain()]),
         ]
     }()
 }

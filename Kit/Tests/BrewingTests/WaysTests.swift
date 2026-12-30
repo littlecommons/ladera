@@ -186,3 +186,19 @@ struct WaysTests {
         run.tick(at: 20); #expect(run.guide.heat == 80)
     }
 }
+
+@Suite struct CreditTests {
+    @Test func `somebody's own recipe says whose it is, and only in the source`() throws {
+        let r = try #require(Classic.ways.first { $0.recipe.name == "sweet or bright" }).recipe
+        #expect(r.source.credit?.contains("Tetsu Kasuya") == true && r.source.link != nil)
+        #expect(r.steps.filter { $0.kind == .pour }.map(\.target) == [50, 120, 180, 240, 300])
+        #expect(r.steps.last?.start == 172)
+        #expect(!Classic.all.contains { $0.recipe.name.contains("Kasuya") || ($0.recipe.name + $0.line).contains("descending") })
+    }
+    @Test func `the cool pour is cooler, and what nobody pressed yet isn't suggested`() throws {
+        let r = try #require(Classic.ways.first { $0.recipe.name == "hot start, cool finish" }).recipe
+        #expect(r.steps.compactMap(\.temperature) == [85] && r.temperature == 96)
+        #expect(Classic.ways.first { $0.recipe.name == "soak and press" }?.isSuggested == false)
+        #expect(Set(Classic.all.map(\.recipe.id)).count == Classic.all.count)
+    }
+}
