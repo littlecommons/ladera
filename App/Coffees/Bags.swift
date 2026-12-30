@@ -79,12 +79,12 @@ struct BagPage: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("edit", systemImage: "square.and.pencil") { editing = true } }
                 ToolbarItem(placement: .topBarTrailing) { Menu("more", systemImage: "ellipsis") { Button("delete this bag", systemImage: "trash", role: .destructive) { isDeleting = true } } }
             }
-            .confirmationDialog("delete this bag?", isPresented: $isDeleting, titleVisibility: .visible) { Button("delete", role: .destructive) { var x = coffee; x.bags.removeAll { $0.id == bag.id }; dismiss(); Task { await library.save(x, saying: "the bag was deleted") } }; Button("cancel", role: .cancel) {} } message: { Text("its containers and what's left go too. brews made from it stay as they are.") }
-            .confirmationDialog("remove this container?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { c in
+            .confirmationDialog("delete this bag? its containers and what's left go too. brews made from it stay as they are.", isPresented: $isDeleting, titleVisibility: .visible) { Button("delete", role: .destructive) { var x = coffee; x.bags.removeAll { $0.id == bag.id }; dismiss(); Task { await library.save(x, saying: "the bag was deleted") } }; Button("cancel", role: .cancel) {} }
+            .confirmationDialog("remove this container? \(removing.map { "\(Say.grams(bag.left(in: $0))) are in it." } ?? "") brews made from it stay as they are.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { c in
                 Button("put the coffee back in the bag") { change { try $0.remove(container: c.id, puttingBack: true) } saying: { "it's back in the bag" } }
                 Button("the coffee is gone", role: .destructive) { change { try $0.remove(container: c.id, puttingBack: false) } saying: { "the container was removed" } }
                 Button("cancel", role: .cancel) {}
-            } message: { c in Text("\(Say.grams(bag.left(in: c))) are in it. brews made from it stay as they are.") }
+            }
             .sheet(isPresented: $editing) { BagEditor(bag: bag, isNew: false) { new in change { $0 = new } saying: { nil } } }
             .sheet(isPresented: $dividing) { DivideSheet(bag: bag, usual: library.usualDose(coffee.id)) { library.divide(bag.id, of: coffee.id, $0) } }
             .sheet(item: $correcting) { c in CorrectSheet(grams: c.grams) { g in change { try $0.correct(container: c.container, to: g) } saying: { "corrected to \(Say.grams(g))" } } }

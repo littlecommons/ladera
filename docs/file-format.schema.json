@@ -1011,6 +1011,57 @@
           "id": {
             "type": "string"
           },
+          "marks": {
+            "description": "seconds of the recording. everything else in a brew counts from the start of the recording too",
+            "properties": {
+              "begin": {
+                "description": "where the person says it began. duration and finalWeight already follow it",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "number"
+              },
+              "end": {
+                "description": "where the person says it ended",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "number"
+              },
+              "firstPressure": {
+                "description": "when pressure began to build",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "number"
+              },
+              "flowEnd": {
+                "description": "when coffee stopped running into the cup",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "number"
+              },
+              "measured": {
+                "description": "what was measured before the person moved anything",
+                "properties": {
+                  "duration": {
+                    "description": "s",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "finalWeight": {
+                    "description": "g",
+                    "maximum": 10000,
+                    "minimum": -1000,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "duration"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
           "method": {
             "enum": [
               "pourOver",
@@ -1455,7 +1506,7 @@
                       ]
                     },
                     "advance": {
-                      "description": "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown",
+                      "description": "what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown",
                       "enum": [
                         "time",
                         "weight",
@@ -1597,6 +1648,12 @@
                     "lever": {
                       "description": "for stage: what to do with the lever",
                       "type": "string"
+                    },
+                    "longest": {
+                      "description": "s. for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight",
+                      "maximum": 86400,
+                      "minimum": 0,
+                      "type": "number"
                     },
                     "machineNote": {
                       "description": "only what holds for the machine the recipe is made for. hidden on any other",
@@ -3229,7 +3286,7 @@
                   ]
                 },
                 "advance": {
-                  "description": "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown",
+                  "description": "what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown",
                   "enum": [
                     "time",
                     "weight",
@@ -3371,6 +3428,12 @@
                 "lever": {
                   "description": "for stage: what to do with the lever",
                   "type": "string"
+                },
+                "longest": {
+                  "description": "s. for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
                 },
                 "machineNote": {
                   "description": "only what holds for the machine the recipe is made for. hidden on any other",
@@ -3661,7 +3724,7 @@
                   ]
                 },
                 "advance": {
-                  "description": "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown",
+                  "description": "what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown",
                   "enum": [
                     "time",
                     "weight",
@@ -3803,6 +3866,12 @@
                 "lever": {
                   "description": "for stage: what to do with the lever",
                   "type": "string"
+                },
+                "longest": {
+                  "description": "s. for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
                 },
                 "machineNote": {
                   "description": "only what holds for the machine the recipe is made for. hidden on any other",
@@ -4125,7 +4194,7 @@
                   ]
                 },
                 "advance": {
-                  "description": "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown",
+                  "description": "what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown",
                   "enum": [
                     "time",
                     "weight",
@@ -4254,6 +4323,12 @@
                 "lever": {
                   "description": "for stage: what to do with the lever",
                   "type": "string"
+                },
+                "longest": {
+                  "description": "s. for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
                 },
                 "machineNote": {
                   "description": "only what holds for the machine the recipe is made for. hidden on any other",

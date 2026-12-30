@@ -311,6 +311,10 @@ struct StepEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             ChipChoice("goes on", selection: $step.advance, options: [(nil, "by itself"), (.time, "after its time"), (.weight, "at its weight")] + (step.kind == .stage ? [(.pressure, "at a pressure"), (.firstDrip, "at the first drip")] : []) + [(.manual, "when i tap")])
             if step.advance == .pressure { NumberDial(name: "that pressure", unit: "bar", value: $step.advancePressure, step: 0.5, usual: 3, isWide: true) }
+            if step.kind == .stage, [.pressure, .firstDrip, .weight].contains(step.ends) {
+                NumberDial(name: "at the latest after", unit: "s", value: Binding(get: { step.longest ?? step.limit }, set: { step.longest = $0 }), step: 1, usual: step.limit, isWide: true)
+                Text("if it hasn't come by then, the next step begins all the same.").font(.footnote).foregroundStyle(.quiet)
+            }
         }
     }
 

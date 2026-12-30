@@ -14,7 +14,7 @@ import SwiftUI
 ///                        -auto switches on everything the app can do by itself, -ask-auto shows the question about it
 ///                        -graph, -no-graph
 ///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection, add, classics,
-///                        machine, accessory, vessel, new-variation, cup, ask; -n which one
+///                        machine, accessory, vessel, new-variation, cup, times, delete, ask; -n which one
 ///   -classic n           adds classic recipe n of the ways to pour and uses it for -brew, -open recipe and -sheet recipe; -ice stays while the ice goes in
 ///   -brewer name         adds that brewer from the list and uses it in the classic recipe
 ///   -on-scale 614.2      what a pretend scale says on the pages that weigh something
@@ -69,6 +69,9 @@ nonisolated enum Rehearsals {
         case "basket": if let a = p.accessories.first(where: { $0.use == .basket }) { ThingEditor(item: a) }
         case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
         case "pours": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { PourCorrection(brew: b) }
+        // The beginning and end of a brew, -n which one, and the question before a brew that used coffee is deleted.
+        case "times": if p.brews.indices.contains(n) { TimesCorrection(brew: p.brews[n]) { _ in } }
+        case "delete": if let b = p.brews.first { Theme.paper.askToDelete([b], canArchive: true, isAsking: .constant(true)) }
         case "add": AddEquipment()
         // Pictures to frame: tall, wide, a panorama, tiny, a tall panorama, and two cut-outs. "-n 9" is several at once.
         case "frame":
@@ -120,6 +123,7 @@ nonisolated enum Rehearsals {
         if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
         if has("-brew") || has("-auto") { let auto: Automatic = has("-auto") ? .all : .none; preferences.autoPour = auto; preferences.autoShot = auto; preferences.hasChosenAutomatic = !has("-ask-auto") }
         if has("-brew") { preferences.showsGraph = has("-graph"); preferences.showsGraphFreely = !has("-no-graph") }
+        if value("-sheet") == "delete", let b = library.parcel.brews.first, var c = library.parcel.coffees.first(where: { !$0.openBags.isEmpty }) { c.recordBrew(b.id, grams: 15, bag: c.openBags[0].id, container: nil); await library.save(c) }
         if let s = value("-sheet") { navigator.rehearsed = .init(id: s) }
         if let p = value("-import"), let d = FileManager.default.contents(atPath: p) { navigator.importing = .init(data: d) }
         if let n = value("-brew").flatMap(Int.init) {

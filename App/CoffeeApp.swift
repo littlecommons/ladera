@@ -212,6 +212,7 @@ extension Journal.Draft {
         var b = brew
         b.events.append(BrewEvent(.recovered, at: b.duration))
         b.finalWeight = b.finalWeight ?? Analysis.curve(recording, excluded: b.excluded, shot: b.method.weighsBeverage).last { $0.grams != nil }?.grams
+        b.marks = b.marks(in: recording)
         return b
     }
 }

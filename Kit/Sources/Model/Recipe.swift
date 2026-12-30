@@ -163,12 +163,25 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
     public var advance: Advance?
     /// Bar, when the step ends at a pressure.
     public var advancePressure: Double?
+    /// Seconds after which it goes on all the same, when what it waits for doesn't come.
+    public var longest: Double?
     public var note: String?
     /// Only for the machine the recipe was made on.
     public var machineNote: String?
 
     public init(_ kind: Kind, name: String? = nil, start: Double? = nil, duration: Double? = nil, target: Double? = nil) {
         self.kind = kind; self.name = name; self.start = start; self.duration = duration; self.target = target
+    }
+
+    /// The most seconds a stage takes. What it waits for may never come, so without a length in the recipe there is a usual one.
+    public var limit: Double? {
+        switch ends {
+        case .time: duration
+        case .pressure: longest ?? duration ?? 15
+        case .firstDrip: longest ?? duration ?? 30
+        case .weight: longest ?? duration ?? 45
+        case .manual: nil
+        }
     }
 
     /// How it ends when the recipe doesn't say.

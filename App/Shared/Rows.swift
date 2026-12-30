@@ -44,11 +44,7 @@ struct ItemMenu: ViewModifier {
             if isRow { content.contextMenu { ItemActions(item: item, isDeleting: $isDeleting, isSharing: $isSharing) } }
             else { content.toolbar { ToolbarItem(placement: .topBarTrailing) { Menu("more", systemImage: "ellipsis") { ItemActions(item: item, isDeleting: $isDeleting, isSharing: $isSharing, isRow: false) } } } }
         }
-        .confirmationDialog("delete “\(item.title)”?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("delete", role: .destructive) { onDelete(); Task { await library.delete([item]) } }
-            if !item.isArchived { Button("archive instead") { Task { await library.archive(item) } } }
-            Button("cancel", role: .cancel) {}
-        } message: { Text(Removal.effects(of: item, in: library.parcel).joined(separator: "\n")) }
+        .askToDelete([item], canArchive: true, isAsking: $isDeleting, deleted: onDelete)
         .sheet(isPresented: $isSharing) { ShareSheet(items: [item]) }
     }
 }

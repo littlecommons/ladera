@@ -32,7 +32,7 @@ struct CupFields: View {
         let meters = library.parcel.accessories.filter { $0.use == .tdsMeter && !$0.isArchived }, live = radio.connections.filter { $0.model.measuresStrength && !$0.strengths.isEmpty }
         VStack(alignment: .leading, spacing: 10) {
             DialRow { isLarge in
-                NumberDial(name: brew.method.weighsBeverage ? "in the cup, if the scale was wrong" : "coffee in the cup", unit: "g", value: Binding(get: { brew.beverage }, set: { if $0 != brew.beverage { brew.beverage = $0; brew.cupWeight = nil } }), step: 0.1, usual: brew.finalWeight.map { brew.method.weighsBeverage ? $0 : max($0 - (brew.dose ?? 15) * 2, 0) }, tone: .soft, isWide: isLarge)
+                NumberDial(name: brew.method.weighsBeverage ? "corrected weight" : "coffee in the cup", unit: "g", value: Binding(get: { brew.beverage }, set: { if $0 != brew.beverage { brew.beverage = $0; brew.cupWeight = nil } }), step: 0.1, usual: brew.finalWeight.map { brew.method.weighsBeverage ? $0 : max($0 - (brew.dose ?? 15) * 2, 0) }, tone: .soft, isWide: isLarge)
                 NumberDial(name: "strength (TDS)", unit: "%", value: Binding(get: { brew.tds }, set: { v in if v != brew.tds { brew.tds = v; if v == nil { brew.tdsMeter = nil } else if brew.tdsMeter == nil, meters.count == 1 { brew.tdsMeter = Link(id: meters[0].id, name: meters[0].name) } } }), step: 0.01, usual: brew.method.weighsBeverage ? 8 : 1.35, isWide: isLarge)
             }
             ForEach(live) { c in

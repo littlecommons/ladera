@@ -4,7 +4,7 @@ import SwiftUI
 
 enum BrewWords {
     static func numbers(_ b: Brew) -> String {
-        [b.dose.map(Say.grams), (b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.finalWeight).map { "\(Say.weight($0)) g" }, b.duration > 0 ? Say.clock(b.duration) : nil].compactMap { $0 }.joined(separator: " · ")
+        [b.dose.map(Say.grams), (b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.finalWeight).map { "\(Say.weight($0)) g" }, b.duration > 0 ? Say.clock(b.shotTime ?? b.duration) : nil].compactMap { $0 }.joined(separator: " · ")
     }
     static func quality(_ q: Tasting.Quality) -> String { q == .fruit ? "fruitiness" : q == .floral ? "florals" : q.rawValue }
     static func nature(_ n: Metric.Nature) -> String { switch n { case .measured: "measured"; case .calculated: "calculated"; case .interpreted: "interpreted" } }
@@ -42,14 +42,14 @@ extension Library {
     func outline(of brew: Brew) async -> [CGPoint] {
         guard let r = await recording(brew.id) else { return [] }
         return await Task.detached {
-            let end = max(brew.duration, 1), shot = brew.method.weighsBeverage && !r.pressure.isEmpty
-            let all: [(Double, Double)] = shot ? r.steadyPressure.map { ($0.t, $0.bar) } : Analysis.curve(r, excluded: brew.excluded, shot: false, until: end).compactMap { p in p.grams.map { (p.t, $0) } }
+            let from = brew.from, end = max(brew.to, from + 1), shot = brew.method.weighsBeverage && !r.pressure.isEmpty
+            let all: [(Double, Double)] = shot ? r.steadyPressure.filter { $0.t >= from }.map { ($0.t, $0.bar) } : Analysis.curve(r, excluded: brew.excluded, shot: false, from: from, until: end).compactMap { p in p.grams.map { (p.t, $0) } }
             guard let top = all.map(\.1).max(), top > 0 else { return [] }
             var i = 0, out: [CGPoint] = []
             for n in 0...47 {
-                let t = Double(n) / 47 * end
+                let t = from + Double(n) / 47 * (end - from)
                 while i + 1 < all.count, all[i + 1].0 <= t { i += 1 }
-                out.append(CGPoint(x: t / end, y: all[i].0 <= t ? max(all[i].1, 0) / top : 0))
+                out.append(CGPoint(x: Double(n) / 47, y: all[i].0 <= t ? max(all[i].1, 0) / top : 0))
             }
             return out
         }.value
@@ -131,7 +131,7 @@ struct BrewsScreen: View {
                 .padding(12).frame(maxWidth: .infinity).background(.paper)
             }
         }
-        .confirmationDialog("delete \(chosen?.count ?? 0) brews?", isPresented: $isDeleting, titleVisibility: .visible) { Button("delete", role: .destructive) { let items = picked; chosen = nil; Task { await library.delete(items) } }; Button("cancel", role: .cancel) {} } message: { Text("their graphs, tasting notes and pictures go too.") }
+        .askToDelete(picked, title: picked.count > 1 ? "delete \(picked.count) brews?" : nil, isAsking: $isDeleting) { chosen = nil }
         .sheet(isPresented: $isSharing) { ShareSheet(items: picked) }
     }
     private func toggle(_ id: UUID, _ ids: [UUID]) { chosen = ids.contains(id) ? ids.filter { $0 != id } : ids + [id] }
@@ -151,6 +151,7 @@ struct BrewPage: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
     @State private var correcting = false
+    @State private var timing = false
 
     var body: some View {
         if let b = library.brew(id) {
@@ -165,9 +166,11 @@ struct BrewPage: View {
                         else if b.recipe == nil { Text(["no recipe", b.targetRatio.map { "aimed for 1:\(Say.number($0))" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
                         if b.isArchived { Label("archived", systemImage: "archivebox").font(.subheadline) }
                     }
-                    BrewResults(brew: b, correct: { correcting = true }) {
+                    VStack(alignment: .leading, spacing: 0) { WeightRepair(brew: b) { new in Task { await library.save(new, saying: "the weight was corrected") } }
+                    BrewResults(brew: b, correct: { correcting = true }, time: { timing = true }) {
                         tasting(b)
                         NextSteps(brew: b, compare: { navigator.open(BrewsScreen.Place.compare([$0, b.id])) }) { navigator.brew($0) }
+                    }
                     }
                     LaterWater(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } }))
                     if !b.method.weighsBeverage, b.beverage == nil { CupButton(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } })) }
@@ -191,6 +194,7 @@ struct BrewPage: View {
             }
             .sheet(isPresented: $editing) { BrewEditor(brew: b) }
             .sheet(isPresented: $correcting) { PourCorrection(brew: b) }
+            .sheet(isPresented: $timing) { TimesCorrection(brew: b) { new in Task { await library.save(new, saying: "the beginning and end were changed") } } }
         } else { EmptyState(title: "this brew is gone", text: "").column().page() }
     }
 
@@ -222,6 +226,8 @@ struct BrewReading: Sendable { var trace: Trace; var analysis: Analysis; var has
 struct BrewResults<Middle: View>: View {
     let brew: Brew
     var correct: (() -> Void)?
+    /// Opens the page where the beginning and the end can be moved.
+    var time: (() -> Void)?
     /// What comes between the graph and the numbers.
     @ViewBuilder var middle: Middle
     @Environment(Library.self) private var library
@@ -234,7 +240,9 @@ struct BrewResults<Middle: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            if let result, result.hasReadings { BrewGraph(trace: result.trace, height: 210) }
+            if let result, result.hasReadings {
+                VStack(alignment: .leading, spacing: 14) { BrewGraph(trace: result.trace, height: 210); if let time { Button("move the beginning or end", systemImage: "arrow.left.and.right", action: time).buttonStyle(ChipButton(rest: Theme.block)) } }
+            }
             else if isReady { Text("there's no graph, because no scale or sensor was measuring.").foregroundStyle(.quiet) }
             else { Color.clear.frame(height: 210) }
             middle
@@ -279,7 +287,7 @@ struct BrewResults<Middle: View>: View {
         .buttonStyle(.plain).accessibilityHint("says how it's known")
     }
     private func planned(_ m: Metric) -> String? {
-        if m.id == "time", let t = brew.recipe?.time { return t.low == t.high ? Say.clock(t.low) : "\(Say.clock(t.low)) to \(Say.clock(t.high))" }
+        if m.id == "shotTime" || m.id == "time" && m.planned != nil, let t = brew.recipe?.time { if t.high < 60 { return t.low == t.high ? "\(Say.number(t.low, 0)) s" : "\(Say.number(t.low, 0)) to \(Say.number(t.high, 0)) s" }; return t.low == t.high ? Say.clock(t.low) : "\(Say.clock(t.low)) to \(Say.clock(t.high))" }
         return m.planned.map { BrewWords.metric(m, $0) }
     }
     private func pour(_ n: Int, _ p: PourMeasure, of all: Double) -> some View {
@@ -287,10 +295,10 @@ struct BrewResults<Middle: View>: View {
             // What was there before, and this pour on top of it.
             ZStack(alignment: .bottom) { Theme.paper; Theme.water.frame(height: 56 * min(max(p.total / max(all, 1), 0), 1)); Theme.soft.frame(height: 56 * min(max((p.total - p.added) / max(all, 1), 0), 1)) }.frame(width: 40, height: 56).clipShape(.rect(cornerRadii: .init(topLeading: 4, bottomLeading: 12, bottomTrailing: 12, topTrailing: 4))).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) { Text("\(n). \(Say.clock(p.from)) to \(Say.clock(p.to))").font(.headline.monospacedDigit()); Spacer(); Text("to \(Say.weight(p.total)) g").font(.serif(.title3)) }
+            HStack(alignment: .firstTextBaseline) { Text("\(n). \(Say.clock(p.from - brew.from)) to \(Say.clock(p.to - brew.from))").font(.headline.monospacedDigit()); Spacer(); Text("to \(Say.weight(p.total)) g").font(.serif(.title3)) }
             Text("\(Say.weight(p.added)) g in \(Say.number(p.duration, 0)) s at \(Say.flow(p.averageFlow)) g/s, highest \(Say.flow(p.peakFlow))" + (p.flowVariation.map { ", varied by \(Say.flow($0))" } ?? "")).font(.subheadline).foregroundStyle(.quiet)
             if let s = p.pause { Text("\(Say.number(s, 0)) s after the pour before it ended").font(.subheadline).foregroundStyle(.quiet) }
-            if let t = p.plannedTotal { Text("the recipe asked for \(Say.number(t)) g" + (p.plannedStart.map { " from \(Say.clock($0))" } ?? "") + (p.plannedFlow.map { " at \(Say.flow($0)) g/s" } ?? "") + ": " + off(p.total - t, "g", "more", "less") + (p.plannedStart.map { ", " + off(p.from - $0, "s", "late", "early") } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
+            if let t = p.plannedTotal { Text("the recipe asked for \(Say.number(t)) g" + (p.plannedStart.map { " from \(Say.clock($0))" } ?? "") + (p.plannedFlow.map { " at \(Say.flow($0)) g/s" } ?? "") + ": " + off(p.total - t, "g", "more", "less") + (p.plannedStart.map { ", " + off(p.from - brew.from - $0, "s", "late", "early") } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
         }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).block()
@@ -305,7 +313,7 @@ private extension BrewResults {
     func stage(_ s: StageMeasure) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) { Text("\(s.id + 1). \(s.name ?? "stage")").font(.headline); Spacer(); Text("\(Say.number(s.duration, 0)) s").font(.serif(.title3)) }
-            Text(["\(Say.clock(s.from)) to \(Say.clock(s.to))", s.averagePressure.map { "\(Say.flow($0)) bar on average" }, s.highestPressure.map { "highest \(Say.flow($0))" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet)
+            Text(["\(Say.clock(s.from - brew.from)) to \(Say.clock(s.to - brew.from))", s.averagePressure.map { "\(Say.flow($0)) bar on average" }, s.highestPressure.map { "highest \(Say.flow($0))" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet)
             if let g = s.gained, let f = s.averageFlow { Text("\(Say.number(g)) g into the cup at \(Say.flow(f)) g/s" + (s.total.map { ", \(Say.number($0)) g in all" } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
             let off = [s.pressureError.map { "\(Say.flow($0)) bar" }, s.flowError.map { "\(Say.flow($0)) g/s" }].compactMap { $0 }
             if !off.isEmpty { Text("on average \(off.joined(separator: " and ")) from the target").font(.subheadline).foregroundStyle(.quiet) }
@@ -343,5 +351,5 @@ struct PourCorrection: View {
     }
     /// An emptied box keeps the time it had.
     private func known(_ b: Binding<Double>) -> Binding<Double?> { Binding(get: { (b.wrappedValue * 10).rounded() / 10 }, set: { if let v = $0 { b.wrappedValue = v } }) }
-    private func find() { if let recording { pours = Analysis.detectPours(in: Analysis.curve(recording, excluded: brew.excluded, shot: false, until: brew.duration)) } }
+    private func find() { if let recording { pours = Analysis.detectPours(in: Analysis.curve(recording, excluded: brew.excluded, shot: false, from: brew.from, until: brew.to)) } }
 }

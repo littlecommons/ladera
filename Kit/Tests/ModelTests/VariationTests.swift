@@ -99,6 +99,15 @@ struct ThingTests {
         #expect(Brewer(name: "v60").misfits(.starter(.turbo)).isEmpty)
     }
 
+    @Test func `a step that waited for a pressure still ends on a machine that can't set one`() {
+        var r = Recipe.starter(.turbo), s = Step(.stage, name: "rise")
+        s.pressure = Curve(along: .time, [.init(0, 0), .init(5, 6)]); s.advance = .pressure; s.advancePressure = 6; s.longest = 12
+        r.steps.insert(s, at: 0)
+        var m = Brewer(name: "m", use: .espresso); m.abilities = Abilities()
+        let new = r.adapted(to: m, with: Setup(), made: nil, keepsDepth: false).recipe.steps[0]
+        #expect(new.ends == .time && new.duration == 12 && new.longest == nil && new.pressure == nil)
+    }
+
     @Test(arguments: [(614.2, 402.0, 240.0, nil as CupWeight.Doubt?), (390, 402, 240, .lighterThanEmpty), (402.3, 402, 240, .nothing), (500, 402, 240, .littleForWater), (760, 402, 240, .moreThanWater), (639, 402, 240, .almostAllWater)])
     func `a weight that can't be right is noticed`(_ full: Double, _ empty: Double, _ water: Double, _ doubt: CupWeight.Doubt?) {
         #expect(CupWeight(full: full, empty: empty).doubt(water: water, dose: 15) == doubt)

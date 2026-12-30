@@ -47,6 +47,8 @@ public struct Brew: Item {
     public var events: [BrewEvent] = []
     /// Stretches of the recording that don't count.
     public var excluded: [Exclusion] = []
+    /// Where it began, stopped flowing and ended. Older brews have none until somebody moves one.
+    public var marks: Marks?
     /// Pours as corrected by the person. Nil means detected ones are used.
     public var pours: [Pour]?
     public var tasting: Tasting?
@@ -70,8 +72,34 @@ public struct Brew: Item {
         guard let dose, dose > 0, let w = method.weighsBeverage ? (beverage ?? finalWeight) : finalWeight else { return nil }
         return (w + besides) / dose
     }
+    /// Where it begins and ends in its recording. The readings around it are kept.
+    public var from: Double { marks?.begin ?? 0 }
+    public var to: Double { from + duration }
+    /// From the first pressure until nothing flowed any more, when a sensor saw it, or as the person set it.
+    public var shotTime: Double? {
+        guard method.weighsBeverage, let marks, let a = marks.begin ?? marks.firstPressure else { return nil }
+        let b = marks.end ?? marks.flowEnd ?? to
+        return b > a ? b - a : nil
+    }
     /// Grams of ice and of water added afterwards.
     public var besides: Double { method.weighsBeverage ? 0 : (ice?.grams ?? 0) + (addedWater?.grams ?? 0) }
+}
+
+/// Moments of a brew, in seconds of its recording.
+public struct Marks: Codable, Hashable, Sendable {
+    /// Found in the readings.
+    public var firstPressure, flowEnd: Double?
+    /// Moved by the person. Nil is where it was measured.
+    public var begin, end: Double?
+    /// What was saved before anything was moved, to go back to.
+    public var measured: Measured?
+    public struct Measured: Codable, Hashable, Sendable {
+        public var duration: Double
+        public var finalWeight: Double?
+        public init(duration: Double, finalWeight: Double?) { self.duration = duration; self.finalWeight = finalWeight }
+    }
+    public init(firstPressure: Double? = nil, flowEnd: Double? = nil) { self.firstPressure = firstPressure; self.flowEnd = flowEnd }
+    public var isMoved: Bool { begin != nil || end != nil }
 }
 
 /// Grams that were read from the scale, or only what the recipe or the person says.

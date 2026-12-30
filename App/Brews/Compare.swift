@@ -97,7 +97,7 @@ struct CompareScreen: View {
         for i in data.indices {
             let shift = Comparison.shift(data[i].brew, data[i].analysis, to: alignment)
             data[i].isAligned = shift != nil
-            data[i].trace = Trace(brew: data[i].brew, recording: data[i].recording, shift: shift ?? 0)
+            data[i].trace = Trace(brew: data[i].brew, recording: data[i].recording, shift: shift)
         }
     }
 }

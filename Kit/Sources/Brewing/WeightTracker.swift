@@ -37,6 +37,10 @@ public struct WeightTracker: Sendable {
     private var flows: [(t: Double, v: Double)] = []
     private let isShot: Bool
     private var before = 0.0
+    /// The least it weighed while it made no sense. A cup that was taken away weighs far less than one somebody touched.
+    private var lowest = 0.0
+    /// Since when it is near its old weight again.
+    private var backSince: Double?
     private var reason = Exclusion.Reason.lifted
     private var calmSince: Double?
     private var zeroNext = false
@@ -81,7 +85,7 @@ public struct WeightTracker: Sendable {
             if t <= last.t || (t - last.t < 0.02 && grams == last.g && lastDevice?.time == deviceTime) { duplicates += 1; return false }
         }
         lastDevice = deviceTime.map { ($0, grams) }
-        let gap = lastReading.map { t - $0 > 2 } ?? false
+        let silence = lastReading.map { t - $0 } ?? 0, gap = silence > 2
         lastReading = t
         recent.append((t, grams))
         if zeroNext { zeroNext = false; setOffset(grams, at: t) }
@@ -94,7 +98,7 @@ public struct WeightTracker: Sendable {
         case .measuring:
             if gap {
                 // Water poured while the scale was away is still on it. A scale that restarted is not.
-                if net < before - 4 { disturb(lifted: true, from: t, keeping: total ?? 0) } else { accept(net, at: t) }
+                if net < before - 4 { disturb(lifted: true, from: t, keeping: total ?? 0) } else if net > before + quickest * silence + 3 { disturb(lifted: false, from: t, keeping: total ?? 0) } else { accept(net, at: t) }
             } else if let jump = suddenChange(at: t) {
                 disturb(lifted: jump.fell, from: jump.since, keeping: jump.level)
             } else { accept(net, at: t) }
@@ -136,7 +140,7 @@ public struct WeightTracker: Sendable {
 
     private mutating func disturb(lifted: Bool, from t: Double, keeping level: Double) {
         state = .disturbed(lifted: lifted); reason = lifted ? .lifted : .bump
-        since = t; before = max(level, 0); total = before; flow = nil; calmSince = nil; meter.reset(); trail = []; flows = []
+        since = t; before = max(level, 0); lowest = before; backSince = nil; total = before; flow = nil; calmSince = nil; meter.reset(); trail = []; flows = []
     }
 
     public mutating func beginHandsOn(at t: Double) {
@@ -167,7 +171,14 @@ public struct WeightTracker: Sendable {
         let isCalm = (spread ?? .infinity) <= Self.calm
         calmSince = isCalm ? (calmSince ?? t) : (calmSince.map { t - $0 > 1 ? $0 : nil } ?? nil)
         let away = t - since, change = net - before
-        if state == .settling {
+        lowest = min(lowest, net)
+        if change < -30 { backSince = nil } else if backSince == nil { backSince = t }
+        // A nudge is over at once and the weight is where it would have been. Anything longer is a cup in somebody's hand.
+        let isNudge = (backSince ?? t) - since < 1 && change > -3 && change < quickest * away + 3
+        if isShot, state != .settling, reason == .lifted, lowest < before - 30, !isNudge {
+            // The cup was taken away. Whatever it weighs when it comes back, nothing of that is coffee from this shot.
+            if away > 0.5, net > -3, let slope, slope > -1, slope < quickest, steady { return resume(at: t, movingOffsetBy: change) }
+        } else if state == .settling {
             // After a swirl a few grams either way are drips and nudges, not water.
             if isCalm, abs(change) <= 8 { return resume(at: t, movingOffsetBy: abs(change) > 0.3 ? change : 0) }
             // It stands on something else now: a brewer that drains into a cup came back with the cup.
@@ -178,7 +189,7 @@ public struct WeightTracker: Sendable {
             // A knock while pouring: the weight is back on the path it was on.
             if away > 0.3, change > -3, change < Self.fastest * away + 3, let slope = slope, slope > -3, slope < Self.fastest, steady { return resume(at: t, movingOffsetBy: 0) }
             // Someone leaned on it and let go. Nothing that is lifted off weighs so little.
-            if reason == .lifted, away > 0.5, change > -30, net > -3, let slope = slope, slope > -1, slope < Self.fastest, steady { return resume(at: t, movingOffsetBy: 0) }
+            if reason == .lifted, away > 0.5, change > -30, change < Self.fastest * away + 3, net > -3, let slope = slope, slope > -1, slope < Self.fastest, steady { return resume(at: t, movingOffsetBy: 0) }
         }
         // The scale was set to zero in the middle of pouring: it says nothing, and the water goes on.
         if reason == .lifted, away > 0.5, change < -7, let slope, slope > 1, slope < Self.fastest, steady, let first = recent.last(where: { t - $0.t >= 0.5 }), first.g > -1, first.g < slope * away + 1 {

@@ -8,10 +8,10 @@ public enum Comparison {
     /// Seconds to take off a brew's clock, or nil when it doesn't have that moment.
     public static func shift(_ brew: Brew, _ analysis: Analysis, to alignment: Alignment) -> Double? {
         switch alignment {
-        case .start: 0
-        case .firstDrip: brew.events.first { $0.kind == .firstDrip }?.at ?? analysis["firstDrip"]?.value
+        case .start: brew.from
+        case .firstDrip: brew.events.first { $0.kind == .firstDrip }?.at ?? analysis["firstDrip"].map { $0.value + (analysis.marks?.begin ?? analysis.marks?.firstPressure ?? brew.from) }
         case .secondPour: analysis.pours.count > 1 ? analysis.pours[1].from : nil
-        case .end: brew.duration
+        case .end: brew.method.weighsBeverage ? analysis.marks?.end ?? analysis.marks?.flowEnd ?? brew.to : brew.to
         }
     }
 

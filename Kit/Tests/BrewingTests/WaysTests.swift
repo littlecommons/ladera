@@ -95,7 +95,7 @@ struct WaysTests {
     }
 
     @Test(arguments: [true, false]) func `pressing ends the brew, and what the scale feels meanwhile counts for nothing`(_ byItself: Bool) throws {
-        let auto = byItself ? Automatic.all : Automatic(starts: true, steps: true, ends: false)
+        let auto = byItself ? Automatic.all : Automatic(starts: true)
         let result = Rehearsal.perform(try classic("soak and press"), limit: 200, auto: auto)
         #expect(abs(try #require(result.run.guide.total) - 200) < 5)
         if byItself { #expect(result.run.phase == .finished && abs(result.run.duration - 120) < 5) }
@@ -124,7 +124,7 @@ struct WaysTests {
 
     @Test func `lifting the brewer while it soaks doesn't look like the end`() throws {
         let r = try classic("soak and release")
-        let result = Rehearsal.perform(r, limit: 100, auto: Automatic(starts: true, steps: false, ends: false)) { run, t, grams in
+        let result = Rehearsal.perform(r, limit: 100, auto: Automatic(starts: true)) { run, t, grams in
             if run.guide.isDue { run.next(at: t) }
             return run.clock > 60 && run.clock < 70 ? 5 : grams
         }

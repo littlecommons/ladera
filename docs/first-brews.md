@@ -1,6 +1,6 @@
 # First brews with real things
 
-Nothing here has been tried with this app yet. Go in this order; each step makes the next one safer.
+Only one espresso shot has been brewed with this app and real devices so far. Go in this order; each step makes the next one safer.
 
 ## The phone alone
 
@@ -17,7 +17,7 @@ Nothing here has been tried with this app yet. Go in this order; each step makes
 
 ## Water, without coffee
 
-8. Brew a recipe with only water, with the big start, next and end buttons. Can you reach them with a kettle in the other hand? Does the flow feel right? Then once more with all three switches on under “let the app do it”: does it start with the first water?
+8. Brew a recipe with only water, with the big start and end buttons. The steps in between go on by themselves: do you notice each change without looking hard? Is what comes next said early enough? Then once more with both switches on under “let the app do it”: does it start with the first water?
 9. Swirl when it says so. The graph should have a gap there, and the brew should go on.
 10. Lift the brewer when you weren't asked to, then put it back. The brew should survive.
 11. Go to the home screen for ten seconds and come back.
@@ -32,7 +32,8 @@ Nothing here has been tried with this app yet. Go in this order; each step makes
 ## Espresso
 
 18. Add the pressure sensor. It should read about 0 without pressure.
-19. Pull a shot with the sensor and the scale together. Do both lines start at the right moment?
+19. Pull a shot with the sensor and the scale together. Do both lines start at the right moment? Do the stages go on when they should?
+- Lift the cup before you touch end, and put it back. The weight in the result should be the one from before. Then open the brew: are first pressure and the end of the flow where you'd put them?
 - With a recipe made for your machine: does “get ready” name the right lights, basket, paper and screen, and are the words for the lever easy to read while you press?
 
 ## A DiFluid R2

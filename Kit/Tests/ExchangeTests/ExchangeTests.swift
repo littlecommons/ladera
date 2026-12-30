@@ -434,7 +434,7 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         let mine = try full(), coffee = mine.coffees[0], brew = mine.brews[0]
         #expect(Removal.effects(of: coffee, in: mine) == ["2 containers of it go too", "its pictures go too", "1 brew stays as it is", "1 recipe keeps its name"])
         #expect(Removal.effects(of: mine.recipes[0], in: mine) == ["2 variations of it go too", "1 brew keeps its own copy"])
-        #expect(Removal.effects(of: brew, in: mine).last == "the 15 g it used stay counted as used")
+        #expect(Removal.effects(of: brew, in: mine).last == "it used 15 g of Example Lot 1")
         let store = try Store(url: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).sqlite"))
         try await store.apply(try Importer.plan(try Exporter.zip(mine), into: Parcel()).changes())
         let undo = try await store.apply(Removal.changes(deleting: [coffee, brew, mine.recipes[0]], in: mine))
@@ -446,6 +446,34 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         #expect(try await store.pictureIDs().count == 3)
         #expect(try await store.recording(for: brew.id) == mine.recordings[brew.id])
         #expect(try await store.item(Coffee.self, coffee.id)?.remaining == coffee.remaining)
+    }
+
+    @Test func aDeletedBrewCanGiveItsCoffeeBack() async throws {
+        let mine = try full(), coffee = mine.coffees[0], brew = mine.brews[0], bag = try #require(coffee.use(for: brew.id)?.bag.id)
+        #expect(Removal.returnable([brew], in: mine) == 15)
+        // Nothing to give back to when the coffee goes as well.
+        #expect(Removal.returnable([brew, coffee], in: mine) == 0)
+        let store = try Store(url: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).sqlite"))
+        try await store.apply(try Importer.plan(try Exporter.zip(mine), into: Parcel()).changes())
+        let before = try #require(coffee.remaining)
+        let kept = try await store.apply(Removal.changes(deleting: [brew], in: mine))
+        #expect(try await store.item(Coffee.self, coffee.id)?.remaining == before)
+        try await store.apply(kept)
+        let undo = try await store.apply(Removal.changes(deleting: [brew], givingBack: true, in: mine))
+        let after = try #require(try await store.item(Coffee.self, coffee.id))
+        #expect(try abs(#require(after.remaining) - before - 15) < 0.001 && after.use(for: brew.id) == nil)
+        try await store.apply(undo)
+        #expect(try await store.item(Coffee.self, coffee.id)?.remaining == before)
+
+        // A bag that is finished since stays finished, and the coffee still adds up.
+        var finished = mine; try finished.coffees[0].edit(bag: bag) { $0.finished = .today }
+        #expect(Removal.effects(of: brew, in: finished).last == "it used 15 g of Example Lot 1. that bag stays finished")
+        // Once it was weighed, the scale is right and nothing is added to it.
+        var weighed = mine; let place = coffee.use(for: brew.id)?.use.container
+        try weighed.coffees[0].edit(bag: bag) { try $0.correct(container: place, to: 3) }
+        #expect(Removal.returnable([brew], in: weighed) == 0)
+        #expect(Removal.effects(of: brew, in: weighed).last?.contains("because you weighed") == true)
+        #expect(!Removal.changes(deleting: [brew], givingBack: true, in: weighed).contains { if case .put = $0 { true } else { false } })
     }
 
     @Test func aBrewOutlivesEverythingItUsed() async throws {

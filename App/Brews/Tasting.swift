@@ -248,28 +248,39 @@ struct WhatHappened: View {
     @State private var isOpen = false
     @State private var editing: BrewEvent?
     @State private var words = ""
-    private var events: [BrewEvent] { brew.events.sorted { $0.at < $1.at } }
+    @State private var found: Marks?
+    @Environment(Library.self) private var library
+    private struct Line: Identifiable { let id: String, at: Double, words: String; var event: BrewEvent?; var isMain = false }
+    /// What was seen while brewing, with what the readings say about the beginning and the end in between.
+    private var lines: [Line] {
+        let m = found ?? brew.marks
+        var out = brew.events.map { Line(id: $0.id.uuidString, at: $0.at, words: Self.say($0, brew), event: $0, isMain: $0.kind == .note || $0.kind == .firstDrip) }
+        for (words, t) in [("first pressure", m?.firstPressure), ("the flow ended", m?.flowEnd), ("where you say it began", m?.begin), ("where you say it was over", m?.end)] { if let t { out.append(Line(id: words, at: t, words: words, isMain: true)) } }
+        return out.sorted { $0.at < $1.at }
+    }
     var body: some View {
-        let marks = events.filter { $0.kind == .note || $0.kind == .firstDrip }
-        if !events.isEmpty {
+        let all = lines, main = all.filter(\.isMain)
+        if !all.isEmpty {
             Block("what happened") {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(isOpen ? events : marks) { e in
-                        Button { words = e.text ?? ""; editing = e } label: {
+                    ForEach(isOpen ? all : main) { l in
+                        let isNote = l.event?.kind == .note
+                        Button { if let e = l.event { words = e.text ?? ""; editing = e } } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 14) {
-                                Text(Say.clock(e.at)).monospacedDigit().foregroundStyle(.quiet).frame(width: 52, alignment: .leading)
-                                Text(Self.say(e, brew)).multilineTextAlignment(.leading)
+                                Text(clock(l.at)).monospacedDigit().foregroundStyle(.quiet).frame(width: 52, alignment: .leading)
+                                Text(l.words).multilineTextAlignment(.leading)
                                 Spacer(minLength: 0)
-                                if e.kind == .note { Image(systemName: "pencil").foregroundStyle(.quiet).accessibilityHidden(true) }
+                                if isNote { Image(systemName: "pencil").foregroundStyle(.quiet).accessibilityHidden(true) }
                             }
                             .frame(minHeight: 44).contentShape(.rect).overlay(alignment: .bottom) { Rectangle().fill(.hair).frame(height: 1) }
                         }
-                        .buttonStyle(.plain).allowsHitTesting(e.kind == .note).accessibilityHint(e.kind == .note ? "changes the words" : "")
+                        .buttonStyle(.plain).allowsHitTesting(isNote).accessibilityHint(isNote ? "changes the words" : "")
                     }
-                    Button(isOpen ? "only what you marked" : "show all \(events.count) moments") { withAnimation { isOpen.toggle() } }.buttonStyle(ChipButton(rest: Theme.block)).padding(.top, 10)
+                    Button(isOpen ? "only the main moments" : "show all \(all.count) moments") { withAnimation { isOpen.toggle() } }.buttonStyle(ChipButton(rest: Theme.block)).padding(.top, 10)
                 }
             }
-            .alert("what happened at \(Say.clock(editing?.at ?? 0))?", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { e in
+            .task(id: brew.updated) { if brew.method.weighsBeverage, let r = await library.recording(brew.id) { found = brew.marks(in: r) } }
+            .alert("what happened at \(clock(editing?.at ?? 0))?", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { e in
                 TextField("words", text: $words)
                 Button("save") { rename(e.id, words.isEmpty ? nil : words) }
                 Button("remove", role: .destructive) { rename(e.id, nil) }
@@ -277,6 +288,8 @@ struct WhatHappened: View {
             }
         }
     }
+    /// Counted from where the brew began. What came before has a minus.
+    private func clock(_ t: Double) -> String { let s = t - brew.from; return s < -0.5 ? "-\(Say.clock(-s))" : Say.clock(max(s, 0)) }
     static func say(_ e: BrewEvent, _ b: Brew) -> String {
         switch e.kind {
         case .step: e.text ?? e.step.flatMap { i in b.recipe.flatMap { $0.steps.indices.contains(i) ? $0.steps[i] : nil } }.map { $0.name ?? ($0.kind == .handsOn ? RecipeWords.step($0, on: b.brewer?.drains) : $0.kind == .drawdown ? "draining" : $0.kind.rawValue) } ?? "next step"
@@ -343,6 +356,7 @@ struct AfterBrew: View {
     @State private var added: [UUID: Data] = [:]
     @State private var isDeleting = false
     @State private var showsUsed = false
+    @State private var timing = false
 
     var body: some View {
         NavigationStack {
@@ -359,7 +373,7 @@ struct AfterBrew: View {
                         TastingFields(tasting: mine.tasted, coffee: b.coffee?.id)
                         if !b.method.weighsBeverage { CupButton(brew: mine) }
                         NextSteps(brew: b) { p in Task { await save(); again(p) } }
-                        BrewResults(brew: library.brew(brewID) ?? b) { EmptyView() }
+                        BrewResults(brew: library.brew(brewID) ?? b, time: { timing = true }) { EmptyView() }
                         WhatHappened(brew: b) { brew?.rename($0, $1) }
                         BrewFields(brew: mine, added: $added)
                         VStack(alignment: .leading, spacing: 14) {
@@ -375,10 +389,8 @@ struct AfterBrew: View {
             .safeAreaInset(edge: .bottom) { Button("save and close") { Task { await save(); done() } }.buttonStyle(BigButton()).column().padding(.vertical, 10).background(.paper) }
         }
         .tint(.ink)
-        .confirmationDialog("delete this brew?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("delete", role: .destructive) { let b = library.brew(brewID); brew = nil; done(); if let b { Task { await library.delete([b]) } } }
-            Button("cancel", role: .cancel) {}
-        } message: { if let b = library.brew(brewID) { Text(Removal.effects(of: b, in: library.parcel).joined(separator: "\n")) } }
+        .askToDelete(library.brew(brewID).map { [$0] } ?? [], title: "delete this brew?", isAsking: $isDeleting) { brew = nil; done() }
+        .sheet(isPresented: $timing) { if let b = brew { TimesCorrection(brew: b) { brew = $0 } } }
         .task { brew = library.brew(brewID) }
         .task(id: brew) { try? await Task.sleep(for: .seconds(0.8)); if !Task.isCancelled { await save() } }
     }

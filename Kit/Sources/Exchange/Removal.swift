@@ -19,8 +19,12 @@ public enum Removal {
         case is Recipe:
             out = [count(library.variations(of: item.id).count, "variation of it goes too", "variations of it go too"), count(brews { $0.recipe?.id }, "brew keeps its own copy", "brews keep their own copy"), count(recipes { $0.parent?.id }, "newer version stays", "newer versions stay")]
         case let b as Brew:
-            let left = library.coffees.lazy.compactMap { $0.use(for: b.id)?.use.grams }.first
-            out = ["its graph and notes go too", b.pictures.isEmpty ? nil : "its pictures go too", left.map { "the \(Checker.tidy(Exporter.round($0, 1))) g it used stay counted as used" }]
+            let found = library.coffees.lazy.compactMap { c in c.use(for: b.id).map { (c, $0.bag, $0.use) } }.first
+            out = ["its graph and notes go too", b.pictures.isEmpty ? nil : "its pictures go too", found.map { c, bag, use in
+                let grams = Checker.tidy(Exporter.round(use.grams, 1))
+                if bag.wasWeighed(after: use) { return "the \(grams) g it used stay as they are, because you weighed the coffee afterwards" }
+                return "it used \(grams) g of \(c.name)" + (bag.finished != nil ? ". that bag stays finished" : "")
+            }]
         case is Grinder: out = [count(recipes { $0.setup.grinder?.id }, "recipe keeps its name", "recipes keep its name"), count(brews { $0.grinder?.id }, "brew keeps its own copy", "brews keep their own copy")]
         case is Brewer: out = [count(recipes { $0.setup.brewer?.id }, "recipe keeps its name", "recipes keep its name"), count(brews { $0.brewer?.id }, "brew keeps its own copy", "brews keep their own copy")]
         case is Water: out = [count(recipes { $0.setup.water?.id }, "recipe keeps its name", "recipes keep its name"), count(brews { $0.water?.id }, "brew keeps its own copy", "brews keep their own copy")]
@@ -35,8 +39,16 @@ public enum Removal {
         return out.compactMap { $0 }
     }
 
+    /// The coffee of these brews that can go back where it came from, in grams. None for a brew that never took any,
+    /// and none once what is left was weighed: that number is right already.
+    public static func returnable(_ items: [any Item], in library: Parcel) -> Double {
+        let gone = Set(items.map(\.id))
+        return items.compactMap { $0 as? Brew }.compactMap { b in library.coffees.lazy.filter { !gone.contains($0.id) }.compactMap { $0.use(for: b.id) }.first }.filter { !$0.bag.wasWeighed(after: $0.use) }.reduce(0) { $0 + $1.use.grams }
+    }
+
     /// Everything to store for a deletion. Undoing them brings it all back, pictures and graph included.
-    public static func changes(deleting items: [any Item], in library: Parcel) -> [Change] {
+    /// `givingBack` puts the coffee the brews used back into its bag, tube or dose.
+    public static func changes(deleting items: [any Item], givingBack: Bool = false, in library: Parcel) -> [Change] {
         // A variation says only what differs, so without its recipe it says nothing.
         let items = items + items.filter { $0 is Recipe }.flatMap { r in library.variations(of: r.id).filter { v in !items.contains { $0.id == v.id } } as [any Item] }
         let ids = Set(items.map(\.id))
@@ -48,6 +60,13 @@ public enum Removal {
         }
         // A picture two items share stays while one of them does.
         let kept = Set(ItemKind.allCases.flatMap { k in library[k].filter { !ids.contains($0.id) }.flatMap(\.shownPictures).map(\.id) })
+        if givingBack {
+            for coffee in library.coffees where !ids.contains(coffee.id) {
+                var c = coffee
+                for b in items where b is Brew { if let u = c.use(for: b.id), !u.bag.wasWeighed(after: u.use) { c.recordBrew(b.id, grams: nil, bag: nil, container: nil) } }
+                if c != coffee, let change = try? Change.save(c) { out.append(change) }
+            }
+        }
         return out + pictures.filter { !kept.contains($0) }.map { .deletePicture($0) }
     }
 }

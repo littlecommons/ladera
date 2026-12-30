@@ -109,9 +109,10 @@ import SwiftUI
         await put(item)
     }
 
-    func delete(_ items: [any Item]) async {
-        let what = items.count == 1 ? "“\(items[0].title)” was deleted" : "\(items.count) items were deleted"
-        await apply(Removal.changes(deleting: items, in: parcel), saying: what)
+    func delete(_ items: [any Item], givingBack: Bool = false) async {
+        let back = givingBack ? Removal.returnable(items, in: parcel) : 0
+        let what = (items.count == 1 ? "“\(items[0].title)” was deleted" : "\(items.count) items were deleted") + (back > 0 ? ", and \(Say.grams(back)) of coffee went back" : "")
+        await apply(Removal.changes(deleting: items, givingBack: givingBack, in: parcel), saying: what)
     }
 
     // MARK: Looking things up
@@ -197,12 +198,12 @@ import SwiftUI
     /// The graph while brewing: off at first with a recipe, whose picture says it all, and on without one.
     var showsGraph: Bool { didSet { keep(showsGraph, "showsGraph") } }
     var showsGraphFreely: Bool { didSet { keep(showsGraphFreely, "showsGraphFreely") } }
-    /// What the app does by itself while brewing. All of it is off until someone wants it, for each of the two ways to brew.
+    /// Whether a brew starts and ends by itself. The steps in between always go on. Both are off until someone wants it, for each of the two ways to brew.
     var autoPour: Automatic { didSet { keep(try? JSONEncoder().encode(autoPour), "autoPour") } }
     /// The server or cup a pour-over was weighed in last.
     var lastVessel: UUID? { didSet { keep(lastVessel?.uuidString, "lastVessel") } }
     var autoShot: Automatic { didSet { keep(try? JSONEncoder().encode(autoShot), "autoShot") } }
-    /// Before these switches the app did all three by itself. Whoever was used to that is asked once.
+    /// Before these switches the app did it all by itself. Whoever was used to that is asked once.
     var hasChosenAutomatic: Bool { didSet { keep(hasChosenAutomatic, "hasChosenAutomatic") } }
     func automatic(for m: BrewMethod) -> Automatic { m.weighsBeverage ? autoShot : autoPour }
     var scaleTimer: Bool { didSet { keep(scaleTimer, "scaleTimer") } }

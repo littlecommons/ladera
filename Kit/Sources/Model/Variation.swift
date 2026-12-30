@@ -54,7 +54,7 @@ public struct StepChange: Codable, Hashable, Sendable {
     public var pressure, flowCurve: Curve?
     public var lever: String?
     public var advance: Step.Advance?
-    public var advancePressure: Double?
+    public var advancePressure, longest: Double?
     public var note, machineNote: String?
     public init(_ step: UUID) { self.step = step }
     var isEmpty: Bool { self == StepChange(step) }
@@ -63,7 +63,7 @@ public struct StepChange: Codable, Hashable, Sendable {
     func apply(to s: inout Step) {
         s.name = name ?? s.name; s.target = target ?? s.target; s.flow = flow ?? s.flow; s.temperature = temperature ?? s.temperature; s.style = style ?? s.style; s.height = height ?? s.height
         s.action = action ?? s.action; s.strength = strength ?? s.strength; s.pressure = pressure ?? s.pressure; s.flowCurve = flowCurve ?? s.flowCurve
-        s.lever = lever ?? s.lever; s.advance = advance ?? s.advance; s.advancePressure = advancePressure ?? s.advancePressure; s.note = note ?? s.note; s.machineNote = machineNote ?? s.machineNote
+        s.lever = lever ?? s.lever; s.advance = advance ?? s.advance; s.advancePressure = advancePressure ?? s.advancePressure; s.longest = longest ?? s.longest; s.note = note ?? s.note; s.machineNote = machineNote ?? s.machineNote
     }
 }
 
@@ -136,7 +136,7 @@ public extension Variation {
                     func own<T: Equatable>(_ a: T?, _ b: T?) -> T? { a == b ? nil : b }
                     c.name = own(old.name, s.name); c.target = own(old.target, s.target); c.flow = own(old.flow, s.flow); c.temperature = own(old.temperature, s.temperature); c.style = own(old.style, s.style); c.height = own(old.height, s.height)
                     c.action = own(old.action, s.action); c.strength = own(old.strength, s.strength); c.pressure = own(old.pressure, s.pressure); c.flowCurve = own(old.flowCurve, s.flowCurve)
-                    c.lever = own(old.lever, s.lever); c.advance = own(old.advance, s.advance); c.advancePressure = own(old.advancePressure, s.advancePressure); c.note = own(old.note, s.note); c.machineNote = own(old.machineNote, s.machineNote)
+                    c.lever = own(old.lever, s.lever); c.advance = own(old.advance, s.advance); c.advancePressure = own(old.advancePressure, s.advancePressure); c.longest = own(old.longest, s.longest); c.note = own(old.note, s.note); c.machineNote = own(old.machineNote, s.machineNote)
                     if old.start.map({ tenth($0 + late) }) != s.start { c.start = s.start; if let was = old.start, let now = s.start { late = now - was } }
                     if old.duration != s.duration { c.duration = s.duration; if let was = old.duration, let now = s.duration { late += now - was } }
                     if !c.isEmpty { steps.append(c) }
@@ -217,7 +217,7 @@ public extension Recipe {
             func curve(_ c: Curve?, _ unit: String) -> String? { c.map { $0.points.map { n($0.value, "")! }.joined(separator: " to ") + " " + unit } }
             step(curve(a.pressure, "bar"), curve(b.pressure, "bar"), "pressure"); step(curve(a.flowCurve, "g/s"), curve(b.flowCurve, "g/s"), "flow in the cup")
             step(a.handsWords, b.handsWords, "how")
-            step(a.style, b.style, "style"); step(a.lever, b.lever, "lever"); step(a.advance?.rawValue, b.advance?.rawValue, "ends"); step(a.note, b.note, "note"); step(a.machineNote, b.machineNote, "on the machine")
+            step(a.style, b.style, "style"); step(a.lever, b.lever, "lever"); step(a.advance?.rawValue, b.advance?.rawValue, "ends"); step(n(a.longest, "s"), n(b.longest, "s"), "at the latest after"); step(a.note, b.note, "note"); step(a.machineNote, b.machineNote, "on the machine")
         }
         return out
     }

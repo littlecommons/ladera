@@ -17,21 +17,20 @@ public enum Cue: Equatable, Sendable {
     case yieldReached
     case lifted, returned
     case scaleLost, scaleBack, pressureLost, pressureBack
-    /// The app leaves these to the person: water before the start, a step that is done, a brew that looks over.
+    /// The app leaves these to the person: water before the start, a step only they can say is done, a brew that looks over.
     case arriving, due(Step.Kind), seemsOver
     case finished
 }
 
 /// What the app does by itself. Whatever is off, it says when it is time and waits for a touch.
+/// Going from step to step isn't among them: every step goes on by itself, and a touch is only ever quicker.
 public struct Automatic: Codable, Hashable, Sendable {
     /// At the first water or pressure.
     public var starts: Bool
-    /// To the next step, at its weight or after its time.
-    public var steps: Bool
     /// When the brewer or the cup is taken away, or a shot has run out.
     public var ends: Bool
-    public init(starts: Bool = false, steps: Bool = false, ends: Bool = false) { self.starts = starts; self.steps = steps; self.ends = ends }
-    public static let all = Automatic(starts: true, steps: true, ends: true), none = Automatic()
+    public init(starts: Bool = false, ends: Bool = false) { self.starts = starts; self.ends = ends }
+    public static let all = Automatic(starts: true, ends: true), none = Automatic()
 }
 
 /// Follows a recipe, or nothing at all, from readings and a clock. It has no screen, no Bluetooth and no timers of
@@ -85,8 +84,11 @@ public struct BrewRun: Sendable {
         public var isOff = false
         /// Water or pressure came before the start was touched. Nothing of it is lost.
         public var isArriving = false
-        /// The step is done, and the app waits for a touch to go on.
+        /// Nothing the app can see says when this step is done, so it waits for a touch.
         public var isDue = false
+        /// The sensor is there and the first stage begins with its first pressure.
+        public var awaitsPressure = false
+        public var canGoBack = false
         /// When the brew looked over, while the app waits for a touch to end it.
         public var ended: Double?
         /// The weight aimed for without a recipe is there.
@@ -137,6 +139,11 @@ public struct BrewRun: Sendable {
     private var stepWeight = 0.0
     private var arrival: (t: Double, offset: Double?)?, arrivalGone: Double?
     private var isDue = false, aimSaid = false
+    /// Somebody came back to this step, and what ends it is there already. It stays until they go on.
+    private var isRevisited = false, isKept = false
+    /// A sensor was chosen, but nothing has been pressed yet. Until then the first stage hasn't begun.
+    private let expectsPressure: Bool
+    private var awaitsPressure = false
     private var ending: (t: Double, total: Double?)?, wentOnAt: Double?, endTotal: Double?
     private var exclusionsSent = 0, offsetsSent = 0
     private var cues: [Cue] = []
@@ -155,6 +162,7 @@ public struct BrewRun: Sendable {
             let end = max(recipe?.time?.middle ?? last.end, last.end)
             plan.append(PlannedStep(step: Step(.drawdown), start: last.end, end: end, from: last.to, to: last.to))
         }
+        expectsPressure = usesPressure && self.method.weighsBeverage
         self.plan = plan; self.usesScale = usesScale; self.usesPressure = usesPressure; tracker = WeightTracker(shot: self.method.weighsBeverage)
     }
 
@@ -193,19 +201,29 @@ public struct BrewRun: Sendable {
         if ownHandsOn != nil { return endHandsOn(at: t) }
         if isPressingLast { return finish(at: t) }
         guard index < plan.count else { return }
+        beginFirstStage(at: 0)
         if !isDue, !isNearlyDone { log(.skipped, step: index) }
         goOn()
     }
+
+    /// Returns to the step before, which starts over. What was poured stays poured.
+    public mutating func back(at t: Double) {
+        guard canGoBack else { return }
+        advance(to: t)
+        if ownHandsOn != nil { endHandsOn(at: t) }
+        if current?.step.kind == .handsOn, !isDue { tracker.endHandsOn(at: clock); cues.append(.handsOff) }
+        index = min(index, plan.count) - 1; enter(); isRevisited = true
+    }
+    private var canGoBack: Bool { phase == .running && stopping == nil && index > 0 && !plan.isEmpty }
     /// Close enough to the end of the step that going on isn't leaving anything out.
     private var isNearlyDone: Bool {
         guard let current else { return true }
-        let elapsed = clock - stepBegan
         switch current.step.kind {
         case .pour: return current.step.target.map { (tracker.total ?? 0) >= current.from + 0.8 * ($0 - current.from) } ?? true
-        case .wait: return current.end - clock < 3
+        case .wait: return stepEnd - clock < 3
         case .handsOn: return elapsed >= 0.7 * (current.step.duration ?? 5)
         case .drawdown: return true
-        case .stage: return current.step.duration.map { elapsed >= 0.8 * $0 } ?? true
+        case .stage: return current.step.ends != .time || current.step.duration.map { elapsed >= 0.8 * $0 } ?? true
         }
     }
 
@@ -359,7 +377,9 @@ public struct BrewRun: Sendable {
         }
         before = []; arrival = nil
         if let known { log(.tare, value: known, at: 0) }
-        index = 0; enter(at: 0)
+        index = 0
+        if expectsPressure, plan.first?.step.kind == .stage, recording.firstPressure == nil { awaitsPressure = true }
+        enter(at: 0)
         if usesPressure, pressure == nil { usesPressure = false }
     }
 
@@ -376,11 +396,33 @@ public struct BrewRun: Sendable {
         events.append(e); lines.append(.event(e))
     }
 
+    /// Seconds in this step. The first stage of a shot has none before there is pressure.
+    private var elapsed: Double { awaitsPressure ? 0 : clock - stepBegan }
+    /// When this step is planned to end. What began late ends late. A wait makes up for it, down to half its length.
+    private var stepEnd: Double {
+        guard let current else { return clock }
+        let length = current.end - current.start
+        if isRevisited { return stepBegan + length }
+        return current.step.kind == .wait ? max(current.end, stepBegan + length / 2) : current.end + max(stepBegan - current.start, 0)
+    }
+
+    /// Somebody who starts by hand presses a moment later. The first stage counts from the first pressure,
+    /// or from the start when coffee comes or time goes by and the sensor says nothing.
+    private mutating func watchFirstPressure() {
+        guard awaitsPressure else { return }
+        if let t = recording.firstPressure { beginFirstStage(at: t) } else if sawDrip || clock > 20 { beginFirstStage(at: 0) }
+    }
+    private mutating func beginFirstStage(at t: Double) {
+        guard awaitsPressure else { return }
+        awaitsPressure = false; stepBegan = t; log(.step, step: index, text: current?.step.name, at: t)
+    }
+
     private mutating func enter(at t: Double? = nil) {
+        isRevisited = false; isKept = false
         stepBegan = t ?? clock; isDue = false; pourBegan = nil; quietSince = nil; stopSaid = false; soonSaid = 0; paceSince = nil; saidPace = nil
         stepWeight = tracker.total ?? current?.from ?? 0
         guard let current else { return }
-        log(.step, step: index, text: current.step.name, at: stepBegan)
+        if !awaitsPressure { log(.step, step: index, text: current.step.name, at: stepBegan) }
         switch current.step.kind {
         case .pour: cues.append(.pour(to: current.step.target))
         case .wait: cues.append(.wait)
@@ -396,10 +438,15 @@ public struct BrewRun: Sendable {
         if index < plan.count { enter() } else if method.weighsBeverage { stopping = stopping ?? clock }
     }
 
-    /// The step is done. The app goes on, or says so and waits. The last one belongs to the end.
+    /// The step is done, and the next one begins. The last one belongs to the end.
     private mutating func pass() {
         if isPressingLast { if auto.ends { end(at: clock) } else if wentOnAt == nil { offerEnd(at: clock) }; return }
-        if auto.steps || index + 1 >= plan.count { return goOn() }
+        // Somebody came back to a step that was done already. They'll say when to go on.
+        if isRevisited, clock - stepBegan < 1 { isKept = true }
+        if isKept { ask() } else { goOn() }
+    }
+    /// Only the person can know when this is done.
+    private mutating func ask() {
         guard !isDue, let kind = current?.step.kind else { return }
         if kind == .handsOn, ownHandsOn == nil { tracker.endHandsOn(at: clock) }
         isDue = true; cues.append(.due(kind))
@@ -419,7 +466,7 @@ public struct BrewRun: Sendable {
         }
         watchLifting()
         guard phase == .running else { return }
-        if method.weighsBeverage { watchShot() }
+        if method.weighsBeverage { watchShot(); watchFirstPressure() }
         watchAim()
         for _ in 0..<max(plan.count, 1) { let was = index; followStep(); if index == was || phase != .running { break } }
         judgePace()
@@ -433,7 +480,7 @@ public struct BrewRun: Sendable {
     private var isEnding: Bool {
         if method.weighsBeverage { return stopping != nil || (tracker.total ?? 0) >= 0.6 * (recipe?.yield ?? recipe?.steps.compactMap(\.target).last ?? aim ?? 20) }
         // Someone may forget to go on to the draining, and lift the dripper all the same.
-        if !auto.steps, let all = plan.compactMap(\.step.target).last, (tracker.total ?? 0) >= 0.95 * all, current?.step.kind != .handsOn, !plan.dropFirst(index + 1).contains(where: { $0.step.action.map { $0.movesValve || $0 == .press } ?? false }) { return true }
+        if let all = plan.compactMap(\.step.target).last, (tracker.total ?? 0) >= 0.95 * all, current?.step.kind != .handsOn, !plan.dropFirst(index + 1).contains(where: { $0.step.action.map { $0.movesValve || $0 == .press } ?? false }) { return true }
         return plan.isEmpty ? (tracker.total ?? 0) > (aim.map { $0 * 0.6 } ?? 60) : current?.step.kind == .drawdown || index >= plan.count
     }
 
@@ -464,28 +511,33 @@ public struct BrewRun: Sendable {
         if !sawDrip, total >= 0.4, (tracker.flow ?? 0) > 0.05 { sawDrip = true; log(.firstDrip) }
         let goal = recipe?.yield ?? plan.compactMap(\.step.target).last
         if stopping == nil, let goal, total + max(tracker.flow ?? 0, 0) * 0.8 >= goal { stopping = clock; cues.append(.yieldReached) }
-        if let stopping, clock - stopping > 1.5, (tracker.flow ?? 0) < 0.3, !pressureIsFresh || (pressure?.bar ?? 0) < 0.7 {
-            quietSince = quietSince ?? clock
-            if clock - (quietSince ?? clock) > 2 { if auto.ends { end(at: clock) } else if wentOnAt == nil { offerEnd(at: clock) } }
-        }
+        // Also a shot that ran out before its weight is over, once the last stage has nothing more to give.
+        let mayBeOver = stopping.map { clock - $0 > 1.5 } ?? (isEnding && sawDrip && index >= plan.count - 1)
+        guard mayBeOver, (tracker.flow ?? 0) < Analysis.Rule.stillFlowing, !pressureIsFresh || (pressure?.bar ?? 0) < 0.7 else { quietSince = nil; return }
+        quietSince = quietSince ?? clock
+        guard clock - (quietSince ?? clock) > (stopping == nil ? 4 : 2) else { return }
+        // It ended when nothing flowed any more, not when that was certain. The last drops are in the cup all the same.
+        let over = Analysis.flowEnd(in: Analysis.curve(recording, excluded: tracker.excluded, shot: true)) ?? quietSince ?? clock
+        if auto.ends { end(at: over, total: total) } else if wentOnAt == nil { offerEnd(at: over) }
     }
 
     private mutating func followStep() {
         guard let current, stopping == nil else { return }
         let step = current.step, following = index + 1 < plan.count ? plan[index + 1] : nil
-        let elapsed = clock - stepBegan, isTrusted = scaleIsFresh && tracker.isMeasuring
+        let isTrusted = scaleIsFresh && tracker.isMeasuring
         // One moment, until it's clear whether that was a touch. The clock goes on.
         let isSure = isTrusted && !tracker.isSudden
         let flow = tracker.flow ?? 0
         if let following, following.step.kind == .pour, [.wait, .handsOn].contains(step.kind) {
-            let left = Int((following.start - clock).rounded(.up))
-            if (1...3).contains(left), soonSaid != left, following.start - stepBegan > 3 { soonSaid = left; cues.append(.soon(left)) }
+            let end = step.kind == .wait ? stepEnd : stepBegan + (step.duration ?? 5), left = Int((end - clock).rounded(.up))
+            if (1...3).contains(left), soonSaid != left, end - stepBegan > 3 { soonSaid = left; cues.append(.soon(left)) }
         }
         switch step.kind {
         case .pour:
-            guard isTrusted, step.ends == .weight || step.ends == .time, let target = step.target else {
+            guard isTrusted, let target = step.target else {
                 // Without a scale the clock leads. While the dripper is off, nothing moves.
-                if !scaleIsFresh || step.target == nil, step.ends != .manual, clock >= max(current.end, stepBegan + min(current.end - current.start, 3)) { pass() }
+                guard !scaleIsFresh || step.target == nil else { return }
+                if clock >= max(stepEnd, stepBegan + min(current.end - current.start, 3)) { if step.ends == .manual || current.end <= current.start { ask() } else { pass() } }
                 return
             }
             let total = tracker.total ?? 0
@@ -494,29 +546,53 @@ public struct BrewRun: Sendable {
             if !stopSaid, total + max(flow, 0) * 0.45 >= target { stopSaid = true; cues.append(.stopPouring) }
             let quiet = quietSince.map { clock - $0 } ?? 0
             let nearlyAll = total >= current.from + 0.9 * (target - current.from)
-            if total >= target - 0.5, flow < 1 || total > target + 4 { pass() }
-            else if nearlyAll, quiet > 1 { pass() }
-            // Stopped well short: wait for more, but not past the time of the next pour.
-            else if quiet > 1, let after = plan.dropFirst(index + 1).first(where: { $0.step.kind == .pour }), clock >= after.start { pass() }
+            if total >= target - 0.5, flow < 1 || total > target + 4 { step.ends == .manual ? ask() : pass() }
+            else if nearlyAll, quiet > 1 { step.ends == .manual ? ask() : pass() }
+            // Stopped well short: what's missing stays on the screen, and no pour is left out because its time is over.
+            // Only someone who hasn't poured for long after it has clearly finished with it.
+            else if step.ends != .manual, quiet > 20, clock >= stepEnd { pass() }
         case .wait:
             // Someone who pours early is followed, not corrected.
             if isSure, following?.step.kind == .pour, flow > 1.5, (tracker.total ?? 0) > stepWeight + 2.5, elapsed > 1 { return pass() }
-            if step.ends != .manual, clock >= current.end { pass() }
+            if clock >= stepEnd { if step.ends == .manual || current.end <= current.start { ask() } else { pass() } }
         case .handsOn:
-            if step.ends != .manual, elapsed >= (step.duration ?? 5) { pass() }
-        case .drawdown: break
+            if elapsed >= (step.duration ?? 5) { step.ends == .manual ? ask() : pass() }
+        case .drawdown:
+            // The last one belongs to the end of the brew. One in between goes by its time, because no scale sees coffee leave the bed.
+            if following != nil, clock >= stepEnd { if current.end > current.start { pass() } else { ask() } }
         case .stage:
-            let length = step.duration ?? (step.pressure?.along == .time ? step.pressure?.points.last?.at : nil)
-            switch step.ends {
-            case .time: if let length, elapsed >= length { pass() }
-            case .weight:
-                if let target = step.target, isSure, (tracker.total ?? 0) >= target { pass() }
-                else if !scaleIsFresh, let length, elapsed >= length { pass() }
-            case .pressure: if let goal = step.advancePressure, pressureIsFresh, let bar = pressure?.bar, bar >= goal { pass() }
-            case .firstDrip: if sawDrip { pass() }
-            case .manual: break
+            guard !awaitsPressure else { return }
+            if step.ends == .time, following != nil, let length = step.duration, length > 5 {
+                let left = Int((length - elapsed).rounded(.up))
+                if (1...3).contains(left), soonSaid != left { soonSaid = left; cues.append(.soon(left)) }
             }
+            if step.ends == .manual { if elapsed >= step.duration ?? 0 { ask() }; return }
+            // Whatever comes first: its weight, what it waits for, or its time.
+            if isSure, let goal = goalWeight(at: index), (tracker.total ?? 0) >= goal { return pass() }
+            var isBlind = false
+            switch step.ends {
+            case .pressure:
+                if let goal = step.advancePressure, pressureIsFresh, let bar = pressure?.bar, bar >= goal { return pass() }
+                isBlind = !pressureIsFresh && (pressureAway || !usesPressure)
+            case .firstDrip:
+                if sawDrip { return pass() }
+                isBlind = !scaleIsFresh && (scaleAway || !usesScale)
+            case .weight: isBlind = !scaleIsFresh && (scaleAway || !usesScale)
+            case .time, .manual: break
+            }
+            // The last stage of a shot runs to its weight, however long that takes.
+            if following == nil, step.ends == .weight, !isBlind { return }
+            let known = step.ends == .time ? step.duration ?? step.pressure.flatMap { $0.along == .time ? $0.points.last?.at : nil } : step.longest ?? step.duration
+            // Without the device there is only the time in the recipe, and without that only the person knows.
+            if let length = known ?? (isBlind ? nil : step.limit) { if elapsed >= length { pass() } } else { ask() }
         }
+    }
+
+    /// The weight that ends a stage: its own, or the one where the next stage takes over.
+    private func goalWeight(at i: Int) -> Double? {
+        if let own = plan[i].step.target { return own }
+        guard i + 1 < plan.count, let c = plan[i + 1].step.pressure ?? plan[i + 1].step.flowCurve, c.along == .yield, let first = c.points.first?.at, first > stepWeight + 1 else { return nil }
+        return first
     }
 
     private mutating func judgePace() {
@@ -550,7 +626,7 @@ public struct BrewRun: Sendable {
     private var stageFlow: FlowTarget? {
         guard let step = current?.step, step.kind == .stage else { return nil }
         guard let c = step.flowCurve else { return step.flow }
-        guard let v = c.value(at: c.along == .time ? clock - stepBegan : tracker.total ?? 0) else { return nil }
+        guard let v = c.value(at: c.along == .time ? elapsed : tracker.total ?? 0) else { return nil }
         return FlowTarget(v, range: c.tolerance.map { Span(max(v - $0, 0), v + $0) })
     }
 
@@ -560,12 +636,12 @@ public struct BrewRun: Sendable {
 
     private func target(ahead: Double, _ curve: (Step) -> Curve?) -> Double? {
         guard method.weighsBeverage else { return nil }
-        var i = index, inStage = phase == .running ? clock - stepBegan + ahead : ahead, last: Double?
+        var i = index, inStage = phase == .running ? elapsed + ahead : ahead, last: Double?
         let flow = max(tracker.flow ?? 0, 0), total = tracker.total ?? 0
         while i < plan.count {
             let step = plan[i].step, length = max(plan[i].end - plan[i].start, 0)
-            // A stage that waits for a touch holds its last value, and the next one begins from now.
-            if !auto.steps, phase == .running, i == index, length > 0 { inStage = min(clock - stepBegan, length) + ahead }
+            // A stage that takes longer holds its last value, and the next one begins from now.
+            if phase == .running, i == index, length > 0 { inStage = min(elapsed, length) + ahead }
             let isLast = i == plan.count - 1
             if inStage <= length || isLast || length == 0 {
                 guard let c = curve(step) else { return last }
@@ -579,10 +655,10 @@ public struct BrewRun: Sendable {
 
     private mutating func end(at t: Double, total: Double? = nil) {
         guard phase == .running else { return }
-        endTotal = total
+        endTotal = total; beginFirstStage(at: 0)
         if clock - t > 5 {
-            // What the scale saw after a forgotten brew isn't part of it.
-            recording.weight.removeAll { $0.t > t + 3 }; recording.pressure.removeAll { $0.t > t + 3 }; events.removeAll { $0.at > t + 0.1 }
+            // A minute more is kept, to move the end later if it was wrong. After that somebody just forgot about it.
+            recording.weight.removeAll { $0.t > t + 60 }; recording.pressure.removeAll { $0.t > t + 60 }; events.removeAll { $0.at > t + 0.1 }
         }
         if let own = ownHandsOn { ownHandsOn = nil; tracker.endHandsOn(at: max(t, own.began)) }
         duration = t; phase = .finished
@@ -629,7 +705,12 @@ public struct BrewRun: Sendable {
         g.index = shown == nil ? nil : index; g.step = shown?.step
         g.from = shown?.from ?? 0; g.target = shown?.step.target ?? (method.weighsBeverage ? recipe?.yield : nil) ?? aim
         g.flowTarget = shown?.step.kind == .stage ? stageFlow : shown?.step.flow
-        g.next = phase == .running ? (index + 1 < plan.count ? plan[index + 1] : nil) : nil
+        if phase == .running, let current, index + 1 < plan.count {
+            // Later times move along with a step that takes longer.
+            var next = plan[index + 1]; let late = max(stepEnd - current.end, 0)
+            next.start += late; next.end += late; g.next = next
+        }
+        g.awaitsPressure = awaitsPressure; g.canGoBack = canGoBack
         g.window = recipe?.time
         g.isClosed = plan.map(\.step).isClosed(at: phase == .running ? index : -1)
         g.drain = drain
@@ -646,14 +727,13 @@ public struct BrewRun: Sendable {
         }
         if stopping != nil { g.moment = .stop; return g }
         guard let shown else { g.moment = .free; return g }
-        let elapsed = clock - stepBegan
         switch shown.step.kind {
         case .pour:
             g.moment = .pour
-            if shown.end > shown.start { let u = min(max((clock - shown.start) / (shown.end - shown.start), 0), 1); g.progress = u; g.planned = shown.from + u * (shown.to - shown.from); g.left = max(shown.end - clock, 0) }
+            if shown.end > shown.start { let begins = stepEnd - (shown.end - shown.start), u = min(max((clock - begins) / (shown.end - shown.start), 0), 1); g.progress = u; g.planned = shown.from + u * (shown.to - shown.from); g.left = max(stepEnd - clock, 0) }
         case .wait:
-            g.moment = .wait; g.left = max(shown.end - clock, 0)
-            let whole = shown.end - stepBegan; g.progress = whole > 0 ? min(elapsed / whole, 1) : 1
+            g.moment = .wait; g.left = max(stepEnd - clock, 0)
+            let whole = stepEnd - stepBegan; g.progress = whole > 0 ? min(elapsed / whole, 1) : 1
         case .handsOn:
             // Once it's over the numbers count again, also while the app waits.
             g.moment = isDue ? .wait : .handsOn; g.action = shown.step.action ?? .swirl; g.strength = shown.step.strength
@@ -661,7 +741,7 @@ public struct BrewRun: Sendable {
         case .drawdown: g.moment = .drawdown; g.progress = recipe?.time.map { min(clock / $0.low, 1) }
         case .stage:
             g.moment = .stage
-            if let d = shown.step.duration { g.left = max(d - elapsed, 0); g.progress = min(elapsed / max(d, 0.1), 1) }
+            if let d = shown.step.duration ?? (index + 1 < plan.count ? shown.step.limit : nil) { g.left = max(d - elapsed, 0); g.progress = min(elapsed / max(d, 0.1), 1) }
         }
         let pace = paceNow()
         let settled = pace != .right && (paceSince.map { clock - $0.t < 0.4 } ?? true) ? (pace == nil ? nil : .right) : pace
@@ -673,6 +753,7 @@ public struct BrewRun: Sendable {
     public func result(into brew: Brew) -> Brew {
         var b = brew
         b.method = method; b.duration = clock; b.events = events; b.excluded = excluded
+        b.marks = b.marks(in: recording)
         b.finalWeight = recording.weight.isEmpty ? nil : (endTotal ?? tracker.total).map { ($0 * 100).rounded() / 100 }
         return b
     }

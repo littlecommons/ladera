@@ -167,6 +167,11 @@ public extension Coffee {
 }
 
 public extension Bag {
+    /// Whether the coffee was weighed in the same place after this use. Then what is left is what the scale said.
+    func wasWeighed(after use: Use) -> Bool {
+        uses.firstIndex { $0.id == use.id }.map { i in uses[i...].contains { $0.reason == .correction && $0.container == use.container } } ?? false
+    }
+
     /// Takes coffee loose in the bag and puts it in new containers of the same size.
     mutating func divide(into count: Int, of size: Double, style: Container.Style, on day: Day = .today, freeze: Bool, name: String? = nil) throws {
         guard count > 0, count <= 100, size > 0, size.isFinite else { throw InventoryProblem.invalidAmount }

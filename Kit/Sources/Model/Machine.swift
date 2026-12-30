@@ -250,7 +250,7 @@ public extension Recipe {
                 }
                 lines.append(.init(.known, "no more than \(Words.number(high)) bar, the most it goes to"))
             } else if !a.setsPressure, bars != nil {
-                for i in r.steps.indices { r.steps[i].pressure = nil; if r.steps[i].advance == .pressure { r.steps[i].advance = nil; r.steps[i].advancePressure = nil } }
+                for i in r.steps.indices { r.steps[i].pressure = nil; if r.steps[i].advance == .pressure { r.steps[i].duration = r.steps[i].target == nil ? r.steps[i].limit : r.steps[i].duration; r.steps[i].advance = nil; r.steps[i].advancePressure = nil; r.steps[i].longest = nil } }
                 lines.append(.init(.known, "no pressure to follow, because this machine can't set it"))
             }
             if a.setsTemperature, !machine.takesKettle, let t = r.temperature, let range = a.temperature, !range.contains(t) { let to = min(max(t, range.low), range.high); r.temperature = to; lines.append(.init(.known, "\(Words.number(to)) °C, its nearest to \(Words.number(t)) °C")) }

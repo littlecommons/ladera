@@ -237,6 +237,7 @@ extension Library {
     private(set) var taringUntil: Double?
     /// What there is to say about the last time it was set to zero.
     private(set) var tareNote: String?
+    @ObservationIgnored private var noteUntil = 0.0
     /// The ice goes in and is weighed before anything else.
     private(set) var isTakingIce = false
     let iceWanted: Double?
@@ -324,14 +325,14 @@ extension Library {
     func skip(to clock: Double) {
         guard isSimulated else { run.start(at: now - clock); for t in stride(from: 0, through: clock, by: 0.1) { run.tick(at: now - clock + t) }; _ = run.takeCues(); return settle() }
         // At nought it stands there with everything on the scale, before the first water.
-        if clock == 0 { simulate(until: isTakingIce ? 8 : 0.8); if isTakingIce, !Rehearsals.has("-ice") { takeIce(); simulate(until: simulatedTime + 0.8) } }
+        if clock == 0 { simulate(until: isTakingIce ? 8 : 0.8); if Rehearsals.has("-tare-note") { tare() }; if isTakingIce, !Rehearsals.has("-ice") { takeIce(); simulate(until: simulatedTime + 0.8) } }
         var due = 0.0
         while run.clock < clock, run.phase != .finished, simulatedTime < 900 {
             simulate(until: simulatedTime + 0.1); _ = run.takeCues()
             if isTakingIce, simulatedTime > 7 { takeIce() }
-            // Does what a person would when the app leaves it to them: starts, and goes on a second after it's time.
+            // Does what a person would when the app leaves it to them: starts, and goes on a second after being asked.
             if run.phase == .ready || run.phase == .preparing, !auto.starts, !isTakingIce, simulatedTime > 1 { run.start(at: now) }
-            if run.phase == .running, !auto.steps { due = run.guide.isDue ? due + 0.1 : 0; if due > 1 { run.next(at: now); due = 0 } }
+            if run.phase == .running { due = run.guide.isDue ? due + 0.1 : 0; if due > 1 { run.next(at: now); due = 0 } }
         }
         began = steadyNow() - simulatedTime / speed
         settle()
@@ -404,10 +405,11 @@ extension Library {
         taringUntil = nil
         let there = idleGrams ?? 0
         run.tare(at: now)
-        if !isSimulated || Rehearsals.has("-tare-note"), abs(there) >= 0.35 { tareNote = asked ? "the scale didn't set itself to zero, so the app counts from \(Say.number(there, 1)) g" : "counted from \(Say.number(there, 1)) g in the app. the scale keeps its own number" }
+        if !isSimulated || Rehearsals.has("-tare-note"), abs(there) >= 0.35 { tareNote = asked ? "the scale didn't go to zero. counted from \(Say.number(there, 1)) g" : "counted from \(Say.number(there, 1)) g in the app"; noteUntil = now + 6 }
         settle()
     }
     private func watchTare() {
+        if tareNote != nil, now > noteUntil || phase != .ready { tareNote = nil }
         guard let until = taringUntil else { return }
         if phase != .ready { taringUntil = nil } else if let g = idleGrams, abs(g) < 0.35 { taringUntil = nil; run.tare(at: now) } else if now > until { countFromHere(asked: true) }
     }
@@ -423,6 +425,7 @@ extension Library {
     }
     func start() { run.start(at: now); settle() }
     func next() { run.next(at: now); settle() }
+    func back() { run.back(at: now); settle() }
     func swirl() { run.beginHandsOn(at: now); settle() }
     func swirlDone() { run.endHandsOn(at: now); settle() }
     func markDrained() { run.note(.drawdownEnd, at: now); run.finish(at: now); settle() }

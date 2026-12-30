@@ -9,21 +9,20 @@ struct SwitchTests {
     let base = 500_000.0
     func count(_ r: Rehearsal.Result, _ is: (Cue) -> Bool) -> Int { r.cues.count { `is`($0.cue) } }
 
-    @Test func `with every switch off nothing starts, goes on or ends by itself`() {
+    @Test func `with every switch off nothing starts or ends by itself, and the steps go on`() {
         let r = Rehearsal.perform(threePours, limit: 60, auto: .none)
         #expect(r.run.phase == .ready && r.run.recording.weight.isEmpty)
         #expect(count(r) { $0 == .arriving } == 1)
         let started = Rehearsal.perform(threePours, limit: 300, auto: .none, waitsForStart: true) { run, t, g in if run.phase == .ready, t > 500_005 { run.start(at: t) }; return g }
-        #expect(started.run.phase == .running && started.run.guide.index == 0 && started.run.guide.isDue)
+        #expect(started.run.phase == .running && started.run.guide.index == 7 && started.run.guide.ended != nil)
         // The clock, the guide line and the word to stop go on helping.
-        #expect(count(started) { $0 == .stopPouring } == 1 && count(started) { $0 == .due(.pour) } == 1)
-        #expect(abs((started.run.guide.total ?? 0) - 50) < 4)
+        #expect(count(started) { $0 == .stopPouring } == 3 && count(started) { if case .due = $0 { true } else { false } } == 0)
+        #expect(abs((started.run.guide.total ?? 0) - 240) < 4)
     }
 
-    @Test func `touched through, it is the same brew`() throws {
+    @Test func `started and ended by hand, it is the same brew`() throws {
         let r = Rehearsal.perform(threePours, auto: .none, waitsForStart: true) { run, t, g in
             if run.phase == .ready, t > 500_005 { run.start(at: t) }
-            if run.guide.isDue { run.next(at: t) }
             if run.guide.ended != nil { run.finish(at: t) }
             return g
         }
@@ -33,16 +32,16 @@ struct SwitchTests {
     }
 
     @Test func `each switch works alone`() {
-        let starts = Rehearsal.perform(threePours, limit: 60, auto: Automatic(starts: true))
-        #expect(starts.run.phase == .running && starts.run.guide.index == 0 && starts.run.guide.isDue)
-        let steps = Rehearsal.perform(threePours, limit: 400, auto: Automatic(starts: true, steps: true))
-        #expect(steps.run.phase == .running && steps.run.guide.index == 7 && steps.run.guide.ended != nil)
-        #expect(count(steps) { $0 == .seemsOver } == 1)
+        let starts = Rehearsal.perform(threePours, limit: 400, auto: Automatic(starts: true))
+        #expect(starts.run.phase == .running && starts.run.guide.index == 7 && starts.run.guide.ended != nil)
+        #expect(count(starts) { $0 == .seemsOver } == 1)
+        let ends = Rehearsal.perform(threePours, auto: Automatic(ends: true), waitsForStart: true) { run, t, g in if run.phase == .ready, t > 500_005 { run.start(at: t) }; return g }
+        #expect(ends.run.phase == .finished)
     }
 
     @Test func `water before the touch is kept, and the time counts from it`() throws {
         var touched = 0.0
-        let r = Rehearsal.perform(threePours, auto: Automatic(steps: true, ends: true)) { run, t, g in
+        let r = Rehearsal.perform(threePours, auto: Automatic(ends: true)) { run, t, g in
             if run.guide.isArriving, touched == 0 { touched = t }
             if touched > 0, run.phase == .ready, t > touched + 4 { #expect((run.guide.total ?? 0) > 15); run.start(at: t) }
             return g
@@ -79,38 +78,36 @@ struct SwitchTests {
     }
 
     @Test func `a forgotten end takes the time and the weight from before`() throws {
-        let r = Rehearsal.perform(threePours, limit: 600, auto: Automatic(starts: true, steps: true))
+        let r = Rehearsal.perform(threePours, limit: 600, auto: Automatic(starts: true))
         var run = r.run
         let t = base + 600, over = try #require(run.guide.ended)
         #expect(over < 180 && run.clock > 400)
         run.finish(at: t)
         #expect(run.phase == .finished && run.duration == over)
         let b = run.result(into: Brew())
-        #expect(abs((b.finalWeight ?? 0) - 240) < 4 && run.recording.weight.last!.t <= over + 3 && run.events.allSatisfy { $0.at <= over + 0.1 })
+        #expect(abs((b.finalWeight ?? 0) - 240) < 4 && run.recording.weight.last!.t <= over + 60 && run.events.allSatisfy { $0.at <= over + 0.1 })
         #expect(run.excluded.allSatisfy { $0.to <= over + 0.1 })
     }
 
     @Test func `what isn't over can go on`() {
         var asked = 0
-        let r = Rehearsal.perform(threePours, limit: 500, auto: Automatic(starts: true, steps: true)) { run, t, g in if run.guide.ended != nil { asked += 1; run.stillGoing(at: t) }; return g }
+        let r = Rehearsal.perform(threePours, limit: 500, auto: Automatic(starts: true)) { run, t, g in if run.guide.ended != nil { asked += 1; run.stillGoing(at: t) }; return g }
         #expect(asked == 1 && r.run.phase == .running && r.run.guide.ended == nil)
     }
 
     @Test func `a dripper lifted without going on to the draining still offers the end`() {
-        let r = Rehearsal.perform(threePours, limit: 400, auto: Automatic(starts: true)) { run, t, g in
-            if run.guide.isDue, run.guide.index != 5 { run.next(at: t) }
-            return run.clock > 200 ? g - 300 : g
-        }
-        #expect(r.run.guide.index == 5 && (r.run.guide.ended.map { abs($0 - 200) < 1 } ?? false))
+        // The recipe wants a long wait after the last pour, and the brewer is off before that is over.
+        var recipe = threePours; recipe.steps[6] = Step(.wait, duration: 200)
+        let r = Rehearsal.perform(recipe, limit: 180, auto: Automatic(starts: true)) { run, t, g in run.clock > 130 ? g - 300 : g }
+        #expect(r.run.guide.index == 6 && (r.run.guide.ended.map { abs($0 - 130) < 1 } ?? false))
     }
 
-    @Test func `an espresso waits at each stage and holds its pressure`() {
+    @Test func `an espresso runs through its stages without a touch`() {
         var r = Recipe.starter(.turbo); r.steps = soup().steps; r.yield = 45
-        let shot = Rehearsal.perform(r, limit: 40, auto: Automatic(starts: true))
-        #expect(shot.run.phase == .running && shot.run.guide.index == 0 && shot.run.guide.isDue && shot.run.guide.pressureTarget == 2)
         let all = Rehearsal.perform(r, auto: .none, waitsForStart: true) { run, t, g in
-            if run.phase == .ready, t > 500_005 { run.start(at: t) }; if run.guide.isDue { run.next(at: t) }; if run.guide.ended != nil { run.finish(at: t) }; return g
+            if run.phase == .ready, t > 500_005 { run.start(at: t) }; if run.guide.ended != nil { run.finish(at: t) }; return g
         }
+        #expect(all.run.events.filter { $0.kind == .step }.compactMap(\.step) == [0, 1, 2, 3] && !all.run.events.contains { $0.kind == .skipped })
         #expect(all.run.phase == .finished && all.cues.contains { $0.cue == .yieldReached })
     }
 

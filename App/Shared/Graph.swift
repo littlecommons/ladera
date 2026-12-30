@@ -60,11 +60,15 @@ struct Trace: Sendable {
     struct Jump: Identifiable, Sendable { let id: Int; let t, base, value: Double }
     var end = 0.0
     var beverage = false
+    /// When pressure began and when the flow ended, for a shot.
+    var moments: [Double] = []
 
-    nonisolated init(brew: Brew, recording: Recording, shift: Double = 0, points limit: Int = 360) {
+    nonisolated init(brew: Brew, recording: Recording, shift: Double? = nil, points limit: Int = 360) {
+        // Times count from where the brew began, unless they are lined up some other way.
+        let shift = shift ?? brew.from
         beverage = brew.method.weighsBeverage
-        end = max(brew.duration > 0 ? brew.duration : recording.weight.last?.t ?? recording.pressure.last?.t ?? 0, 1)
-        let curve = Analysis.curve(recording, excluded: brew.excluded, shot: beverage, until: end), every = max(curve.count / limit, 1)
+        end = max(brew.duration > 0 ? brew.to : recording.weight.last?.t ?? recording.pressure.last?.t ?? 0, 1)
+        let curve = Analysis.curve(recording, excluded: brew.excluded, shot: beverage, from: brew.from, until: end), every = max(curve.count / limit, 1)
         var piece = 0
         for (i, p) in curve.enumerated() {
             guard let g = p.grams else { piece += 1; continue }
@@ -72,7 +76,7 @@ struct Trace: Sendable {
             weight.append(Dot(id: i, t: p.t - shift, v: g, piece: piece))
             if let f = p.flow { flow.append(Dot(id: i, t: p.t - shift, v: max(f, 0), piece: piece)) }
         }
-        let bars = recording.steadyPressure.filter { $0.t <= end }, step = max(bars.count / limit, 1)
+        let bars = recording.steadyPressure.filter { $0.t >= brew.from && $0.t <= end }, step = max(bars.count / limit, 1)
         var part = 0, last: Double?
         for (i, p) in bars.enumerated() {
             if let last, p.t - last > 1 { part += 1 }
@@ -80,10 +84,10 @@ struct Trace: Sendable {
             if i % step == 0 { pressure.append(Dot(id: i, t: p.t - shift, v: p.bar, piece: part)) }
         }
         if let r = brew.recipe {
-            if !beverage { plannedWeight = Plan.weight(r).enumerated().map { Dot(id: $0, t: $1.0 - shift, v: $1.1, piece: 0) }; plannedFlow = Plan.flow(r).enumerated().map { Dot(id: $0, t: $1.0 - shift, v: $1.1, piece: 0) } }
+            if !beverage { plannedWeight = Plan.weight(r).enumerated().map { Dot(id: $0, t: $1.0 + brew.from - shift, v: $1.1, piece: 0) }; plannedFlow = Plan.flow(r).enumerated().map { Dot(id: $0, t: $1.0 + brew.from - shift, v: $1.1, piece: 0) } }
             else {
                 // The target as the stages really went.
-                let stops = stride(from: 0, through: end, by: max(end / 160, 0.1))
+                let stops = stride(from: brew.from, through: end, by: max(end / 160, 0.1))
                 let w = curve.filter { $0.grams != nil }
                 if r.steps.contains(where: { $0.flowCurve != nil || $0.flow != nil }) { plannedFlow = stops.enumerated().map { i, t in Dot(id: i, t: t - shift, v: Analysis.flowTarget(at: t, brew: brew, grams: Analysis.grams(at: t, in: w)) ?? 0, piece: 0) } }
                 plannedPressure = stops.enumerated().compactMap { i, t in Analysis.pressureTarget(at: t, brew: brew, grams: Analysis.grams(at: t, in: w)).map { Dot(id: i, t: t - shift, v: $0, piece: 0) } }
@@ -93,7 +97,8 @@ struct Trace: Sendable {
         let touches = recording.weightTouches(excluded: brew.excluded, shot: beverage, until: end)
         jumps = touches.enumerated().map { jump($0, $1, weight) }
         pressureJumps = recording.pressureTouches.filter { $0.from <= end }.enumerated().map { jump($0, $1, pressure) }
-        gaps = brew.excluded.filter { x in x.reason == .handsOn || x.to - x.from > 1 && !touches.contains { $0.from < x.to && $0.to > x.from } }.map { Exclusion(from: $0.from - shift, to: $0.to - shift, reason: $0.reason) }
+        if beverage, let m = brew.marks(in: recording) { moments = [m.begin == nil ? m.firstPressure : nil, m.end == nil ? m.flowEnd : nil].compactMap { $0 }.filter { $0 > brew.from + 0.2 && $0 < end - 0.2 }.map { $0 - shift } }
+        gaps = brew.excluded.filter { x in x.from < end && x.to > brew.from }.filter { x in x.reason == .handsOn || x.to - x.from > 1 && !touches.contains { $0.from < x.to && $0.to > x.from } }.map { Exclusion(from: $0.from - shift, to: $0.to - shift, reason: $0.reason) }
         end -= shift
     }
 }
@@ -150,6 +155,7 @@ struct BrewGraph: View {
                 ForEach(trace.gaps, id: \.self) { g in RectangleMark(xStart: .value("from", g.from), xEnd: .value("to", g.to)).foregroundStyle(Theme.ink.opacity(0.1)) }
                 ForEach(dots) { LineMark(x: .value("time", $0.t), y: .value(name, $0.v), series: .value("piece", $0.piece)).foregroundStyle(.water).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)) }
                 JumpMarks(jumps: jumps, top: Self.most(top))
+                ForEach(trace.moments, id: \.self) { RuleMark(x: .value("time", $0)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 4])) }
                 if let moment { RuleMark(x: .value("time", moment)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5)) }
             }
             .timeAxis(from: 0, to: end, labels: !isLive || isLast)
@@ -165,6 +171,7 @@ struct BrewGraph: View {
         return FlowRow(spacing: 14) {
             key { Capsule().fill(.water).frame(width: 18, height: 3) } text: { "what happened" }
             if hasPlan { key { Rectangle().fill(.soft).frame(width: 18, height: 11) } text: { "the recipe" } }
+            if !trace.moments.isEmpty { key { Path { p in p.move(to: CGPoint(x: 1, y: 0)); p.addLine(to: CGPoint(x: 1, y: 13)) }.stroke(.ink, style: StrokeStyle(lineWidth: 1.5, dash: [2, 3])).frame(width: 2, height: 13) } text: { trace.pressure.isEmpty || trace.moments.count == 1 && trace.moments[0] > trace.end / 2 ? "the flow ended" : trace.moments.count == 1 ? "first pressure" : "first pressure, and where the flow ended" } }
             if !trace.gaps.isEmpty { key { Rectangle().fill(Theme.ink.opacity(0.12)).frame(width: 18, height: 11) } text: { "hands on, not measured" } }
             if !trace.jumps.isEmpty || !trace.pressureJumps.isEmpty { key { Image(systemName: "arrowtriangle.up.fill").font(.system(size: 9)).foregroundStyle(.plum) } text: { "a jump, left out" } }
         }
@@ -211,13 +218,14 @@ nonisolated struct FlowRow: Layout {
     var spacing: CGFloat = 8
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { place(subviews, width: proposal.width ?? .infinity).size }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (s, p) in zip(subviews, place(subviews, width: b.width).points) { s.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), proposal: ProposedViewSize(width: b.width, height: nil)) }
+        // The same width it was measured with. The bounds are as wide as the widest row, and a hair less would start a row nobody made room for.
+        for (s, p) in zip(subviews, place(subviews, width: max(b.width, proposal.width ?? 0)).points) { s.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), proposal: ProposedViewSize(width: max(b.width, proposal.width ?? 0), height: nil)) }
     }
     private func place(_ subviews: Subviews, width: CGFloat) -> (points: [CGPoint], size: CGSize) {
         var x = 0.0, y = 0.0, row = 0.0, widest = 0.0, out: [CGPoint] = []
         for s in subviews {
             let z = s.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0, x + z.width > width { x = 0; y += row + spacing; row = 0 }
+            if x > 0, x + z.width > width + 0.5 { x = 0; y += row + spacing; row = 0 }
             out.append(CGPoint(x: x, y: y)); x += z.width + spacing; row = max(row, z.height); widest = max(widest, x - spacing)
         }
         return (out, CGSize(width: width.isFinite ? min(widest, width) : widest, height: y + row))

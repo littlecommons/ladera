@@ -28,7 +28,7 @@ public enum AssistantGuide {
     3. Numbers are plain numbers without units: 15, not "15 g". Units are always grams, seconds, °C, bar, g/s, cm, rpm, mg/L.
     4. A step's "target" is the TOTAL on the scale when the step is done, not what that step adds. In a 240 g pour-over with three pours it could be 50, 150, 240.
     5. In pour-over, weight is water poured. In espresso, weight is beverage in the cup.
-    6. Swirls and stirs are steps of their own, kind "handsOn", with a "duration" of 5 to 10 seconds, placed after a pour. Nobody can pour during them.
+    6. Swirls and stirs are steps of their own, kind "handsOn", with a "duration" of 5 to 10 seconds, placed after a pour. Nobody can pour during them. The app goes from step to step by itself, so every step needs something that ends it: a "target", a "duration", or "advance". A stage that waits for a pressure, a weight or the first drip can say in "longest" after how many seconds it goes on all the same.
     7. “water” is what is poured over the coffee, and the pours add up to it. Ice in the server goes in “ice”, and water put into the finished coffee in “addedWater”. The ratio counts all three. Opening or closing a valve is a "handsOn" step with "action": "openValve" or "closeValve". A pour with cooler or hotter water than the rest says so in its own "temperature".
     8. Leave out what you don't know. Never invent tasting notes, dates, minerals, grind settings or results.
     9. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.

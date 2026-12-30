@@ -270,12 +270,12 @@ struct PrepareScreen: View {
         @Bindable var preferences = preferences
         let isShot = plan.method.weighsBeverage, auto = isShot ? $preferences.autoShot : $preferences.autoPour
         let measures = plan.source != .clock, hasSensor = plan.source == .simulated || sensor != nil, isReplay = if case .replay = plan.source { true } else { false }
-        if !isReplay, measures || plan.recipe != nil {
+        if !isReplay, measures {
             Block("let the app do it") {
                 VStack(alignment: .leading, spacing: 10) {
                     if !preferences.hasChosenAutomatic, library.parcel.brews.contains(where: { !$0.simulated }) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("until now the app started, went on and ended by itself. how do you want it?").fixedSize(horizontal: false, vertical: true)
+                            Text("until now the app started and ended by itself. how do you want it?").fixedSize(horizontal: false, vertical: true)
                             FlowRow {
                                 Button("by itself, as before") { withAnimation { preferences.autoPour = .all; preferences.autoShot = .all; preferences.hasChosenAutomatic = true } }
                                 Button("i'll tap") { withAnimation { preferences.autoPour = .none; preferences.autoShot = .none; preferences.hasChosenAutomatic = true } }
@@ -286,10 +286,9 @@ struct PrepareScreen: View {
                     }
                     SwitchList {
                         if measures, !isShot || hasSensor { choice("start", isShot ? "when the pressure rises" : "when the first water lands", auto.starts) }
-                        if plan.recipe != nil { choice("go to the next step", "at its weight, or after its time", auto.steps) }
-                        if measures { choice("end", isShot ? "when the cup is lifted, or the shot has run out" : "when the brewer is lifted off", auto.ends) }
+                        choice("end", isShot ? "when the cup is lifted, or the shot has run out" : "when the brewer is lifted off", auto.ends)
                     }
-                    Text("off means you tap a large button. remembered for \(isShot ? "espresso" : "pour-over").").font(.footnote).foregroundStyle(.quiet)
+                    Text("off means you tap a large button. remembered for \(isShot ? "espresso" : "pour-over").\(plan.recipe == nil ? "" : " the steps in between always go on by themselves.")").font(.footnote).foregroundStyle(.quiet)
                 }
             }
         }
@@ -350,7 +349,7 @@ private struct LiveScreen: View {
             let isWide = g.size.width > g.size.height * 1.1, lift: CGFloat = isWide || !needsBig ? 0 : 92
             let layout = isWide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
-                LiveView(session: session, lift: lift)
+                LiveView(session: session, lift: lift, saysNext: session.recipe == nil || session.phase != .running)
                     .overlay(alignment: .top) { if session.isSimulated { SimulatedTag().dynamicTypeSize(...DynamicTypeSize.large).padding(.top, 2) } }
                     .overlay { if session.phase == .ready, session.hasScale { TareControl(session: session, lift: lift) } }
                     .overlay(alignment: .bottom) { controls(isWide) }
@@ -380,14 +379,15 @@ private struct LiveScreen: View {
         if session.phase == .ready { return session.startsByHand ? Big(name: "start", detail: g.isArriving ? isShot ? "counts from the first pressure" : "counts from the first water" : nil, isNow: true) { session.start() } : nil }
         guard session.phase == .running else { return nil }
         if let t = g.ended { return Big(name: "end at \(Say.clock(t))", detail: g.total.map { _ in isShot ? "when it stopped" : "when it was lifted" }, isNow: true) { session.finish() } }
-        if session.recipe != nil, g.next != nil, g.moment != .stop {
-            return session.auto.steps ? nil : Big(name: "next", detail: g.next.map { LiveWords.short($0.step, on: g.drain) ?? "the next step" }, isNow: g.isDue) { session.next() }
+        if session.recipe != nil, let next = g.next, g.moment != .stop {
+            // Every step goes on by itself. Only what nobody but the person can know is asked.
+            return g.isDue ? Big(name: "next", detail: LiveWords.short(next.step, on: g.drain) ?? "the next step", isNow: true) { session.next() } : nil
         }
         return session.auto.ends && session.hasScale ? nil : Big(name: "end", detail: nil, isNow: g.moment == .stop || g.hasReached) { session.finish() }
     }
     /// Its room stays the same through the brew, so the picture doesn't jump.
     private var needsBig: Bool {
-        session.phase == .ready ? session.startsByHand || session.isTakingIce : session.recipe != nil && !session.auto.steps || !session.auto.ends || !session.hasScale
+        session.phase == .ready ? session.startsByHand || session.isTakingIce : session.recipe != nil || !session.auto.ends || !session.hasScale
     }
     private func bigButton(_ b: Big, isWide: Bool) -> some View {
         Button(action: b.act) {
@@ -407,6 +407,7 @@ private struct LiveScreen: View {
         let b = big, layout = isWide ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
         return layout {
             if let b { bigButton(b, isWide: isWide).frame(maxWidth: isWide ? 260 : .infinity) }
+            else if session.phase == .running, session.recipe != nil { NextPanel(session: session, isWide: isWide).frame(maxWidth: isWide ? 300 : .infinity) }
             small(b)
         }
         .padding(.horizontal, 16).padding(.bottom, 6)
@@ -424,7 +425,6 @@ private struct LiveScreen: View {
                 if session.guide.moment == .drawdown { control("drained", "checkmark") { session.markDrained() } }
                 else if session.guide.moment == .handsOn { let isBrewer = session.guide.action?.movesValve == true || session.guide.action == .press; if !isBrewer || big == nil { control(isBrewer ? "did it" : "let go", isBrewer ? "checkmark" : "hand.raised.slash") { session.guide.step?.kind == .handsOn && session.guide.left != nil ? session.next() : session.swirlDone() } } }
                 else if !session.plan.method.weighsBeverage { control("swirl", "arrow.trianglehead.2.clockwise") { session.swirl() } }
-                if session.recipe != nil, session.auto.steps, session.guide.moment != .drawdown, session.guide.moment != .handsOn { control("next", "forward.end.fill") { session.next() } }
             }
             if session.phase == .running { notes }
             if canGraph { control("graph", "chart.xyaxis.line", isOn: showsGraph) { withAnimation(.snappy) { if session.hasTarget { preferences.showsGraph.toggle() } else { preferences.showsGraphFreely.toggle() } } } }
@@ -454,6 +454,32 @@ private struct LiveScreen: View {
     }
 }
 
+/// What comes next and what it waits for. It happens by itself. The two arrows are for someone who wants it sooner, or once more.
+private struct NextPanel: View {
+    let session: Session, isWide: Bool
+    var body: some View {
+        let g = session.guide, height: CGFloat = isWide ? 58 : 82
+        HStack(spacing: 0) {
+            if g.canGoBack { arrow("backward.end.fill", "back to the step before") { session.back() } }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(g.next.map { "then \(LiveWords.short($0.step, on: g.drain) ?? "the next step")" } ?? "the last step").font(.number(isWide ? 20 : 26))
+                if let when = LiveWords.when(g, measures: session.hasScale) { Text(when).font(.system(size: isWide ? 13 : 16, weight: .medium)).monospacedDigit() }
+            }
+            .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, g.canGoBack ? 2 : 18)
+            if g.next != nil { arrow("forward.end.fill", "go on now") { session.next() } }
+        }
+        .frame(height: height)
+        .background {
+            // Fills up as the time of this step goes by.
+            GeometryReader { b in ZStack(alignment: .leading) { Theme.paper; if g.next != nil, g.moment != .pour, let p = g.progress { Theme.soft.frame(width: b.size.width * min(max(p, 0), 1)) } } }
+        }
+        .foregroundStyle(.ink).clipShape(.rect(cornerRadius: isWide ? 18 : 24))
+    }
+    private func arrow(_ symbol: String, _ words: String, act: @escaping () -> Void) -> some View {
+        Button(action: act) { Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).frame(width: 58).frame(maxHeight: .infinity).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(words)
+    }
+}
+
 /// Sets the scale to zero before the brew. Beside the weight it changes, far from what starts or closes.
 private struct TareControl: View {
     let session: Session, lift: CGFloat
@@ -464,12 +490,13 @@ private struct TareControl: View {
             let x = place.tareLeft(shot: isShot) - g.safeAreaInsets.leading, wide = max(place.tareRight(shot: isShot) - place.tareLeft(shot: isShot), 100), y = place.tareMiddle(shot: isShot) - g.safeAreaInsets.top
             HStack(spacing: 14) {
                 Button { session.tare() } label: {
-                    Text(isWaiting ? "taring" : "tare").font(.number(22)).padding(.horizontal, 22).frame(minHeight: 50)
+                    Text(isWaiting ? "taring" : "tare").font(.number(22)).lineLimit(1).fixedSize().padding(.horizontal, 22).frame(minHeight: 50)
                         .foregroundStyle(.onWater).background(.ink, in: .capsule).contentShape(.capsule)
                 }
                 .buttonStyle(.plain).disabled(isWaiting || session.guide.total == nil).opacity(session.guide.total == nil ? 0.4 : 1)
                 .accessibilityHint("sets the weight to zero")
-                if let note = session.tareNote { Text(note).font(.footnote).foregroundStyle(.ink).lineLimit(4).minimumScaleFactor(0.8) }
+                // A shot has the weight it aims for beside the button, so there the note has its own line at the top.
+                if !isShot, let note = session.tareNote { Text(note).font(.footnote).foregroundStyle(.ink).lineLimit(4).minimumScaleFactor(0.8) }
             }
             .frame(width: wide, alignment: .leading)
             .position(x: x + wide / 2, y: y)

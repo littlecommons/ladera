@@ -119,12 +119,12 @@ public enum Exporter {
 
     /// One row for each brew.
     public static func csv(_ brews: [Brew]) -> String {
-        var lines = ["started,coffee,roaster,recipe,recipe_version,method,dose_g,temperature_c,grinder,burrs,grind,rpm,slow_feeding,brewer,water_profile,water_or_beverage_g,ratio,time_s,days_since_roast,days_frozen,tds_percent,extraction_percent,enjoyment,tasting_words,notes,simulated,method_name,variation,changed,target_ratio,coffee_in_cup_g,tds_meter,also_used,preinfusion_s,pressure_set_bar,ice_g,water_added_after_g"]
+        var lines = ["started,coffee,roaster,recipe,recipe_version,method,dose_g,temperature_c,grinder,burrs,grind,rpm,slow_feeding,brewer,water_profile,water_or_beverage_g,ratio,time_s,days_since_roast,days_frozen,tds_percent,extraction_percent,enjoyment,tasting_words,notes,simulated,method_name,variation,changed,target_ratio,coffee_in_cup_g,tds_meter,also_used,preinfusion_s,pressure_set_bar,ice_g,water_added_after_g,shot_time_s"]
         for b in brews {
             let fields: [String] = [JSON.string(b.started), b.coffee?.name ?? "", b.coffee?.roaster ?? "", b.recipe?.name ?? "", b.recipe.map { "\($0.version)" } ?? "", b.method.rawValue, number(b.dose), number(b.temperature),
                                     b.grinder?.name ?? b.setup.grinder?.name ?? "", b.grinder?.burrs ?? b.setup.burrs ?? "", b.setup.grind ?? "", number(b.setup.speed, 0), feeding(b.setup.slowFeeding) ?? "no", b.brewer?.name ?? b.setup.brewer?.name ?? "", b.water?.name ?? b.setup.water?.name ?? "", number(b.finalWeight), number(b.ratio, 2), number(b.duration, 1), b.coffee?.daysSinceRoast.map(String.init) ?? "", b.coffee?.daysFrozen.map(String.init) ?? "",
                                     number(b.tds), number(b.extraction, 2), number(b.tasting?.enjoyment), b.tasting?.words.joined(separator: "; ") ?? "", b.notes ?? "", b.simulated ? "yes" : "no", b.brewKind.words,
-                                    b.variation?.name ?? "", b.differences.map(\.short).joined(separator: "; "), number(b.targetRatio, 2), number(b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.beverage), b.tdsMeter?.name ?? "", b.setup.accessories.map(\.words).joined(separator: "; "), number(b.setup.preinfusion, 1), number(b.setup.pressure, 1), number(b.ice?.grams), number(b.addedWater?.grams)]
+                                    b.variation?.name ?? "", b.differences.map(\.short).joined(separator: "; "), number(b.targetRatio, 2), number(b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.beverage), b.tdsMeter?.name ?? "", b.setup.accessories.map(\.words).joined(separator: "; "), number(b.setup.preinfusion, 1), number(b.setup.pressure, 1), number(b.ice?.grams), number(b.addedWater?.grams), number(b.shotTime, 1)]
             lines.append(fields.map(cell).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
@@ -159,6 +159,7 @@ public enum Exporter {
             if let t = s.temperature { parts.append("with water at \(short(t)) °C") }
             if let c = s.pressure { parts.append(c.points.map { "\(short($0.value)) bar" }.joined(separator: " → ") + (c.along == .yield ? " by weight in the cup" : "")) }
             if let d = s.duration, s.kind != .pour { parts.append("\(short(d)) s") }
+            if let d = s.longest { parts.append("at the latest after \(short(d)) s") }
             if let h = s.height { parts.append("\(short(h.low))–\(short(h.high)) cm high") }
             for extra in [s.style, s.lever, s.note, s.machineNote.map { "on the \(r.madeOn?.name ?? "machine it was made for"): \($0)" }] { if let extra { parts.append(extra) } }
             t += "\(clock(p.start)) · \(parts.joined(separator: ", "))  \n"
@@ -189,10 +190,10 @@ public enum Exporter {
             t += "\n| | value | planned | |\n|---|---|---|---|\n"
             for m in a.metrics { let isTime = m.unit == "s" && m.value >= 60; func say(_ v: Double) -> String { isTime ? clock(v) : "\(short(v))\(m.unit.isEmpty ? "" : " \(m.unit)")" }; t += "| \(m.name) | \(say(m.value)) | \(m.planned.map(say) ?? "") | \(m.nature.rawValue) |\n" }
         }
-        if !a.pours.isEmpty { t += "\n## pours\n\n" + a.pours.enumerated().map { i, p in "\(i + 1). \(clock(p.from)) to \(clock(p.to)), \(short(p.added)) g at \(short(p.averageFlow)) g/s" }.joined(separator: "\n") + "\n" }
-        if !a.stages.isEmpty { t += "\n## stages\n\n" + a.stages.map { s in "\(s.id + 1). \(s.name ?? "stage"), \(clock(s.from)) to \(clock(s.to))" + (s.averagePressure.map { ", \(short($0)) bar on average" } ?? "") + (s.gained.map { ", \(short($0)) g into the cup" } ?? "") }.joined(separator: "\n") + "\n" }
+        if !a.pours.isEmpty { t += "\n## pours\n\n" + a.pours.enumerated().map { i, p in "\(i + 1). \(clock(p.from - b.from)) to \(clock(p.to - b.from)), \(short(p.added)) g at \(short(p.averageFlow)) g/s" }.joined(separator: "\n") + "\n" }
+        if !a.stages.isEmpty { t += "\n## stages\n\n" + a.stages.map { s in "\(s.id + 1). \(s.name ?? "stage"), \(clock(s.from - b.from)) to \(clock(s.to - b.from))" + (s.averagePressure.map { ", \(short($0)) bar on average" } ?? "") + (s.gained.map { ", \(short($0)) g into the cup" } ?? "") }.joined(separator: "\n") + "\n" }
         let marks = b.events.filter { $0.kind == .note || $0.kind == .firstDrip }
-        if !marks.isEmpty { t += "\n## marked while brewing\n\n" + marks.map { "- \(clock($0.at)): \($0.kind == .firstDrip ? "first drip" : $0.text ?? "a moment")" }.joined(separator: "\n") + "\n" }
+        if !marks.isEmpty { t += "\n## marked while brewing\n\n" + marks.map { "- \(clock(max($0.at - b.from, 0))): \($0.kind == .firstDrip ? "first drip" : $0.text ?? "a moment")" }.joined(separator: "\n") + "\n" }
         if let taste = b.tasting, !taste.isEmpty {
             t += "\n## tasting\n\n"
             line("words", taste.words.joined(separator: ", ")); for r in taste.ratings { line(r.quality.rawValue, "\(short(r.value)) of 10") }
