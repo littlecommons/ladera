@@ -133,6 +133,7 @@ struct TodayScreen: View {
             .column().padding(.vertical, 8)
         }
         .page().navigationTitle("today")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { CornerMark() }.sharedBackgroundVisibility(.hidden) }
         .task(id: library.isLoaded) { if library.isLoaded, navigator.brewing == nil { left = await Task.detached { Library.journal.recover() }.value } }
     }
 
@@ -184,6 +185,24 @@ struct TodayScreen: View {
                 NavigationLink(radio.connections.isEmpty ? "add a scale or sensor" : "manage them", value: SettingsScreen.Place.devices).buttonStyle(ChipButton())
             }
         }
+    }
+}
+
+/// Who made it, small in the corner of the first screen. It opens the website.
+private struct CornerMark: View {
+    @ScaledMetric(relativeTo: .footnote) private var bird = 13.0
+    var body: some View {
+        Link(destination: Brand.site) {
+            HStack(spacing: 7) {
+                LittleCommonsBird().stroke(style: StrokeStyle(lineWidth: bird * LittleCommonsBird.line, lineCap: .round, lineJoin: .round)).frame(width: bird * LittleCommonsBird.aspect, height: bird).environment(\.layoutDirection, .leftToRight)
+                Text("by little commons").font(.footnote).fixedSize()
+            }
+            .foregroundStyle(.quiet).frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        // It always shows, so at the largest text sizes it must not push the title away.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityElement(children: .ignore).accessibilityLabel("by little commons").accessibilityHint("opens the browser").accessibilityAddTraits(.isLink)
     }
 }
 
