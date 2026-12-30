@@ -117,8 +117,8 @@ struct BrewFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 10) {
-                FactFields(fields: [.long("notes about the brew", $brew.notes), .number(brew.method.weighsBeverage ? "in the cup, if the scale was wrong" : "coffee in the cup", "g", $brew.beverage), .number("strength (TDS)", "%", $brew.tds)])
-                if let e = brew.extraction { Text("extraction yield \(Say.number(e)) %, calculated").foregroundStyle(.quiet) }
+                CupFields(brew: $brew)
+                FactFields(fields: [.long("notes about the brew", $brew.notes)])
             }
             PicturePicker(pictures: $brew.pictures, added: $added)
         }
@@ -337,6 +337,7 @@ struct AfterBrew: View {
                         }
                         let mine = Binding(get: { brew ?? b }, set: { brew = $0 })
                         TastingFields(tasting: mine.tasted, coffee: b.coffee?.id)
+                        if !b.method.weighsBeverage, b.finalWeight != nil { CupButton(brew: mine) }
                         NextSteps(brew: b) { p in Task { await save(); again(p) } }
                         BrewResults(brew: library.brew(brewID) ?? b) { EmptyView() }
                         WhatHappened(brew: b) { brew?.rename($0, $1) }

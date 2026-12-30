@@ -65,7 +65,7 @@ struct BagPage: View {
                     }
                     Block("dates and details") {
                         VStack(alignment: .leading, spacing: 8) {
-                            let rows: [(String, String?)] = [("roasted", bag.roasted.map { Say.day($0) }), ("bought", bag.purchased.map { Say.day($0) }), ("opened", bag.opened.map { Say.day($0) }), ("weight when new", bag.grams.map(Say.grams)), ("loose in the bag", bag.loose.map(Say.grams)), ("price", bag.price.map { "\(Say.number($0, 2)) \(bag.currency ?? "")" }), ("kept", bag.storage), ("notes", bag.notes)]
+                            let rows: [(String, String?)] = [("roasted", bag.roasted.map { Say.day($0) }), ("bought", bag.purchased.map { Say.day($0) }), ("opened", bag.opened.map { Say.day($0) }), ("weight when new", bag.grams.map(Say.grams)), ("loose in the bag", bag.loose.map(Say.grams)), ("price", bag.price.map { "\(Say.number($0, 2)) \(bag.currency ?? "")" }), ("kept", bag.storage), ("roast color", bag.color.map(BagWords.color)), ("notes", bag.notes)]
                             FactSheet(rows + bag.frozen.map { ("in the freezer", "\(Say.day($0.from)) to \($0.to.map { Say.day($0) } ?? "now")") })
                         }
                     }
@@ -161,6 +161,7 @@ struct BagEditor: View {
                         }
                         FactFields(fields: [.day("bought", $bag.purchased), .day("opened", $bag.opened), .number("price", "", $bag.price), .text("currency", $bag.currency), .text("where it's kept", $bag.storage), .long("notes", $bag.notes)])
                     }
+                    RoastColorFields(color: $bag.color)
                     Block("in the freezer") {
                         VStack(alignment: .leading, spacing: 12) {
                             ForEach(bag.frozen.indices, id: \.self) { i in
@@ -253,4 +254,24 @@ private struct CorrectSheet: View {
         }
         .tint(.ink).presentationDetents([.medium])
     }
+}
+
+/// How dark a roast is, with the scale and the meter it came from. Without those the number means little.
+private struct RoastColorFields: View {
+    @Binding var color: RoastColor?
+    @Environment(Library.self) private var library
+    var body: some View {
+        let meters = library.parcel.accessories.filter { $0.use == .colorMeter && !$0.isArchived }
+        Block("roast color") {
+            VStack(alignment: .leading, spacing: 10) {
+                FactFields(fields: [.number("roast color", "", Binding(get: { color?.value }, set: { v in if let v { if color == nil { color = RoastColor(value: v); if meters.count == 1 { use(meters[0]) } } else { color?.value = v } } else { color = nil } }))]
+                    + (color == nil ? [] : [.text("scale, such as Agtron", Binding(get: { color?.scale }, set: { color?.scale = $0 }))]))
+                if let c = color {
+                    ChipChoice("measured on", selection: Binding(get: { c.isGround }, set: { color?.isGround = $0 }), options: [(false, "whole beans"), (true, "ground coffee")])
+                    if !meters.isEmpty { ChipChoice("with", selection: Binding(get: { c.meter?.id }, set: { id in if let m = meters.first(where: { $0.id == id }) { use(m) } else { color?.meter = nil } }), options: [(nil, "not said")] + meters.map { ($0.id, $0.name) }) }
+                }
+            }
+        }
+    }
+    private func use(_ m: Accessory) { color?.meter = Link(id: m.id, name: m.name); if color?.scale == nil { color?.scale = m.scale } }
 }

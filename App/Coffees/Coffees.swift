@@ -4,6 +4,7 @@ import SwiftUI
 enum BagWords {
     static func name(_ c: Model.Container) -> String { c.name ?? kind(c) }
     static func kind(_ c: Model.Container) -> String { c.style == .dose ? "single dose" : c.style.rawValue }
+    static func color(_ c: RoastColor) -> String { ["\(Say.number(c.value))\(c.scale.map { " \($0)" } ?? "")", c.isGround ? "ground" : "whole beans", c.meter.map { "with \($0.name)" }].compactMap { $0 }.joined(separator: ", ") }
     /// Counts days and says nothing about freshness.
     static func age(_ a: Age) -> String { "\(a.total) \(a.total == 1 ? "day" : "days")" + (a.frozen > 0 ? ", \(a.frozen) in the freezer" : "") }
     static func short(_ a: Age) -> String { a.frozen > 0 ? "\(a.outside) d + \(a.frozen) frozen" : "\(a.total) d" }

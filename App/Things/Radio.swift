@@ -18,6 +18,10 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
     fileprivate(set) var flow: Double?
     fileprivate(set) var bar: Double?
     fileprivate(set) var deviceTime: Double?
+    /// What a strength meter measured since the app opened, the newest last.
+    fileprivate(set) var strengths: [Strength] = []
+    fileprivate(set) var strengthTrouble: StrengthTrouble?
+    struct Strength: Identifiable, Hashable { let id = UUID(); let percent: Double; let at = Date.now }
     fileprivate(set) var battery: Int?
     fileprivate(set) var firmware: String?
     fileprivate(set) var timer: TimerState?
@@ -54,7 +58,7 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
         case .waiting: "waiting for it to wake up"
         case .connecting: "connecting"
         case .checking: "checking it"
-        case .live: isOverloaded ? "too much weight on it" : wrongUnit ? "set it to grams" : isFresh() ? "connected" : "connected, no readings"
+        case .live: isOverloaded ? "too much weight on it" : wrongUnit ? "set it to grams" : isFresh() || model.measuresStrength ? "connected" : "connected, no readings"
         case .failed(let why): why
         }
     }
@@ -194,6 +198,8 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
             switch reading {
             case .weight(let g, let f, let t): c.grams = g; c.flow = f; c.deviceTime = t; c.lastReading = now; c.isOverloaded = false; c.wrongUnit = false
             case .pressure(let bar): c.bar = bar; c.lastReading = now
+            case .strength(let p): c.strengths.append(.init(percent: p)); c.strengths = c.strengths.suffix(12); c.strengthTrouble = nil; c.lastReading = now
+            case .strengthTrouble(let t): c.strengthTrouble = t; c.lastReading = now
             case .overloaded: c.isOverloaded = true; c.grams = nil
             case .wrongUnit: c.wrongUnit = true; c.grams = nil
             case .battery(let p): if c.battery != p { c.battery = p }
@@ -265,7 +271,7 @@ extension Radio: @preconcurrency CBPeripheralDelegate {
         guard let c = connection(p.identifier) else { return }
         let gatt = c.model.gatt
         guard let main = p.services?.first(where: { $0.uuid == CBUUID(string: gatt.service) }) else { return again(c, "it doesn't offer its readings") }
-        p.discoverCharacteristics([CBUUID(string: gatt.readings), CBUUID(string: gatt.commands)], for: main)
+        p.discoverCharacteristics([CBUUID(string: gatt.readings)] + (gatt.commands.map { [CBUUID(string: $0)] } ?? []), for: main)
         if let info = p.services?.first(where: { $0.uuid == Self.information }) { c.readsLeft += 1; p.discoverCharacteristics([Self.modelNumber, Self.firmwareNumber], for: info) }
     }
 
@@ -274,7 +280,7 @@ extension Radio: @preconcurrency CBPeripheralDelegate {
         for x in service.characteristics ?? [] {
             if service.uuid == Self.information { c.readsLeft += 1; p.readValue(for: x) }
             else if x.uuid == CBUUID(string: c.model.gatt.readings) { c.readings = x }
-            else if x.uuid == CBUUID(string: c.model.gatt.commands) { c.commands = x }
+            else if let to = c.model.gatt.commands, x.uuid == CBUUID(string: to) { c.commands = x }
         }
         if service.uuid == Self.information { c.readsLeft -= 1 } else if c.readings == nil { return again(c, "it doesn't offer its readings") }
         listen(c)

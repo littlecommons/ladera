@@ -220,7 +220,7 @@ extension Library {
         self.auto = auto
         isSimulated = plan.source != .devices && plan.source != .clock
         let live = radio.connections.filter(\.isLive)
-        let scales = live.filter { !$0.model.measuresPressure }
+        let scales = live.filter { $0.model.weighs }
         scale = plan.source == .devices ? scales.first { $0.id == preferences.activeScale } ?? scales.first : nil
         let can = plan.abilities(in: library)
         sensor = plan.source == .devices && plan.method.weighsBeverage && can?.takesSensor != false ? live.first { $0.model.measuresPressure } : nil

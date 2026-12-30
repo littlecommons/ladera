@@ -12,11 +12,11 @@ struct DevicesScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 if let t = radio.trouble { Text(t).foregroundStyle(.alert) }
-                if known.isEmpty { Text("the app can read a Timemore DOT, a BOOKOO Themis Ultra or Mini, and a BOOKOO Espresso Monitor. a scale and a pressure sensor can work together.").foregroundStyle(.quiet) }
+                if known.isEmpty { Text("the app can read a Timemore DOT, a BOOKOO Themis Ultra or Mini, a BOOKOO Espresso Monitor and a DiFluid R2 Extract. a scale and a pressure sensor can work together.").foregroundStyle(.quiet) }
                 VStack(spacing: 8) {
                     ForEach(known) { d in NavigationLink(value: SettingsScreen.Place.device(d.id)) { DeviceLine(name: d.name, connection: radio.connection(d.peripheral)).padding(18).frame(minHeight: 72).block().contentShape(.rect(cornerRadius: 22)) }.buttonStyle(.plain).itemMenu(d) }
                 }
-                let scales = known.filter { !$0.model.measuresPressure }
+                let scales = known.filter { $0.model.weighs }
                 if scales.count > 1 {
                     @Bindable var preferences = preferences
                     VStack(alignment: .leading, spacing: 8) { ChipChoice("which scale to use", selection: $preferences.activeScale, options: [(nil, "whichever is on")] + scales.compactMap { d in d.peripheral.map { ($0, d.name) } }); Text("when it isn't connected, another one that is will be used.").font(.footnote).foregroundStyle(.quiet) }
@@ -27,7 +27,7 @@ struct DevicesScreen: View {
                             HStack(spacing: 12) { ProgressView(); Text("turn it on and keep it close").font(.serif(.title3)); Spacer(minLength: 0) }.padding(18).frame(minHeight: 72).block()
                             ForEach(radio.nearby.filter { n in !library.parcel.devices.contains { $0.peripheral == n.id && !$0.isArchived } }) { n in Button("add \(n.name)") { add(n) }.buttonStyle(BigButton()) }
                             Button("stop looking") { radio.look(false) }.buttonStyle(ChipButton(rest: Theme.block))
-                        } else { Button("look for scales and sensors") { radio.look(true) }.buttonStyle(BigButton()) }
+                        } else { Button("look for scales, sensors and meters") { radio.look(true) }.buttonStyle(BigButton()) }
                     }
                 }
                 let gone = library.parcel.devices.filter(\.isArchived)
@@ -89,7 +89,8 @@ struct DevicePage: View {
 
     private func reading(_ d: Device, _ c: Connection?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let c, c.isFresh(), let v = c.model.measuresPressure ? c.bar : c.grams { Text(c.model.measuresPressure ? "\(Say.flow(v)) bar" : Say.grams(v)).font(.system(size: 84, weight: .medium, design: .serif).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5) }
+            if let c, c.model.measuresStrength { if let s = c.strengths.last { Text("\(Say.number(s.percent, 2)) %").font(.system(size: 84, weight: .medium, design: .serif).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5); Text("measured at \(s.at.formatted(date: .omitted, time: .shortened).lowercased())") } else { Text("nothing measured yet").font(.serif(.largeTitle)) } }
+            else if let c, c.isFresh(), let v = c.model.measuresPressure ? c.bar : c.grams { Text(c.model.measuresPressure ? "\(Say.flow(v)) bar" : Say.grams(v)).font(.system(size: 84, weight: .medium, design: .serif).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5) }
             else { Text("no reading").font(.serif(.largeTitle)) }
             Text(c?.status ?? "off")
         }
@@ -98,7 +99,15 @@ struct DevicePage: View {
     }
 
     @ViewBuilder private func check(_ d: Device, _ c: Connection?) -> some View {
-        if d.readingChecked == nil {
+        if d.model.measuresStrength {
+            Block("how it works") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("measure as you always do, with the button on the meter. the result shows up on the page of a brew, and you decide if it belongs there. the app only listens and never tells the meter anything.")
+                    if let t = c?.strengthTrouble { Text(BrewWords.trouble(t)).foregroundStyle(.alert) }
+                    Text("it can talk to one app at a time, so close DiFluid's own app first. it needs version 2.1.2 or later. nobody has tried it with ladera yet.").font(.footnote).foregroundStyle(.quiet)
+                }
+            }
+        } else if d.readingChecked == nil {
             Block("does it match?") {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(d.model.measuresPressure ? "press a little and compare this number with the one you expect. until you say it matches, the app only listens." : "put something on it and compare this number with the one on the scale. until you say it matches, the app only listens and never sends it anything to do.").foregroundStyle(.quiet)

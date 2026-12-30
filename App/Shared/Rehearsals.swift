@@ -60,6 +60,7 @@ nonisolated enum Rehearsals {
         case "accessory": if p.accessories.indices.contains(n) { ThingEditor(item: p.accessories[n]) }
         case "vessel": if let v = p.vessels.first { ThingEditor(item: v) }
         case "new-variation": if let r = p.recipes.first { VariationEditor(variation: library.newVariation(of: r, for: p.coffees.first), base: r, isNew: true) }
+        case "cup": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { CupSheet(brew: b, save: { _ in }, type: { _ in }) }
         case "ask": AskScreen(task: .revision, items: Array(p.brews.prefix(1)) + Array(p.recipes.prefix(1)))
         case "collection": if let c = p.collections.first { CollectionEditor(collection: c) }
         default: EmptyView()

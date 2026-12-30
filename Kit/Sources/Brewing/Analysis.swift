@@ -83,7 +83,7 @@ public struct Analysis: Sendable, Hashable {
         stages = beverage ? Self.stages(brew, recording, curve) : []
         metrics = beverage ? Self.shot(brew, recording, curve) : Self.pourOver(brew, pours, curve)
         if let r = brew.ratio { metrics.append(Metric("ratio", "ratio", r, "", .calculated, how: beverage ? "beverage in the cup divided by dry coffee" : "water poured divided by dry coffee", planned: brew.recipe?.ratio)) }
-        if let e = brew.extraction { metrics.append(Metric("extraction", "extraction yield", e, "%", .calculated, how: "measured strength (TDS) times beverage weight, divided by dry coffee")) }
+        if let e = brew.extraction { metrics.append(Metric("extraction", "extraction yield", e, "%", .calculated, how: "measured strength (TDS)\(brew.tdsMeter.map { " from \($0.name)" } ?? "") times the coffee in the cup, divided by dry coffee")) }
     }
 
     /// Grams after taking off the offset, and flow as the slope of one second around each point.
@@ -190,6 +190,10 @@ public struct Analysis: Sendable, Hashable {
     private static func pourOver(_ brew: Brew, _ pours: [PourMeasure], _ curve: [CurvePoint]) -> [Metric] {
         var m = [Metric("time", "total time", brew.duration, "s", .measured, how: "from the first water to the end of the brew", planned: brew.recipe?.time?.middle)]
         if let w = brew.finalWeight { m.append(Metric("water", "water poured", w, "g", .measured, how: "weight added to the scale, without the stretches when the dripper was held", planned: brew.recipe?.water)) }
+        if let b = brew.beverage {
+            let how = brew.cupWeight.map { "the full \($0.vessel?.name ?? "cup"), \(Words.number($0.full)) g, less \(Words.number($0.empty)) g empty" }
+            m.append(Metric("beverage", "coffee in the cup", b, "g", how == nil ? .measured : .calculated, how: how ?? "typed in after the brew"))
+        }
         if let first = pours.first {
             m.append(Metric("bloomWeight", "bloom water", first.total, "g", .interpreted, how: "total when the first pour ended", planned: first.plannedTotal))
             if pours.count > 1 {

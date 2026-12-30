@@ -5,6 +5,9 @@ public enum Reading: Equatable, Sendable {
     /// Flow is the scale's own figure. Device time is the scale's own timer, in seconds.
     case weight(grams: Double, flow: Double?, deviceTime: Double?)
     case pressure(bar: Double)
+    /// Dissolved coffee, from a meter, once its test is over.
+    case strength(percent: Double)
+    case strengthTrouble(StrengthTrouble)
     case overloaded
     case battery(percent: Int)
     case firmware(Firmware)
@@ -14,6 +17,8 @@ public enum Reading: Equatable, Sendable {
     /// The scale is set to a unit this app doesn't read weights in.
     case wrongUnit
 }
+
+public enum StrengthTrouble: String, Sendable { case noLiquid, outOfRange, failed }
 
 public enum TimerState: String, Sendable { case running, paused, reset }
 
@@ -51,17 +56,20 @@ public struct Firmware: Equatable, Sendable {
 public enum Command: String, CaseIterable, Sendable { case tare, startTimer, pauseTimer, resetTimer, tareAndStart, startExtraction, stopExtraction }
 
 public struct GATT: Equatable, Sendable {
-    public var service, readings, commands: String
+    public var service, readings: String
+    /// Nil when the device is only listened to.
+    public var commands: String?
 }
 
 public enum DeviceModel: String, CaseIterable, Sendable {
-    case timemoreDot, bookooUltra, bookooMini, bookooEspressoMonitor
+    case timemoreDot, bookooUltra, bookooMini, bookooEspressoMonitor, difluidR2
 
     public var gatt: GATT {
         switch self {
         case .timemoreDot: GATT(service: "FFF0", readings: "FFF1", commands: "FFF2")
         case .bookooUltra, .bookooMini: GATT(service: "0FFE", readings: "FF11", commands: "FF12")
         case .bookooEspressoMonitor: GATT(service: "0FFF", readings: "FF02", commands: "FF01")
+        case .difluidR2: GATT(service: "00FF", readings: "AA01")
         }
     }
     public var name: String {
@@ -70,10 +78,12 @@ public enum DeviceModel: String, CaseIterable, Sendable {
         case .bookooUltra: "BOOKOO Themis Ultra"
         case .bookooMini: "BOOKOO Themis Mini"
         case .bookooEspressoMonitor: "BOOKOO Espresso Monitor"
+        case .difluidR2: "DiFluid R2 Extract"
         }
     }
     public var measuresPressure: Bool { self == .bookooEspressoMonitor }
-    public var weighs: Bool { !measuresPressure }
+    public var measuresStrength: Bool { self == .difluidR2 }
+    public var weighs: Bool { !measuresPressure && !measuresStrength }
 
     /// Works out what a device is from what it advertises, or nil for anything else. BOOKOO's documents don't
     /// give the advertised names, so the service decides and the name only helps to tell the two scales apart.
@@ -82,6 +92,8 @@ public enum DeviceModel: String, CaseIterable, Sendable {
         if name.hasPrefix("BOOKOO_EM") || services.contains("0FFF") { return .bookooEspressoMonitor }
         if name.hasPrefix("BOOKOO_SC") || services.contains("0FFE") { return name.contains("MINI") ? .bookooMini : .bookooUltra }
         if name.contains("TIMEMORE") || services.contains("FFF0") { return .timemoreDot }
+        // Many devices use its service, so only the name counts.
+        if name.hasPrefix("DIFLUID R2") { return .difluidR2 }
         return nil
     }
 
@@ -91,6 +103,7 @@ public enum DeviceModel: String, CaseIterable, Sendable {
         case .bookooUltra: BookooScaleAdapter(isUltra: true)
         case .bookooMini: BookooScaleAdapter(isUltra: false)
         case .bookooEspressoMonitor: BookooPressureAdapter()
+        case .difluidR2: DiFluidMeterAdapter()
         }
     }
 }

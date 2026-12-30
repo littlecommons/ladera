@@ -230,9 +230,9 @@ public extension Setup {
 }
 
 /// Numbers in sentences the Kit writes itself.
-enum Words {
-    static func number(_ v: Double, _ digits: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
-    static func clock(_ s: Double) -> String { let t = Int(s.rounded()); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
+package enum Words {
+    package static func number(_ v: Double, _ digits: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
+    package static func clock(_ s: Double) -> String { let t = Int(s.rounded()); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
 }
 
 public extension Brew {

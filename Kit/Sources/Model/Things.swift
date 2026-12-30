@@ -145,6 +145,8 @@ public struct CupWeight: Codable, Hashable, Sendable {
         case moreThanWater
         /// Nearly all of the water. A bed of coffee always keeps some.
         case almostAllWater
+        /// Far less than a bed of coffee keeps. The scale may have been set to zero with things on it.
+        case littleForWater
     }
     public var beverage: Double { full - empty }
     /// What can't be right about it. The first two never become a result.
@@ -154,6 +156,7 @@ public struct CupWeight: Codable, Hashable, Sendable {
         if let water, water > 0 {
             if beverage > water + 0.5 { return .moreThanWater }
             if let dose, beverage > water - dose * 0.8 { return .almostAllWater }
+            if let dose, beverage < water - dose * 4 { return .littleForWater }
         }
         return nil
     }

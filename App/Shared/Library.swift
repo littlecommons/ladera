@@ -199,6 +199,8 @@ import SwiftUI
     var showsGraphFreely: Bool { didSet { keep(showsGraphFreely, "showsGraphFreely") } }
     /// What the app does by itself while brewing. All of it is off until someone wants it, for each of the two ways to brew.
     var autoPour: Automatic { didSet { keep(try? JSONEncoder().encode(autoPour), "autoPour") } }
+    /// The server or cup a pour-over was weighed in last.
+    var lastVessel: UUID? { didSet { keep(lastVessel?.uuidString, "lastVessel") } }
     var autoShot: Automatic { didSet { keep(try? JSONEncoder().encode(autoShot), "autoShot") } }
     /// Before these switches the app did all three by itself. Whoever was used to that is asked once.
     var hasChosenAutomatic: Bool { didSet { keep(hasChosenAutomatic, "hasChosenAutomatic") } }
@@ -215,7 +217,7 @@ import SwiftUI
         voice = d.bool(forKey: "voice"); showsGraph = d.bool(forKey: "showsGraph"); showsGraphFreely = d.object(forKey: "showsGraphFreely") as? Bool ?? true; scaleTimer = d.bool(forKey: "scaleTimer")
         kinds = d.data(forKey: "kinds").flatMap { try? JSONDecoder().decode([BrewKind].self, from: $0) }.flatMap { $0.isEmpty ? nil : $0 } ?? BrewKind.usual
         func automatic(_ key: String) -> Automatic { d.data(forKey: key).flatMap { try? JSONDecoder().decode(Automatic.self, from: $0) } ?? .none }
-        autoPour = automatic("autoPour"); autoShot = automatic("autoShot"); hasChosenAutomatic = d.bool(forKey: "hasChosenAutomatic")
+        lastVessel = d.string(forKey: "lastVessel").flatMap(UUID.init); autoPour = automatic("autoPour"); autoShot = automatic("autoShot"); hasChosenAutomatic = d.bool(forKey: "hasChosenAutomatic")
         activeScale = d.string(forKey: "activeScale").flatMap(UUID.init(uuidString:))
     }
     private func keep(_ value: Any?, _ key: String) { UserDefaults.standard.set(value, forKey: key) }
