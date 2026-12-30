@@ -43,6 +43,10 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
     init(id: UUID, model: DeviceModel, name: String) { self.id = id; self.model = model; self.name = name; adapter = model.adapter() }
 
     var isLive: Bool { state == .live }
+
+    /// Whether it can be told to set itself to zero.
+
+    var takesTare: Bool { adapter.data(for: .tare) != nil }
     func isFresh(at now: Double = steadyNow()) -> Bool { isLive && lastReading.map { now - $0 < 1.5 } ?? false }
     var status: String {
         switch state {

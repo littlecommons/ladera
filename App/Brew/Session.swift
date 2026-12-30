@@ -158,6 +158,12 @@ extension Library {
     @ObservationIgnored var speed = 1.0
     @ObservationIgnored var isFrozen = false
     private let startsTimer: Bool
+    /// The person has confirmed the readings of this scale, so it may be told things.
+    private let mayCommand: Bool
+    /// Waiting for the scale to do it, until this time.
+    private(set) var taringUntil: Double?
+    /// What there is to say about the last time it was set to zero.
+    private(set) var tareNote: String?
 
     init(plan: BrewPlan, library: Library, radio: Radio, preferences: Preferences, replaying recording: Recording? = nil) {
         self.plan = plan; self.radio = radio
@@ -174,11 +180,13 @@ extension Library {
         if let recording { replay = (recording, 0, 0) }
         if plan.method.weighsBeverage { barista = Barista(vessel: 186.4) }
         let id = scale?.id
-        startsTimer = preferences.scaleTimer && library.parcel.devices.contains { $0.peripheral == id && $0.readingChecked != nil }
+        mayCommand = library.parcel.devices.contains { $0.peripheral == id && $0.readingChecked != nil }
+        startsTimer = preferences.scaleTimer && mayCommand
         cues = Cues(preferences)
     }
 
     var hasScale: Bool { scale != nil || isSimulated }
+    var hasSensor: Bool { sensor != nil || isSimulated && plan.method.weighsBeverage }
     private var now: Double { isSimulated ? 500_000 + simulatedTime : steadyNow() }
 
     /// Starts watching. The brew itself begins with the first water or pressure.
@@ -209,18 +217,22 @@ extension Library {
         default: return
         }
         // The screen may be off or another app in front: what happened still has to be written down.
+        watchTare()
         settle()
     }
 
     private func beat() {
         guard !isFrozen else { return }
         if isSimulated { simulate(until: (steadyNow() - began) * speed) } else { run.tick(at: now) }
+        watchTare()
         settle()
     }
 
     /// Runs the pretend brew ahead, for pictures and tests.
     func skip(to clock: Double) {
         guard isSimulated else { run.start(at: now - clock); for t in stride(from: 0, through: clock, by: 0.1) { run.tick(at: now - clock + t) }; _ = run.takeCues(); return settle() }
+        // At nought it stands there with everything on the scale, before the first water.
+        if clock == 0 { simulate(until: 0.8) }
         while run.clock < clock, run.phase != .finished, simulatedTime < 900 { simulate(until: simulatedTime + 0.1); _ = run.takeCues() }
         began = steadyNow() - simulatedTime / speed
         settle()
@@ -240,7 +252,10 @@ extension Library {
                 if clock > max(recording.weight.last?.t ?? 0, recording.pressure.last?.t ?? 0) + 1 { run.finish(at: t) }
                 continue
             }
-            let world = barista.live(run.guide, method: plan.method, dt: 0.1)
+            var world = barista.live(run.guide, method: plan.method, dt: 0.1)
+            #if DEBUG
+            if let at = Rehearsals.value("-touch").flatMap(Double.init), run.phase == .running, run.clock >= at, run.clock < at + 0.5 { world.grams += 185 }
+            #endif
             // Through the same bytes and the same decoding a real scale uses.
             for r in scaleBytes.receive(Packets.scale(grams: world.grams, seconds: simulatedTime), at: t) { if case .weight(let g, let f, let d) = r { idleGrams = g; run.weight(g, flow: f, deviceTime: d, at: t) } }
             if plan.method.weighsBeverage { for r in pressureBytes.receive(Packets.pressure(bar: world.bar), at: t) { if case .pressure(let bar) = r { run.pressure(bar, at: t) } } }
@@ -262,7 +277,7 @@ extension Library {
     private func started() {
         brew.started = Date.now.addingTimeInterval(-run.clock)
         if replay == nil { writer = try? JournalWriter(Library.journal, brew: brew) }
-        if startsTimer, let scale { radio?.send(.tareAndStart, to: scale) }
+        if startsTimer, let scale { radio?.send(.resetTimer, to: scale); radio?.send(.startTimer, to: scale) }
     }
 
     private func result() -> Brew {
@@ -272,6 +287,27 @@ extension Library {
     }
 
     // MARK: Hands on the phone, all optional
+
+    /// Sets the weight to zero before the brew. The scale does it when it can, and only its own readings say that it did.
+    /// Otherwise the app counts from here and says so.
+    func tare() {
+        guard phase == .ready, taringUntil == nil else { return }
+        tareNote = nil
+        guard let scale, mayCommand, scale.takesTare else { return countFromHere(asked: false) }
+        taringUntil = now + 1.8
+        radio?.send(.tare, to: scale)
+    }
+    private func countFromHere(asked: Bool) {
+        taringUntil = nil
+        let there = idleGrams ?? 0
+        run.tare(at: now)
+        if !isSimulated || Rehearsals.has("-tare-note"), abs(there) >= 0.35 { tareNote = asked ? "the scale didn't set itself to zero, so the app counts from \(Say.number(there, 1)) g" : "counted from \(Say.number(there, 1)) g in the app. the scale keeps its own number" }
+        settle()
+    }
+    private func watchTare() {
+        guard let until = taringUntil else { return }
+        if phase != .ready { taringUntil = nil } else if let g = idleGrams, abs(g) < 0.35 { taringUntil = nil; run.tare(at: now) } else if now > until { countFromHere(asked: true) }
+    }
 
     func start() { run.start(at: now); settle() }
     func next() { run.next(at: now); settle() }

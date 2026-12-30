@@ -63,6 +63,12 @@ struct Place {
     /// Room at the bottom of a tall screen for two lines about how to pour and one about what comes next.
     var footerHeight: CGFloat { max(small(19) * 2.5 + small(24) * 1.25 + 6 * u, 90 * u) }
     /// Middle of the big number. On a short screen it moves up, so the words under it keep their room.
+    /// Where the shot's block stands, with the cup's weight below it.
+    var shotFloor: CGFloat { isWide ? H - bottom - 74 - 78 * u : min(H * 0.76, H - bottom - 74 - 106 * u) }
+    func tareLeft(shot: Bool) -> CGFloat { shot ? left + 176 * u : isWide ? side : left }
+    func tareMiddle(shot: Bool) -> CGFloat { shot ? shotFloor + (isWide ? 28 : 44) * u : isWide ? number : number + max(92 * u, 52 * u + 32) }
+    /// Where words beside the button have to end.
+    func tareRight(shot: Bool) -> CGFloat { shot ? W - left : stream - 62 * u }
     var number: CGFloat { isWide ? H * 0.57 : min(H * 0.58, H - bottom - 80 - footerHeight - 112 * u) }
 }
 
@@ -155,8 +161,8 @@ private struct PourPicture: View {
                 .padding(.horizontal, 6 * u).background(.field).fixedSize().position(x: sx, y: place.top + (flow == nil || isBlind ? 26 : 36) * u)
             }
             if let target { Text("\(Int(target))").font(.number(64 * u)).at(place.left, place.line - 36 * u, u) }
-            big(isBlind ? g.planned ?? 0 : now.grams).foregroundStyle(.ink)
-            if !isBlind { big(now.grams).foregroundStyle(.onWater).mask(water) }
+            if g.moment == .ready, hasScale { onScale } else { big(isBlind ? g.planned ?? 0 : now.grams).foregroundStyle(.ink) }
+            if !isBlind, g.moment != .ready { big(now.grams).foregroundStyle(.onWater).mask(water) }
             clock
             if !isBlind, g.moment == .pour, let rest = g.remaining, rest >= 1 {
                 toGo(rest).foregroundStyle(.ink)
@@ -182,6 +188,8 @@ private struct PourPicture: View {
     }
 
     private func big(_ v: Double) -> some View { Text("\(Int(max(v, 0).rounded()))").padding(.trailing, 12 * place.u).font(.number((v >= 99.5 ? 154 : 168) * place.u)).at(place.left - 6 * place.u, place.number, place.u) }
+    /// What the scale says before the brew, below nothing too. Never a zero it didn't reach.
+    private var onScale: some View { Text(g.scaleIsFresh && g.total != nil ? "\(Say.flow(now.grams)) g" : "no weight yet").font(.number((g.scaleIsFresh ? 68 : 40) * place.u)).at(place.left - 2 * place.u, place.number + 14 * place.u, place.u) }
     private func word(_ text: String, _ color: Color, small: Bool = false) -> some View { Text(text).font(.number((small ? 26 : 40) * place.u)).foregroundStyle(color).at(place.left, place.line + (small ? 28 : 38) * place.u, place.u) }
     private var ready: some View { Text(hasScale ? "pour when\nyou're ready" : "tap start\nand pour").font(.number(32 * place.u)).at(place.left, place.line + 54 * place.u, place.u) }
 
@@ -326,7 +334,7 @@ private struct ShotPicture: View {
     let now: Motion.Frame, session: Session, place: Place
     var body: some View {
         let g = now.guide, u = place.u, run = session.run
-        let floor = place.isWide ? place.H - place.bottom - 74 - 78 * u : min(place.H * 0.76, place.H - place.bottom - 74 - 106 * u), ceiling = place.top + (place.isWide ? 90 : 130) * u
+        let floor = place.shotFloor, ceiling = place.top + (place.isWide ? 90 : 130) * u
         let highest = max(run.plan.flatMap { $0.step.pressure?.points.map(\.value) ?? [] }.max() ?? 9, 6) + 0.8
         let unit = (floor - ceiling) / highest, x0 = place.W * 0.56, perSecond = 11 * u
         func y(_ bar: Double) -> CGFloat { floor - max(min(bar, highest + 1.5), 0) * unit }
@@ -353,7 +361,7 @@ private struct ShotPicture: View {
             Text(Say.clock(g.clock)).font(.number(44 * u)).at(place.left, place.top + 34 * u, u)
             if g.moment == .stage, let name = g.step?.name { Text(name).font(.number(place.small(24))).at(place.left + (place.isWide ? 118 * u : 0), place.top + (place.isWide ? 38 : 72) * u, u) }
             if g.moment == .stage, let name = g.next?.step.name { Text("then \(name)").font(.number(place.small(20))).fixedSize().frame(width: 1, height: 1, alignment: .trailing).position(x: place.W - place.left, y: place.top + (place.isWide ? 72 : 36) * u) }
-            if let word { Text(word.0).font(.number(40 * u)).foregroundStyle(word.1).fixedSize().frame(width: 1, height: 1, alignment: .trailing).position(x: place.W - place.left, y: place.top + (place.isWide ? 34 : 88) * u) }
+            if let word { Text(word.0).font(.number(40 * u)).foregroundStyle(word.1).fixedSize().frame(width: 1, height: 1, alignment: .trailing).position(x: place.W - place.left, y: place.top + (place.isWide ? max(34 * u, 46) : 88 * u)) }
             Rectangle().fill(.field).frame(width: place.W, height: place.H - floor).position(x: place.W / 2, y: (place.H + floor) / 2)
             yield(floor)
         }
@@ -376,8 +384,8 @@ private struct ShotPicture: View {
         let bar = floor + (place.isWide ? 62 : 82) * u
         return ZStack(alignment: .topLeading) {
             if g.total != nil {
-                Text("\(Int(max(now.grams, 0).rounded())) g").font(.number((place.isWide ? 40 : 50) * u)).at(place.left, floor + (place.isWide ? 24 : 38) * u, u)
-                if g.scaleIsFresh { Text(g.flowTarget.map { "\(Say.flow(now.flow)) of \(Say.flow($0.target)) g/s" } ?? "\(Say.flow(now.flow)) g/s").font(.number(26 * u)).at(place.left + 140 * u, floor + (place.isWide ? 30 : 46) * u, u) }
+                Text(g.moment == .ready ? g.scaleIsFresh ? "\(Say.flow(now.grams)) g" : "no weight" : "\(Int(max(now.grams, 0).rounded())) g").font(.number((g.moment == .ready ? 36 : place.isWide ? 40 : 50) * u)).at(place.left, floor + (place.isWide ? 24 : 38) * u, u)
+                if g.scaleIsFresh, g.moment != .ready { Text(g.flowTarget.map { "\(Say.flow(now.flow)) of \(Say.flow($0.target)) g/s" } ?? "\(Say.flow(now.flow)) g/s").font(.number(26 * u)).at(place.left + 140 * u, floor + (place.isWide ? 30 : 46) * u, u) }
                 if let goal {
                     Text("\(Int(goal))").font(.number(36 * u)).fixedSize().frame(width: 1, height: 1, alignment: .trailing).position(x: place.W - place.left, y: floor + (place.isWide ? 28 : 44) * u)
                     Rectangle().fill(.soft).frame(width: wide, height: 24 * u).position(x: place.W / 2, y: bar)

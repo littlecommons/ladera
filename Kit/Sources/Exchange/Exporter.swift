@@ -86,9 +86,10 @@ public enum Exporter {
         }
         if curve {
             var points: [JSONValue] = [], next = 0.0, p = 0
+            let pressure = recording.steadyPressure
             for c in a.curve where c.grams != nil && c.t >= next {
-                while p + 1 < recording.pressure.count, recording.pressure[p + 1].t <= c.t { p += 1 }
-                let bar = recording.pressure.indices.contains(p) && abs(recording.pressure[p].t - c.t) < 1 ? recording.pressure[p].bar : nil
+                while p + 1 < pressure.count, pressure[p + 1].t <= c.t { p += 1 }
+                let bar = pressure.indices.contains(p) && abs(pressure[p].t - c.t) < 1 ? pressure[p].bar : nil
                 points.append(object([("t", .number(round(c.t, 1))), ("grams", c.grams.map { .number(round($0, 1)) }), ("flow", c.flow.map { .number(round($0)) }), ("bar", n(bar)),
                                       ("targetBar", n(Analysis.pressureTarget(at: c.t, brew: brew, grams: c.grams)))]))
                 next = c.t.rounded(.down) + 1
@@ -105,12 +106,13 @@ public enum Exporter {
 
     /// Every reading of one brew. `counted` says whether it took part in the analysis.
     public static func csv(_ brew: Brew, _ recording: Recording) -> String {
-        let flows = Dictionary(Analysis.curve(recording, excluded: brew.excluded).compactMap { p in p.flow.map { (p.t, $0) } }, uniquingKeysWith: { a, _ in a })
+        let flows = Dictionary(Analysis.curve(recording, excluded: brew.excluded, shot: brew.method.weighsBeverage).compactMap { p in p.flow.map { (p.t, $0) } }, uniquingKeysWith: { a, _ in a })
+        let touches = recording.weightTouches(excluded: brew.excluded, shot: brew.method.weighsBeverage).map { Exclusion(from: $0.from, to: $0.to, reason: .bump) }, steady = Set(recording.steadyPressure.map(\.t))
         var rows: [(t: Double, text: String)] = recording.weight.map { r in
-            let out = brew.excluded.first { r.t >= $0.from && r.t < $0.to }
+            let out = (brew.excluded + touches).first { r.t >= $0.from && r.t < $0.to }
             return (r.t, "\(number(r.t)),\(number(r.grams)),\(number(r.grams - recording.offset(at: r.t))),\(number(flows[r.t])),\(number(r.flow)),,\(out == nil ? "yes" : "no"),\(out?.reason.rawValue ?? "")")
         }
-        rows += recording.pressure.map { p in (p.t, "\(number(p.t)),,,,,\(number(p.bar)),yes,") }
+        rows += recording.pressure.map { p in (p.t, "\(number(p.t)),,,,,\(number(p.bar)),\(steady.contains(p.t) ? "yes," : "no,bump")") }
         let what = brew.method.weighsBeverage ? "beverage" : "water"
         return "seconds,raw_grams,\(what)_grams,flow_g_per_s_calculated,flow_g_per_s_from_scale,pressure_bar,counted,left_out_because\n" + rows.sorted { $0.t < $1.t }.map(\.text).joined(separator: "\n") + "\n"
     }

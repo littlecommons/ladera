@@ -59,6 +59,9 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - A new install starts with the two recipes and nothing else. The made-up coffees and the equipment in `Kit/Sources/Model/Seeds.swift` are for tests and never in a release version.
 - The store version is `com.may.ladera`, the test version `com.may.coffeelab.dev`. They sit side by side, and coffees move between them with "share everything" and import. Settings, devices and the assistant's key don't move.
 - A Claude key that works in several workspaces needs a workspace ID with each question. It is kept in the keychain beside the key and goes with it. The field shows up on the ask page when the provider asks for it.
+- A jump that comes straight back is a touch (`Kit/Sources/Brewing/Touch.swift`). What doesn't come back is real, however fast. Older recordings are cleaned the same way when they are read; what is stored never changes.
+- Before the start the brew screen shows what the scale says, not a zero of the app's own. The brew finds its own empty weight at the first water. Tare asks the scale when its readings were confirmed, and believes only the readings; otherwise the app counts from there and says so.
+- The scale's timer is started without its tare. A scale that zeroes itself while water is poured looks like a lifted server.
 - An extra touch or two is fine for rare things (the owner, 29 December 2026). Choosing a coffee and starting a brew stay as short as they are.
 - The two starting recipes are "three clear pours" (98 °C) and "sweet and slow" (92 °C). They name no company, coffee or grower (the owner, 29 December 2026). The first is the only built-in recipe marked as approved. The second says it was adapted with AI.
 - The starting recipes keep their ids for good. When a file brings someone's own version of one that nobody has touched in the app, theirs is chosen to take its place, so there aren't two. The import page says so before anything is saved. A starting recipe in a file never replaces or renames someone's own.
@@ -122,7 +125,9 @@ Every item of the original request. "Done" means built and seen working in the s
 | Feature | State |
 | --- | --- |
 | Weight, flow, time, step, target, what's left, flow target, too fast or slow, what's next, technique, swirl, countdown | Done. All on the brew screen at once |
-| Live graphs of weight, flow and pressure over the recipe, told apart without color | Done. Off at first, as the owner wants. One button on the brew screen shows them, and the choice is remembered |
+| Live graphs of weight, flow and pressure over the recipe, told apart without color | Done. Off at first with a recipe, on without one, as the owner wants. One button on the brew screen shows them, and the choice is remembered for each of the two |
+| A touched cup or a broken packet doesn't stretch a graph, move a step, end the brew or change a figure. It is stored and gets a small mark | Done, tested. Untried with real devices |
+| The scale's weight and a tare button before the start | Done in the simulator. Telling a real scale to tare is untried |
 | Sounds, taps and voice for each cue, each can be turned off | Built. Untried on a phone |
 | Screen stays on | Built. Untried on a phone |
 | Skip, swirl now, end early, brew without a recipe or without a scale | Done |

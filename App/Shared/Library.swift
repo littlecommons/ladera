@@ -182,7 +182,9 @@ import SwiftUI
     var sounds: Bool { didSet { keep(sounds, "sounds") } }
     var taps: Bool { didSet { keep(taps, "taps") } }
     var voice: Bool { didSet { keep(voice, "voice") } }
+    /// The graph while brewing: off at first with a recipe, whose picture says it all, and on without one.
     var showsGraph: Bool { didSet { keep(showsGraph, "showsGraph") } }
+    var showsGraphFreely: Bool { didSet { keep(showsGraphFreely, "showsGraphFreely") } }
     var scaleTimer: Bool { didSet { keep(scaleTimer, "scaleTimer") } }
     /// The kinds of brew to choose from, in the person's own order.
     var kinds: [BrewKind] { didSet { keep(try? JSONEncoder().encode(kinds), "kinds") } }
@@ -192,7 +194,7 @@ import SwiftUI
         let d = UserDefaults.standard
         look = Look(rawValue: d.string(forKey: "look") ?? "") ?? .system
         sounds = d.object(forKey: "sounds") as? Bool ?? true; taps = d.object(forKey: "taps") as? Bool ?? true
-        voice = d.bool(forKey: "voice"); showsGraph = d.bool(forKey: "showsGraph"); scaleTimer = d.bool(forKey: "scaleTimer")
+        voice = d.bool(forKey: "voice"); showsGraph = d.bool(forKey: "showsGraph"); showsGraphFreely = d.object(forKey: "showsGraphFreely") as? Bool ?? true; scaleTimer = d.bool(forKey: "scaleTimer")
         kinds = d.data(forKey: "kinds").flatMap { try? JSONDecoder().decode([BrewKind].self, from: $0) }.flatMap { $0.isEmpty ? nil : $0 } ?? BrewKind.usual
         activeScale = d.string(forKey: "activeScale").flatMap(UUID.init(uuidString:))
     }

@@ -24,9 +24,9 @@ struct CompareScreen: View {
                     FlowRow { ForEach(options, id: \.self) { a in Button(words(a)) { alignment = a; align() }.buttonStyle(ChipButton(isOn: alignment == a, rest: Theme.block)).accessibilityAddTraits(alignment == a ? .isSelected : []) } }
                     ForEach(data.filter { !$0.isAligned }) { Text("brew \($0.number) doesn't have that moment, so it's lined up by its start.").font(.footnote).foregroundStyle(.quiet) }
                 }
-                if data.contains(where: { !$0.trace.pressure.isEmpty }) { lane("pressure, bar", \.pressure, 190) }
-                lane(data.allSatisfy(\.brew.method.weighsBeverage) ? "beverage in the cup, g" : "weight, g", \.weight, 200)
-                lane("flow, g/s", \.flow, 120)
+                if data.contains(where: { !$0.trace.pressure.isEmpty }) { lane("pressure, bar", \.pressure, \.pressureJumps, 190) }
+                lane(data.allSatisfy(\.brew.method.weighsBeverage) ? "beverage in the cup, g" : "weight, g", \.weight, \.jumps, 200)
+                lane("flow, g/s", \.flow, nil, 120)
                 Block("what was different") { Differences(rows: rows.filter(\.differs), names: names) }
                 let same = rows.filter { !$0.differs }
                 if !same.isEmpty { VStack(alignment: .leading, spacing: 14) { Button(showsSame ? "hide what was the same" : "show what was the same") { withAnimation { showsSame.toggle() } }.buttonStyle(ChipButton(rest: Theme.block)); if showsSame { Differences(rows: same, names: names) } } }
@@ -67,19 +67,21 @@ struct CompareScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func lane(_ name: String, _ key: KeyPath<Trace, [Trace.Dot]>, _ height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func lane(_ name: String, _ key: KeyPath<Trace, [Trace.Dot]>, _ jumps: KeyPath<Trace, [Trace.Jump]>?, _ height: CGFloat) -> some View {
+        let top = (data.flatMap { $0.trace[keyPath: key].map(\.v) }.max() ?? 1) * 1.08
+        return VStack(alignment: .leading, spacing: 4) {
             Text(name).font(.footnote).foregroundStyle(.quiet)
             Chart {
                 ForEach(data) { l in
                     let look = Self.looks[(l.number - 1) % 4], dots = l.trace[keyPath: key]
                     ForEach(dots) { d in LineMark(x: .value("time", d.t), y: .value(name, d.v), series: .value("brew", "\(l.number)-\(d.piece)")).foregroundStyle(look.0).lineStyle(StrokeStyle(lineWidth: 2.6, lineJoin: .round, dash: look.1)) }
+                    if let jumps { JumpMarks(jumps: l.trace[keyPath: jumps], top: BrewGraph.most(top), color: look.0) }
                     if let end = dots.last { PointMark(x: .value("time", end.t), y: .value(name, end.v)).symbolSize(0).annotation(position: .topLeading, spacing: 2) { Text("\(l.number)").font(.caption.weight(.bold)).foregroundStyle(look.0) } }
                 }
             }
             .chartPlotStyle { $0.padding(.trailing, 6) }
             .timeAxis(from: data.flatMap { [$0.trace.weight.first?.t ?? 0, $0.trace.pressure.first?.t ?? 0] }.min() ?? 0, to: data.map(\.trace.end).max() ?? 1)
-            .valueAxis(top: (data.flatMap { $0.trace[keyPath: key].map(\.v) }.max() ?? 1) * 1.08, lines: height > 130 ? 4 : 3)
+            .valueAxis(top: top, lines: height > 130 ? 4 : 3)
             .frame(height: height).accessibilityLabel(name)
         }
     }

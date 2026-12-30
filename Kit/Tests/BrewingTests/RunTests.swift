@@ -70,7 +70,7 @@ struct WholeBrewTests {
     @Test func `a knock on the scale is not water`() {
         let r = Rehearsal.perform(threePours) { run, _, g in run.clock > 28 && run.clock < 28.6 ? g + 60 : g }
         #expect(r.run.excluded.contains { $0.reason == .bump })
-        #expect(r.guides.allSatisfy { ($0.total ?? 0) < 245 && ($0.flow ?? 0) < 12 })
+        #expect(r.guides.filter { $0.moment != .ready }.allSatisfy { ($0.total ?? 0) < 245 && ($0.flow ?? 0) < 12 })
     }
 
     @Test func `losing the scale never invents weight, and the clock goes on`() {

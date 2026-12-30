@@ -23,7 +23,7 @@ struct SettingsScreen: View {
                 }
                 Block("while brewing") {
                     VStack(spacing: 0) {
-                        toggle("sounds", $preferences.sounds); toggle("vibration", $preferences.taps); toggle("say the next step out loud", $preferences.voice); toggle("show the graph", $preferences.showsGraph); toggle("start the scale's own timer too", $preferences.scaleTimer)
+                        toggle("sounds", $preferences.sounds); toggle("vibration", $preferences.taps); toggle("say the next step out loud", $preferences.voice); toggle("graph with a recipe", $preferences.showsGraph); toggle("graph without a recipe", $preferences.showsGraphFreely); toggle("start the scale's own timer too", $preferences.scaleTimer)
                     }
                 }
                 Block("share and import") {

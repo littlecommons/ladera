@@ -265,8 +265,9 @@ private struct LiveScreen: View {
             layout {
                 LiveView(session: session)
                     .overlay(alignment: .top) { if session.isSimulated { SimulatedTag().dynamicTypeSize(...DynamicTypeSize.large).padding(.top, 2) } }
+                    .overlay { if session.phase == .ready, session.hasScale { TareControl(session: session) } }
                     .overlay(alignment: .bottom) { controls }
-                if preferences.showsGraph { LiveGraph(session: session).frame(width: isWide ? g.size.width * 0.46 : nil, height: isWide ? nil : g.size.height * (session.plan.method.weighsBeverage ? 0.34 : 0.3)) }
+                if showsGraph { LiveGraph(session: session).frame(width: isWide ? g.size.width * 0.46 : nil, height: isWide ? nil : g.size.height * (session.plan.method.weighsBeverage ? session.plan.recipe == nil ? 0.42 : 0.34 : 0.3)) }
             }
         }
         .background(.field)
@@ -279,6 +280,10 @@ private struct LiveScreen: View {
         .persistentSystemOverlays(.hidden)
         .statusBarHidden()
     }
+
+    /// Without a scale or a sensor there is nothing to draw.
+    private var canGraph: Bool { session.hasScale || session.hasSensor }
+    private var showsGraph: Bool { canGraph && (session.plan.recipe == nil ? preferences.showsGraphFreely : preferences.showsGraph) }
 
     /// For when you want them. The brew never waits for one.
     private var controls: some View {
@@ -294,7 +299,7 @@ private struct LiveScreen: View {
                 if session.plan.recipe != nil, session.guide.moment != .drawdown, session.guide.moment != .handsOn { control("next", "forward.end.fill") { session.next() } }
             }
             if session.phase == .running { notes }
-            control("graph", "chart.xyaxis.line", isOn: preferences.showsGraph) { withAnimation(.snappy) { preferences.showsGraph.toggle() } }
+            if canGraph { control("graph", "chart.xyaxis.line", isOn: showsGraph) { withAnimation(.snappy) { if session.plan.recipe == nil { preferences.showsGraphFreely.toggle() } else { preferences.showsGraph.toggle() } } } }
         }
         .padding(.horizontal, 16).padding(.bottom, 6)
         .opacity(session.phase == .finished ? 0 : 1).allowsHitTesting(session.phase != .finished)
@@ -323,6 +328,30 @@ private struct LiveScreen: View {
     }
 }
 
+/// Sets the scale to zero before the brew. Beside the weight it changes, far from what starts or closes.
+private struct TareControl: View {
+    let session: Session
+    var body: some View {
+        GeometryReader { g in
+            let place = Place(size: CGSize(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom), insets: g.safeAreaInsets)
+            let isShot = session.plan.method.weighsBeverage, isWaiting = session.taringUntil != nil
+            let x = place.tareLeft(shot: isShot) - g.safeAreaInsets.leading, wide = max(place.tareRight(shot: isShot) - place.tareLeft(shot: isShot), 100), y = place.tareMiddle(shot: isShot) - g.safeAreaInsets.top
+            HStack(spacing: 14) {
+                Button { session.tare() } label: {
+                    Text(isWaiting ? "taring" : "tare").font(.number(22)).padding(.horizontal, 22).frame(minHeight: 50)
+                        .foregroundStyle(.onWater).background(.ink, in: .capsule).contentShape(.capsule)
+                }
+                .buttonStyle(.plain).disabled(isWaiting || session.guide.total == nil).opacity(session.guide.total == nil ? 0.4 : 1)
+                .accessibilityHint("sets the weight to zero")
+                if let note = session.tareNote { Text(note).font(.footnote).foregroundStyle(.ink).lineLimit(4).minimumScaleFactor(0.8) }
+            }
+            .frame(width: wide, alignment: .leading)
+            .position(x: x + wide / 2, y: y)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+}
+
 /// The recipe behind and what is happening in front, for those who like to see the line grow.
 private struct LiveGraph: View {
     let session: Session
@@ -331,9 +360,10 @@ private struct LiveGraph: View {
             // Made here and not further in: a closure that only holds the session looks unchanged to SwiftUI, and the graph would stand still.
             let t = trace
             GeometryReader { g in
-                let lanes = (t.pressure.isEmpty ? 0 : 1) + (t.weight.isEmpty ? 0 : 2.0), parts = (t.pressure.isEmpty ? 0 : 1) + (t.weight.isEmpty ? 0 : t.beverage ? 1.2 : 1.45)
+                let hasWeight = session.hasScale || !t.weight.isEmpty, hasPressure = session.hasSensor || !t.pressure.isEmpty
+                let lanes = (hasPressure ? 1 : 0) + (hasWeight ? 2.0 : 0), parts = (hasPressure ? 1 : 0) + (hasWeight ? t.beverage ? 1.2 : 1.45 : 0)
                 // What is left after the names, the times and the gaps, so every lane is whole.
-                BrewGraph(trace: t, height: max((g.size.height - 28 - lanes * 24) / max(parts, 1), 26), isLive: true)
+                BrewGraph(trace: t, height: max((g.size.height - 28 - lanes * 24) / max(parts, 1), 26), isLive: true, expects: (hasWeight, hasPressure))
                     .padding(.horizontal, 14).padding(.top, 8)
             }
         }
@@ -345,7 +375,9 @@ private struct LiveGraph: View {
     private var trace: Trace {
         var b = session.brew
         b.excluded = session.run.excludedSoFar; b.events = session.run.events; b.duration = max(session.run.clock, 0.5)
-        var t = Trace(brew: b, recording: session.run.recording, points: 220)
+        var t = Trace(brew: b, recording: session.run.steadyRecording, points: 220)
+        // Until it's clear whether a sudden rise was a touch, no flow that can't be real sets the height.
+        if session.run.tracker.isSudden { t.flow.removeAll { $0.v > (t.beverage ? 10 : 16) } }
         // What the recipe wants next, so there is something to aim for.
         if b.method.weighsBeverage, session.phase == .running {
             let now = session.run.clock, n = t.plannedPressure.count

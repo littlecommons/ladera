@@ -43,7 +43,7 @@ extension Library {
         guard let r = await recording(brew.id) else { return [] }
         return await Task.detached {
             let end = max(brew.duration, 1), shot = brew.method.weighsBeverage && !r.pressure.isEmpty
-            let all: [(Double, Double)] = shot ? r.pressure.map { ($0.t, $0.bar) } : Analysis.curve(r, excluded: brew.excluded, until: end).compactMap { p in p.grams.map { (p.t, $0) } }
+            let all: [(Double, Double)] = shot ? r.steadyPressure.map { ($0.t, $0.bar) } : Analysis.curve(r, excluded: brew.excluded, shot: false, until: end).compactMap { p in p.grams.map { (p.t, $0) } }
             guard let top = all.map(\.1).max(), top > 0 else { return [] }
             var i = 0, out: [CGPoint] = []
             for n in 0...47 {
@@ -336,5 +336,5 @@ struct PourCorrection: View {
     }
     /// An emptied box keeps the time it had.
     private func known(_ b: Binding<Double>) -> Binding<Double?> { Binding(get: { (b.wrappedValue * 10).rounded() / 10 }, set: { if let v = $0 { b.wrappedValue = v } }) }
-    private func find() { if let recording { pours = Analysis.detectPours(in: Analysis.curve(recording, excluded: brew.excluded, until: brew.duration)) } }
+    private func find() { if let recording { pours = Analysis.detectPours(in: Analysis.curve(recording, excluded: brew.excluded, shot: false, until: brew.duration)) } }
 }

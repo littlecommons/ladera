@@ -8,6 +8,7 @@ import SwiftUI
 ///   -demo                adds made-up coffees and simulated brews
 ///   -import path         opens a file
 ///   -brew n              starts a simulated brew with recipe n; -at 42 skips to that second, -freeze stops there, -speed 4
+///                        n past the last recipe brews without one, -method espresso says how; -touch 18 knocks the scale at that second
 ///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection
 ///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test
 ///   -tab name            coffees, recipes, brews, settings
@@ -69,12 +70,13 @@ nonisolated enum Rehearsals {
         #if DEBUG
         if has("-demo"), library.parcel.brews.isEmpty { await Demo.fill(library) }
         if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
-        if has("-brew") { preferences.showsGraph = has("-graph") }
+        if has("-brew") { preferences.showsGraph = has("-graph"); preferences.showsGraphFreely = !has("-no-graph") }
         if let s = value("-sheet") { navigator.rehearsed = .init(id: s) }
         if let p = value("-import"), let d = FileManager.default.contents(atPath: p) { navigator.importing = .init(data: d) }
         if let n = value("-brew").flatMap(Int.init) {
             let all = library.parcel.recipes
             var plan = BrewPlan(recipe: all.indices.contains(n) ? all[n] : nil, in: library); plan.source = has("-clock") ? .clock : .simulated
+            if !all.indices.contains(n), let m = value("-method").flatMap(BrewMethod.init(rawValue:)) { plan.method = m }
             navigator.brew(plan)
         }
         if let place = value("-open") {

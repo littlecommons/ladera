@@ -27,7 +27,7 @@ struct AnalysisTests {
         let odd = curve.filter { ($0.grams ?? 0) < -1 || abs($0.flow ?? 0) > 12 }
         #expect(odd.isEmpty, "\(odd.map { ($0.t, $0.grams ?? 0, $0.flow ?? 0) }) end \(brew.duration) \(brew.excluded.map { ($0.from, $0.to) })")
         // The same recording without the exclusions shows the false spike that is being left out.
-        #expect(Analysis.curve(rec, excluded: []).contains { ($0.grams ?? 0) < -50 })
+        #expect(Analysis.curve(rec, excluded: [], shot: false).contains { ($0.grams ?? 0) < -50 })
     }
 
     @Test func `flow of a perfect pour is exact`() {
@@ -131,7 +131,7 @@ struct LiveGraphTests {
         run.beginHandsOn(at: t); let began = run.clock
         while t < 7 { run.weight(-300, at: t); t += 0.1 }
         #expect(run.excluded.isEmpty && run.excludedSoFar.last?.reason == .handsOn)
-        let curve = Analysis.curve(run.recording, excluded: run.excludedSoFar)
+        let curve = Analysis.curve(run.recording, excluded: run.excludedSoFar, shot: false)
         #expect(!curve.contains { ($0.grams ?? 0) < -1 } && curve.contains { ($0.grams ?? 0) > 10 && $0.t < began })
     }
 }

@@ -72,16 +72,21 @@ public struct BrewRun: Sendable {
     public private(set) var phase = Phase.preparing
     public private(set) var recording = Recording()
     public private(set) var events: [BrewEvent] = []
-    public private(set) var tracker = WeightTracker()
+    public private(set) var tracker: WeightTracker
     public private(set) var usesScale: Bool
     public private(set) var usesPressure: Bool
     public private(set) var duration = 0.0
 
+    /// What counts as nothing on the screen before the start: what the scale calls so, until the person says otherwise.
+    /// The brew itself finds its own empty weight.
+    private var idleZero = 0.0, lastGrams: Double?
     private var zeroTime = 0.0
     private var now = 0.0
     private var index = 0
     private var stepBegan = 0.0
-    private var pressure: (bar: Double, t: Double)?
+    private var pressure: (bar: Double, t: Double)?, lastBar: (bar: Double, t: Double)?
+    /// Since when the pressure has been somewhere it can't have got to.
+    private var doubted: Double?
     private var pourBegan: Double?
     private var quietSince: Double?
     private var stopSaid = false
@@ -110,7 +115,7 @@ public struct BrewRun: Sendable {
             let end = max(recipe?.time?.middle ?? last.end, last.end)
             plan.append(PlannedStep(step: Step(.drawdown), start: last.end, end: end, from: last.to, to: last.to))
         }
-        self.plan = plan; self.usesScale = usesScale; self.usesPressure = usesPressure
+        self.plan = plan; self.usesScale = usesScale; self.usesPressure = usesPressure; tracker = WeightTracker(shot: self.method.weighsBeverage)
     }
 
     public mutating func takeCues() -> [Cue] { defer { cues = [] }; return cues }
@@ -121,7 +126,15 @@ public struct BrewRun: Sendable {
     /// The dripper and coffee are in place. From here the brew starts by itself at the first water or pressure.
     public mutating func getReady(at t: Double) {
         guard phase == .preparing || phase == .ready else { return }
-        now = t; phase = .ready; tracker.zero(at: t); cues.append(.ready)
+        now = t; phase = .ready; tracker.zero(at: t); idleZero = 0; cues.append(.ready)
+    }
+
+    /// Takes what is on the scale now as nothing. It never starts a brew.
+    public mutating func tare(at t: Double) {
+        guard phase == .ready, let last = lastGrams else { return }
+        now = max(now, t); idleZero = last; tracker.zero(at: t)
+        // What came before can't look like the first water any more.
+        before.removeAll { ($0.weight?.t ?? t) < t }
     }
 
     public mutating func start(at t: Double) {
@@ -179,6 +192,7 @@ public struct BrewRun: Sendable {
         now = max(now, t)
         guard tracker.receive(grams, deviceTime: deviceTime, at: phase == .running ? clock(of: t) : t) else { return }
         usesScale = true
+        if phase == .preparing || phase == .ready { lastGrams = grams }
         let reading = Recording.Weight(t: phase == .running ? clock(of: t) : t, grams: grams, flow: flow, deviceTime: deviceTime)
         if phase == .running {
             if scaleAway { scaleAway = false; log(.scaleBack); cues.append(.scaleBack) }
@@ -190,14 +204,25 @@ public struct BrewRun: Sendable {
     public mutating func pressure(_ bar: Double, at t: Double) {
         guard phase != .finished, bar.isFinite else { return }
         now = max(now, t); usesPressure = true
-        if let old = pressure, t <= old.t { return }
-        pressure = (bar, t)
+        if let old = lastBar, t <= old.t { return }
+        lastBar = (bar, t)
+        let isBelieved = believe(bar, at: t)
+        if isBelieved { pressure = (bar, t) }
         let reading = Recording.Pressure(t: phase == .running ? clock(of: t) : t, bar: bar)
         if phase == .running {
             if pressureAway { pressureAway = false; log(.pressureBack); cues.append(.pressureBack) }
             recording.pressure.append(reading); lines.append(.pressure(reading))
-        } else { keepBefore((nil, reading), at: t); if phase == .ready, method.weighsBeverage, bar >= 0.4 { begin(at: max(t - 0.2, 0), offset: nil) } }
+        } else { keepBefore((nil, reading), at: t); if phase == .ready, method.weighsBeverage, isBelieved, bar >= 0.4 { begin(at: max(t - 0.2, 0), offset: nil) } }
         tick(at: t)
+    }
+
+    /// Pressure can rise fast, but a broken packet is gone again at once. A jump is believed when it has lasted.
+    private mutating func believe(_ bar: Double, at t: Double) -> Bool {
+        guard Recording.isPossible(bar) else { return false }
+        guard abs(bar - (pressure.flatMap { t - $0.t < Self.stale ? $0.bar : nil } ?? (phase == .running ? bar : 0))) > Touch.Limits.pressure.least else { doubted = nil; return true }
+        guard let old = doubted, t - old < Self.stale else { doubted = t; return false }
+        if t - old >= 0.25 { doubted = nil; return true }
+        return false
     }
 
     private mutating func keepBefore(_ reading: (weight: Recording.Weight?, pressure: Recording.Pressure?), at t: Double) {
@@ -237,7 +262,7 @@ public struct BrewRun: Sendable {
         zeroTime = t; phase = .running; now = max(now, t)
         // With no calm moment before the start, the last weight seen is the best there is.
         let known = offset ?? (tracker.hasOffset ? tracker.offset : before.last { $0.weight != nil }?.weight?.grams)
-        var fresh = WeightTracker()
+        var fresh = WeightTracker(shot: method.weighsBeverage)
         fresh.begin(offset: known, at: 0)
         tracker = fresh
         for r in before where (r.weight?.t ?? r.pressure?.t ?? 0) >= t {
@@ -322,7 +347,7 @@ public struct BrewRun: Sendable {
     }
 
     private mutating func watchShot() {
-        guard let total = tracker.total, tracker.isMeasuring else { return }
+        guard let total = tracker.total, tracker.isMeasuring, !tracker.isSudden else { return }
         if !sawDrip, total >= 0.4, (tracker.flow ?? 0) > 0.05 { sawDrip = true; log(.firstDrip) }
         let goal = recipe?.yield ?? plan.compactMap(\.step.target).last
         if stopping == nil, let goal, total + max(tracker.flow ?? 0, 0) * 0.8 >= goal { stopping = clock; cues.append(.yieldReached) }
@@ -336,6 +361,8 @@ public struct BrewRun: Sendable {
         guard let current, stopping == nil else { return }
         let step = current.step, following = index + 1 < plan.count ? plan[index + 1] : nil
         let elapsed = clock - stepBegan, isTrusted = scaleIsFresh && tracker.isMeasuring
+        // One moment, until it's clear whether that was a touch. The clock goes on.
+        let isSure = isTrusted && !tracker.isSudden
         let flow = tracker.flow ?? 0
         if let following, following.step.kind == .pour, [.wait, .handsOn].contains(step.kind) {
             let left = Int((following.start - clock).rounded(.up))
@@ -350,6 +377,7 @@ public struct BrewRun: Sendable {
             }
             let total = tracker.total ?? 0
             if flow > 0.6 { if pourBegan == nil { pourBegan = clock }; quietSince = nil } else if pourBegan != nil { quietSince = quietSince ?? clock }
+            guard isSure else { return }
             if !stopSaid, total + max(flow, 0) * 0.45 >= target { stopSaid = true; cues.append(.stopPouring) }
             let quiet = quietSince.map { clock - $0 } ?? 0
             let nearlyAll = total >= current.from + 0.9 * (target - current.from)
@@ -359,7 +387,7 @@ public struct BrewRun: Sendable {
             else if quiet > 1, let after = plan.dropFirst(index + 1).first(where: { $0.step.kind == .pour }), clock >= after.start { goOn() }
         case .wait:
             // Someone who pours early is followed, not corrected.
-            if isTrusted, following?.step.kind == .pour, flow > 1.5, (tracker.total ?? 0) > stepWeight + 2.5, elapsed > 1 { return goOn() }
+            if isSure, following?.step.kind == .pour, flow > 1.5, (tracker.total ?? 0) > stepWeight + 2.5, elapsed > 1 { return goOn() }
             if step.ends != .manual, clock >= current.end { goOn() }
         case .handsOn:
             if step.ends != .manual, elapsed >= (step.duration ?? 5) { goOn() }
@@ -369,7 +397,7 @@ public struct BrewRun: Sendable {
             switch step.ends {
             case .time: if let length, elapsed >= length { goOn() }
             case .weight:
-                if let target = step.target, isTrusted, (tracker.total ?? 0) >= target { goOn() }
+                if let target = step.target, isSure, (tracker.total ?? 0) >= target { goOn() }
                 else if !scaleIsFresh, let length, elapsed >= length { goOn() }
             case .pressure: if let goal = step.advancePressure, pressureIsFresh, let bar = pressure?.bar, bar >= goal { goOn() }
             case .firstDrip: if sawDrip { goOn() }
@@ -459,10 +487,19 @@ public struct BrewRun: Sendable {
 
     // MARK: - What to show
 
+    /// The recording for a graph while it grows: without the last moment, when it may still turn out to be a jump.
+    public var steadyRecording: Recording {
+        var r = recording
+        if let doubted { let from = clock(of: doubted); r.pressure.removeAll { $0.t >= from } }
+        return r
+    }
+
     public var guide: Guide {
         var g = Guide()
         g.clock = clock; g.weight = tracker.state; g.scaleIsFresh = scaleIsFresh; g.pressureIsFresh = pressureIsFresh
-        g.total = tracker.lastReading == nil ? nil : tracker.total.map { phase == .running || phase == .finished ? $0 : 0 }
+        g.total = tracker.lastReading == nil ? nil : tracker.total
+        // Before the start this is what the scale really says since it was last set to zero.
+        if phase == .ready { g.total = lastGrams.map { $0 - idleZero } } else if phase == .preparing { g.total = nil }
         // Before the start a dripper being put down looks like a flood, so there is no flow yet.
         g.flow = scaleIsFresh && phase != .ready && phase != .preparing ? tracker.flow : nil
         g.pressure = pressureIsFresh ? pressure?.bar : nil

@@ -37,6 +37,7 @@ extension ShapeStyle where Self == Color {
     static var onWater: Color { Theme.onWater }
     static var alert: Color { Theme.alert }
     static var hair: Color { Theme.line }
+    static var plum: Color { Theme.plum }
 }
 
 extension Font {

@@ -32,6 +32,10 @@ public struct WeightTracker: Sendable {
 
     private var meter = FlowMeter()
     private var recent: [(t: Double, g: Double)] = []
+    /// The last two seconds, to notice what jumped and came back, and the flow that was believed then.
+    private var trail: [(t: Double, v: Double)] = []
+    private var flows: [(t: Double, v: Double)] = []
+    private let isShot: Bool
     private var before = 0.0
     private var reason = Exclusion.Reason.lifted
     private var calmSince: Double?
@@ -41,8 +45,11 @@ public struct WeightTracker: Sendable {
     /// Faster than any hand pours, grams each second.
     static let fastest = 16.0
     static let calm = 0.5
+    /// The same for coffee into a cup, and the smallest jump that can't be either.
+    private var quickest: Double { isShot ? 10 : Self.fastest }
+    private var jump: Double { isShot ? 4 : 9 }
 
-    public init() {}
+    public init(shot: Bool = false) { isShot = shot }
 
     public var isMeasuring: Bool { state == .measuring }
 
@@ -50,7 +57,7 @@ public struct WeightTracker: Sendable {
     public mutating func zero(at t: Double) {
         guard let last = recent.last else { return }
         setOffset(Self.middle(recent.filter { last.t - $0.t <= 0.5 }.map(\.g)), at: t)
-        total = 0; flow = 0; before = 0; meter.reset(); state = .measuring
+        total = 0; flow = 0; before = 0; meter.reset(); state = .measuring; trail = []; flows = []
     }
 
     /// Starts at a known offset, for a start that was only noticed a moment later.
@@ -100,6 +107,21 @@ public struct WeightTracker: Sendable {
     private mutating func accept(_ net: Double, at t: Double) {
         total = net; before = max(net, 0)
         flow = meter.add(net, at: t).map { abs($0) < 0.15 ? 0 : $0 }
+        trail.append((t, net)); trail.removeAll { t - $0.t > 2 }
+        flows.append((t, flow ?? 0)); flows.removeAll { t - $0.t > 1.2 }
+        // A touch too small to notice at once shows itself when the weight is back.
+        if let x = Touch.find(in: trail, .weight(shot: isShot)).last, x.to < t {
+            excluded.append(Exclusion(from: x.from, to: x.to, reason: .bump))
+            trail.removeAll { $0.t < x.to }; flows = []; meter.reset()
+            for p in trail { flow = meter.add(p.v, at: p.t) ?? 0 }
+        }
+    }
+
+    /// The weight went up more than the flow so far explains. It may be a touch, so nothing is decided on it for a moment.
+    public var isSudden: Bool {
+        guard isMeasuring, let last = trail.last else { return false }
+        let usual = max(flows.first?.v ?? 0, 0)
+        return trail.contains { last.t - $0.t <= 0.9 && last.v - $0.v > (isShot ? 1.5 : 4) + usual * 2.5 * (last.t - $0.t) }
     }
 
     /// Compares with the reading about a third of a second ago.
@@ -108,18 +130,18 @@ public struct WeightTracker: Sendable {
         let change = now.g - old.g, span = max(now.t - old.t, 0.1)
         let level = old.g - offset
         if change < -7 { return (true, old.t, level) }
-        if change > max(9, Self.fastest * span * 1.6) { return (false, old.t, level) }
+        if change > max(jump, quickest * span * 1.6) { return (false, old.t, level) }
         return nil
     }
 
     private mutating func disturb(lifted: Bool, from t: Double, keeping level: Double) {
         state = .disturbed(lifted: lifted); reason = lifted ? .lifted : .bump
-        since = t; before = max(level, 0); total = before; flow = nil; calmSince = nil; meter.reset()
+        since = t; before = max(level, 0); total = before; flow = nil; calmSince = nil; meter.reset(); trail = []; flows = []
     }
 
     public mutating func beginHandsOn(at t: Double) {
         if state == .measuring || state == .waiting { before = max(total ?? 0, 0); since = t }
-        state = .handsOn; reason = .handsOn; total = before; flow = nil; calmSince = nil; meter.reset()
+        state = .handsOn; reason = .handsOn; total = before; flow = nil; calmSince = nil; meter.reset(); trail = []; flows = []
     }
 
     public mutating func endHandsOn(at t: Double) {
@@ -153,6 +175,12 @@ public struct WeightTracker: Sendable {
         } else {
             // A knock while pouring: the weight is back on the path it was on.
             if away > 0.3, change > -3, change < Self.fastest * away + 3, let slope = slope, slope > -3, slope < Self.fastest, steady { return resume(at: t, movingOffsetBy: 0) }
+            // Someone leaned on it and let go. Nothing that is lifted off weighs so little.
+            if reason == .lifted, away > 0.5, change > -30, net > -3, let slope = slope, slope > -1, slope < Self.fastest, steady { return resume(at: t, movingOffsetBy: 0) }
+        }
+        // The scale was set to zero in the middle of pouring: it says nothing, and the water goes on.
+        if reason == .lifted, away > 0.5, change < -7, let slope, slope > 1, slope < Self.fastest, steady, let first = recent.last(where: { t - $0.t >= 0.5 }), first.g > -1, first.g < slope * away + 1 {
+            return resume(at: t, movingOffsetBy: change - slope * away)
         }
         // Something was added to or taken off the scale for good, and pouring starts from the new weight.
         if let calmSince, !isCalm, t - calmSince > 1, let slope, slope > 1, slope < Self.fastest, steady, let first = recent.first {
@@ -172,7 +200,7 @@ public struct WeightTracker: Sendable {
     private mutating func resume(at t: Double, movingOffsetBy change: Double) {
         excluded.append(Exclusion(from: since, to: t, reason: reason))
         if change != 0 { setOffset(offset + change, at: t) }
-        state = .measuring; meter.reset(); calmSince = nil
+        state = .measuring; meter.reset(); calmSince = nil; trail = []; flows = []
         if let last = recent.last { recent = [last]; accept(last.g - offset, at: t) }
         flow = 0
     }
