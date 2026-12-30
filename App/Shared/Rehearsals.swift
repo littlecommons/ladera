@@ -94,6 +94,10 @@ nonisolated enum Rehearsals {
             if let b = value("-brewer").flatMap({ name in Preset.brewers.first { $0.name == name.replacing("_", with: " ") } }) { await library.save(b.item as! Brewer); r.setup.brewer = Link(id: b.id, name: b.name) }
             await library.save(r)
         }
+        if has("-drawings") {
+            for name in ["Hario V60 02", "Hario Switch 03", "Flair 58 Plus 2", "DF83V"] { if let i = (Preset.brewers + Preset.machines + Preset.grinders).first(where: { $0.name == name })?.item { if let b = i as? Brewer { await library.save(b) } else if let g = i as? Grinder { await library.save(g) } } }
+            await library.save(Accessory(name: "kettle", use: .kettle)); await library.save(Device(name: "Timemore Dot", model: .timemoreDot))
+        }
         if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
         if has("-brew") || has("-auto") { let auto: Automatic = has("-auto") ? .all : .none; preferences.autoPour = auto; preferences.autoShot = auto; preferences.hasChosenAutomatic = !has("-ask-auto") }
         if has("-brew") { preferences.showsGraph = has("-graph"); preferences.showsGraphFreely = !has("-no-graph") }

@@ -320,13 +320,15 @@ struct PrepareScreen: View {
 
 struct DeviceLine: View {
     let name: String, connection: Connection?
+    /// Said while there is no connection to speak of.
+    var absent = "none added"
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             HStack(alignment: .firstTextBaseline) {
                 Text(connection?.name ?? name)
                 Spacer()
                 if let c = connection, c.isFresh() { Text(c.model.measuresPressure ? "\(Say.flow(c.bar ?? 0)) bar" : c.grams.map(Say.grams) ?? "").font(.serif(.title3)) }
-                else { Text(connection?.status ?? "none added").foregroundStyle(.quiet) }
+                else { Text(connection?.status ?? absent).foregroundStyle(.quiet) }
             }
         }
         .accessibilityElement(children: .combine)
