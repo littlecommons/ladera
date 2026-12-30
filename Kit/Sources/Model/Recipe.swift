@@ -70,6 +70,12 @@ public struct Setup: Codable, Hashable, Sendable {
     public var speed: Double?
     public var slowFeeding: SlowFeeding?
     public var water: Link?
+    /// Seconds of low pressure before the shot, on a machine that can set it.
+    public var preinfusion: Double?
+    /// Bar the machine was set to.
+    public var pressure: Double?
+    /// Everything else that was used. The slow feeder has its own place.
+    public var accessories: [UsedAccessory] = []
     public init() {}
 }
 

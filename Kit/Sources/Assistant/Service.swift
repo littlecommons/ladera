@@ -67,7 +67,7 @@ public extension Answer {
     var prose: String {
         text.replacing(/```[a-zA-Z]*\n[\s\S]*?(```|$)/, with: "").replacing(/\n{3,}/, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    var hasFile: Bool { text.contains(/\{[\s\S]*"(coffees|recipes|grinders|brewers|waters|collections|name)"/) }
+    var hasFile: Bool { text.contains(/\{[\s\S]*"(coffees|recipes|variations|grinders|brewers|accessories|vessels|waters|collections|name)"/) }
 }
 
 private func body(_ o: [String: Any]) throws -> Data { try JSONSerialization.data(withJSONObject: o, options: [.sortedKeys, .withoutEscapingSlashes]) }

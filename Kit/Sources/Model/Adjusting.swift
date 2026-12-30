@@ -53,5 +53,6 @@ public extension Setup {
         brewer = mine.brewer ?? other.brewer; filter = mine.filter ?? other.filter; grinder = mine.grinder ?? other.grinder
         burrs = mine.burrs ?? (mine.grinder == nil || mine.grinder?.name == other.grinder?.name ? other.burrs : nil)
         grind = mine.grind ?? other.grind; speed = mine.speed ?? other.speed; slowFeeding = mine.slowFeeding ?? other.slowFeeding; water = mine.water ?? other.water
+        preinfusion = mine.preinfusion ?? other.preinfusion; pressure = mine.pressure ?? other.pressure; accessories = mine.accessories.isEmpty ? other.accessories : mine.accessories
     }
 }

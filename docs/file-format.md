@@ -1,6 +1,6 @@
-# File format, version 1
+# File format, version 2
 
-Everything the app keeps can leave it and come back: coffees, recipes, brews, grinders, brewers, waters, collections and devices, one at a time, several, or all of it. This page is made from the same description the app checks files with (`Kit/Sources/Exchange/Schema.swift`). The JSON Schema is in [`file-format.schema.json`](file-format.schema.json).
+Everything the app keeps can leave it and come back: coffees, recipes, variations of recipes, brews, grinders, brewers and espresso machines, accessories, vessels, waters, collections and devices, one at a time, several, or all of it. This page is made from the same description the app checks files with (`Kit/Sources/Exchange/Schema.swift`). The JSON Schema is in [`file-format.schema.json`](file-format.schema.json).
 
 ## The two kinds of file
 
@@ -12,7 +12,7 @@ When importing, a picture may also be inside the JSON, as base64 in `data`.
 ## The outside
 
 ```json
-{ "format": "little-commons-coffee", "version": 1, "exported": "2026-12-29T18:30:00Z", "conventions": { }, "recipes": [ ] }
+{ "format": "little-commons-coffee", "version": 2, "exported": "2026-12-29T18:30:00Z", "conventions": { }, "recipes": [ ] }
 ```
 
 `format` and `version` are required in a file others will read. `conventions` explains the units and how numbers were made, and is ignored when importing.
@@ -38,12 +38,22 @@ When importing, a picture may also be inside the JSON, as base64 in `data`.
 
 ## Changes between versions
 
-Version 1 is the first. A later version will always be able to read files from this one.
+Version 1 was the first. The app still reads its files, and a later version always will.
+
+Version 2 added variations, accessories, vessels with their empty weight, what an espresso machine can do, roast color, the target ratio of a brew without a recipe, and how the coffee in the cup and its strength were measured. A grinder's `slowFeeder` and a brewer's `accessories` from version 1 become accessories when they are read. An app that only knows version 1 refuses these files with a message and changes nothing.
+
+## Variations
+
+- A variation belongs to a recipe, its `base`, and holds only what differs. The recipe's other values hold for it too, also when the recipe is corrected later.
+- `water` or `yield` alone change every pour in proportion. `steps` then changes single steps on top of that.
+- A step whose `duration` changes moves the steps after it, unless they say their own `start`.
+- When `base` names no recipe, or several, the app asks which one it is before anything can be saved.
+- A brew made with one holds the whole recipe as it was followed, so later changes never reach it.
 
 ## Rules
 
 1. Answer with one JSON code block holding one object. No comments inside it, no “...”, nothing left for me to fill in.
-2. It starts with "format": "little-commons-coffee" and "version": 1. Then come lists: coffees, recipes, grinders, brewers, waters, collections. Use only the ones you need.
+2. It starts with "format": "little-commons-coffee" and "version": 2. Then come lists: coffees, recipes, variations, grinders, brewers, accessories, vessels, waters, collections. Use only the ones you need.
 3. Numbers are plain numbers without units: 15, not "15 g". Units are always grams, seconds, °C, bar, g/s, cm, rpm, mg/L.
 4. A step's "target" is the TOTAL on the scale when the step is done, not what that step adds. In a 240 g pour-over with three pours it could be 50, 150, 240.
 5. In pour-over, weight is water poured. In espresso, weight is beverage in the cup.
@@ -52,13 +62,14 @@ Version 1 is the first. A later version will always be able to read files from t
 8. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.
 9. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
 10. A grind setting only means something for one grinder with one burr set. Always name both.
+11. When I want one of my recipes with small changes, for a coffee or a day of a calendar, write a variation and not another recipe. “base” names my recipe. Everything you leave out stays as the recipe has it. If you aren't sure which recipe I mean, ask.
 
 ## Example
 
 ```json
 {
   "format": "little-commons-coffee",
-  "version": 1,
+  "version": 2,
   "recipes": [
     {
       "id": "recipe-1",
@@ -103,6 +114,27 @@ An espresso recipe uses "stage" steps:
 }
 ```
 
+A variation keeps only what differs from a recipe I already have:
+
+```json
+{
+  "format": "little-commons-coffee",
+  "version": 2,
+  "variations": [
+    {
+      "base": { "name": "calendar pour" },
+      "number": 4,
+      "coffee": { "name": "Example Lot 4" },
+      "temperature": 96,
+      "setup": { "grind": "56" },
+      "steps": [ { "step": "3", "duration": 35 } ],
+      "source": { "kind": "ai", "credit": "the assistant's name" },
+      "notes": "hotter and a longer bloom, because it is a light roast"
+    }
+  ]
+}
+```
+
 ## Fields
 
 A star means it is required.
@@ -139,6 +171,11 @@ A star means it is required.
   - `price`: number, 0 to 1000000
   - `currency`: text. three letters, such as USD
   - `storage`: text
+  - `color`: group. how dark the roast is, as a color meter showed it
+    - `value`*: number, -1000 to 1000
+    - `scale`: text. what the number means, such as Agtron Gourmet
+    - `isGround`: true or false. true when measured on ground coffee, not on whole beans
+    - `meter`: group { id: id, name*: text }
   - `notes`: text
   - `frozen`: list of groups. times the bag itself was in the freezer { from*: day, 2026-12-29, to: day, 2026-12-29 }
   - `containers`: list of groups. coffee taken out of the bag, such as single frozen doses
@@ -181,6 +218,13 @@ A star means it is required.
     - `rate`: number in g/s, 0 to 100. beans per second
     - `rateIsMeasured`: true or false. true if measured, false if estimated
   - `water`: group. the water profile { id: id, name*: text }
+  - `preinfusion`: number in s, 0 to 600. low pressure before the shot, on a machine that can set it. only without steps that say it
+  - `pressure`: number in bar, 0 to 20. what the machine is set to. only without steps that say it
+  - `accessories`: list of groups. what else is used. a slow feeder goes in slowFeeding instead
+    - `id`: id
+    - `name`*: text
+    - `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+    - `setting`: text
 - `time`: group. expected total time { low*: number in s, 0 to 86400, high*: number in s, 0 to 86400 }
 - `steps`*: list of groups. every step in order
   - `id`: id
@@ -222,6 +266,94 @@ A star means it is required.
 - `tags`: list of text
 - `favorite`: true or false
 
+### variations
+
+- `id`: id
+- `name`: text. short. leave out when the day or the coffee says enough
+- `base`*: group. the recipe it changes, by its exact name. add the id when you were given it { id: id, name*: text }
+- `coffee`: group. the coffee it is for { id: id, name*: text }
+- `collection`: group. the calendar it belongs to { id: id, name*: text }
+- `number`: whole number. the day in that calendar
+- `dose`: number in g, 0 to 500
+- `water`: number in g, 0 to 5000. all water. the pours change along in proportion
+- `yield`: number in g, 0 to 2000. beverage in the cup
+- `temperature`: number in °C, 0 to 100
+- `time`: group { low*: number in s, 0 to 86400, high*: number in s, 0 to 86400 }
+- `setup`: group. only what is different, such as the grind
+  - `brewer`: group { id: id, name*: text }
+  - `filter`: text. filter paper
+  - `grinder`: group { id: id, name*: text }
+  - `burrs`: text. the burr set. a grind setting only means something for one grinder with one burr set
+  - `grind`: text. the setting on the dial, as text
+  - `speed`: number in rpm, 0 to 5000
+  - `slowFeeding`: group. leave out for normal feeding
+    - `feeder`: text
+    - `setting`: text
+    - `rate`: number in g/s, 0 to 100. beans per second
+    - `rateIsMeasured`: true or false. true if measured, false if estimated
+  - `water`: group. the water profile { id: id, name*: text }
+  - `preinfusion`: number in s, 0 to 600. low pressure before the shot, on a machine that can set it. only without steps that say it
+  - `pressure`: number in bar, 0 to 20. what the machine is set to. only without steps that say it
+  - `accessories`: list of groups. what else is used. a slow feeder goes in slowFeeding instead
+    - `id`: id
+    - `name`*: text
+    - `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+    - `setting`: text
+- `steps`: list of groups. only the steps that differ, and only what differs in them. a longer wait moves the steps after it by itself
+  - `step`*: text. which step of the recipe: its id, its number counted from 1, or its name
+  - `skip`: true or false. true to leave it out
+  - `name`: text. short, lowercase
+  - `start`: number in s, 0 to 86400. seconds from the start of the brew. without it, the step begins when the one before ends
+  - `duration`: number in s, 0 to 86400. required for handsOn
+  - `target`: number in g, 0 to 5000. TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso
+  - `flow`: group
+    - `target`*: number in g/s, 0 to 50
+    - `range`: group. accepted range. without it, 20% either way { low*: number in g/s, 0 to 50, high*: number in g/s, 0 to 50 }
+  - `style`: text. how to move the kettle, and how much of the bed to cover
+  - `height`: group. spout above the slurry { low*: number in cm, 0 to 100, high*: number in cm, 0 to 100 }
+  - `action`: one of `swirl`, `stir`, `tap`, `other`. for handsOn
+  - `strength`: one of `gentle`, `moderate`, `strong`. for handsOn
+  - `pressure`: group. for stage: target pressure
+    - `along`*: one of `time`, `yield`. time: seconds since the stage began. yield: grams of beverage since the shot began
+    - `points`*: list of groups. in order. straight lines between them. one point means a constant { at*: number, 0 to 100000, value*: number in bar, 0 to 20 }
+    - `tolerance`: number in bar, 0 to 10. how far off still counts as right
+  - `flowCurve`: group. for stage: target beverage flow, never flow into the puck
+    - `along`*: one of `time`, `yield`. time: seconds since the stage began. yield: grams of beverage since the shot began
+    - `points`*: list of groups. in order. straight lines between them. one point means a constant { at*: number, 0 to 100000, value*: number in g/s, 0 to 20 }
+    - `tolerance`: number in g/s, 0 to 10. how far off still counts as right
+  - `lever`: text. for stage: what to do with the lever
+  - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown
+  - `advancePressure`: number in bar, 0 to 20. with advance: pressure
+  - `note`: text
+- `ownSteps`: list of groups. only when steps are added or moved: all of them, in full. they replace the recipe's
+  - `id`: id
+  - `kind`*: one of `pour`, `wait`, `handsOn`, `drawdown`, `stage`. pour, wait, handsOn (swirl or stir: the scale is ignored), drawdown, or stage (part of an espresso shot)
+  - `name`: text. short, lowercase
+  - `start`: number in s, 0 to 86400. seconds from the start of the brew. without it, the step begins when the one before ends
+  - `duration`: number in s, 0 to 86400. required for handsOn
+  - `target`: number in g, 0 to 5000. TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso
+  - `flow`: group
+    - `target`*: number in g/s, 0 to 50
+    - `range`: group. accepted range. without it, 20% either way { low*: number in g/s, 0 to 50, high*: number in g/s, 0 to 50 }
+  - `style`: text. how to move the kettle, and how much of the bed to cover
+  - `height`: group. spout above the slurry { low*: number in cm, 0 to 100, high*: number in cm, 0 to 100 }
+  - `action`: one of `swirl`, `stir`, `tap`, `other`. for handsOn
+  - `strength`: one of `gentle`, `moderate`, `strong`. for handsOn
+  - `pressure`: group. for stage: target pressure
+    - `along`*: one of `time`, `yield`. time: seconds since the stage began. yield: grams of beverage since the shot began
+    - `points`*: list of groups. in order. straight lines between them. one point means a constant { at*: number, 0 to 100000, value*: number in bar, 0 to 20 }
+    - `tolerance`: number in bar, 0 to 10. how far off still counts as right
+  - `flowCurve`: group. for stage: target beverage flow, never flow into the puck
+    - `along`*: one of `time`, `yield`. time: seconds since the stage began. yield: grams of beverage since the shot began
+    - `points`*: list of groups. in order. straight lines between them. one point means a constant { at*: number, 0 to 100000, value*: number in g/s, 0 to 20 }
+    - `tolerance`: number in g/s, 0 to 10. how far off still counts as right
+  - `lever`: text. for stage: what to do with the lever
+  - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown
+  - `advancePressure`: number in bar, 0 to 20. with advance: pressure
+  - `note`: text
+- `source`: group { kind*: one of `roaster`, `community`, `personal`, `ai`, `adaptation`, credit: text, link: text }
+- `notes`: text. why it differs
+
 ### brews
 
 - `id`: id
@@ -237,7 +369,7 @@ A star means it is required.
   - `fromFrozen`: true or false
 - `method`*: one of `pourOver`, `espresso`, `lowPressure`, `soup`, `turbo`, `lever`, `custom`
 - `methodName`: text. the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is
-- `recipe`: group. the whole recipe as it was that day
+- `recipe`: group. the whole recipe as it was followed that day, with the changes of a variation in it
   - `id`: id
   - `name`*: text
   - `method`*: one of `pourOver`, `espresso`, `lowPressure`, `soup`, `turbo`, `lever`, `custom`
@@ -260,6 +392,13 @@ A star means it is required.
       - `rate`: number in g/s, 0 to 100. beans per second
       - `rateIsMeasured`: true or false. true if measured, false if estimated
     - `water`: group. the water profile { id: id, name*: text }
+    - `preinfusion`: number in s, 0 to 600. low pressure before the shot, on a machine that can set it. only without steps that say it
+    - `pressure`: number in bar, 0 to 20. what the machine is set to. only without steps that say it
+    - `accessories`: list of groups. what else is used. a slow feeder goes in slowFeeding instead
+      - `id`: id
+      - `name`*: text
+      - `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+      - `setting`: text
   - `time`: group. expected total time { low*: number in s, 0 to 86400, high*: number in s, 0 to 86400 }
   - `steps`*: list of groups. every step in order
     - `id`: id
@@ -300,6 +439,9 @@ A star means it is required.
   - `validationNote`: text
   - `tags`: list of text
   - `favorite`: true or false
+- `variation`: group. the variation that was followed { id: id, name*: text }
+- `changes`: list of groups. what the variation, or another amount, changed in the recipe { name*: text, from: text, to: text }
+- `targetRatio`: number, 0 to 1000. without a recipe: grams of water, or of beverage for espresso, aimed for with each gram of coffee
 - `grinder`: group
   - `id`: id
   - `name`*: text
@@ -310,7 +452,6 @@ A star means it is required.
   - `settingReference`: text. where zero is, and what a step means
   - `adjustableSpeed`: true or false
   - `speedRange`: group { low*: number in rpm, 0 to 5000, high*: number in rpm, 0 to 5000 }
-  - `slowFeeder`: text
   - `notes`: text
 - `brewer`: group
   - `id`: id
@@ -321,7 +462,18 @@ A star means it is required.
   - `size`: text
   - `filter`: text
   - `basket`: text
-  - `accessories`: list of text
+  - `abilities`: group. what an espresso machine can do. leave it out when you don't know
+    - `setsTemperature`: true or false
+    - `temperature`: group { low*: number in °C, 0 to 150, high*: number in °C, 0 to 150 }
+    - `setsPressure`: true or false
+    - `pressure`: group { low*: number in bar, 0 to 20, high*: number in bar, 0 to 20 }
+    - `isLever`: true or false. the pressure is made by hand
+    - `setsFlow`: true or false
+    - `setsPreinfusion`: true or false
+    - `preinfusion`: group { low*: number in s, 0 to 600, high*: number in s, 0 to 600 }
+    - `takesSensor`: true or false. a wireless pressure sensor can be put on it
+    - `hasGauge`: true or false
+    - `most`: number in ml, 0 to 2000. the most it can make in one shot
   - `notes`: text
 - `water`: group
   - `id`: id
@@ -352,6 +504,13 @@ A star means it is required.
     - `rate`: number in g/s, 0 to 100. beans per second
     - `rateIsMeasured`: true or false. true if measured, false if estimated
   - `water`: group. the water profile { id: id, name*: text }
+  - `preinfusion`: number in s, 0 to 600. low pressure before the shot, on a machine that can set it. only without steps that say it
+  - `pressure`: number in bar, 0 to 20. what the machine is set to. only without steps that say it
+  - `accessories`: list of groups. what else is used. a slow feeder goes in slowFeeding instead
+    - `id`: id
+    - `name`*: text
+    - `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+    - `setting`: text
 - `dose`: number in g, 0 to 500
 - `temperature`: number in °C, 0 to 100
 - `started`*: moment, 2026-12-29T18:30:00Z
@@ -360,7 +519,12 @@ A star means it is required.
 - `devices`: list of groups { name*: text, model*: text, firmware: text }
 - `finalWeight`: number in g, -1000 to 10000. pour-over: water poured. espresso: beverage in the cup
 - `beverage`: number in g, 0 to 10000. beverage weighed by hand
+- `cupWeight`: group. how it was weighed
+  - `vessel`: group { id: id, name*: text }
+  - `full`*: number in g, 0 to 20000
+  - `empty`*: number in g, 0 to 20000
 - `tds`: number in %, 0 to 40. measured with a refractometer
+- `tdsMeter`: group { id: id, name*: text }
 - `events`: list of groups
   - `id`: id
   - `at`*: number in s, -10 to 86400
@@ -406,7 +570,6 @@ A star means it is required.
 - `settingReference`: text. where zero is, and what a step means
 - `adjustableSpeed`: true or false
 - `speedRange`: group { low*: number in rpm, 0 to 5000, high*: number in rpm, 0 to 5000 }
-- `slowFeeder`: text
 - `notes`: text
 
 ### brewers
@@ -419,7 +582,41 @@ A star means it is required.
 - `size`: text
 - `filter`: text
 - `basket`: text
-- `accessories`: list of text
+- `abilities`: group. what an espresso machine can do. leave it out when you don't know
+  - `setsTemperature`: true or false
+  - `temperature`: group { low*: number in °C, 0 to 150, high*: number in °C, 0 to 150 }
+  - `setsPressure`: true or false
+  - `pressure`: group { low*: number in bar, 0 to 20, high*: number in bar, 0 to 20 }
+  - `isLever`: true or false. the pressure is made by hand
+  - `setsFlow`: true or false
+  - `setsPreinfusion`: true or false
+  - `preinfusion`: group { low*: number in s, 0 to 600, high*: number in s, 0 to 600 }
+  - `takesSensor`: true or false. a wireless pressure sensor can be put on it
+  - `hasGauge`: true or false
+  - `most`: number in ml, 0 to 2000. the most it can make in one shot
+- `notes`: text
+
+### accessories
+
+- `id`: id
+- `name`*: text
+- `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+- `model`: text
+- `setting`: text. what its dial is usually set to
+- `rate`: number in g/s, 0 to 100. beans per second, for a slow feeder
+- `rateIsMeasured`: true or false
+- `scale`: text. what a color meter's numbers mean, such as Agtron Gourmet
+- `goesWith`: list of groups. the grinder or brewer it belongs to { id: id, name*: text }
+- `isUsual`: true or false. used for every brew with those
+- `notes`: text
+
+### vessels
+
+- `id`: id
+- `name`*: text
+- `use`: one of `server`, `cup`, `brewer`, `portafilter`, `other`
+- `grams`*: number in g, 0 to 10000. empty and dry
+- `isWeighed`: true or false. read from a scale by the app
 - `notes`: text
 
 ### waters
@@ -457,7 +654,7 @@ A star means it is required.
 
 - `id`: id
 - `name`*: text
-- `model`*: one of `timemoreDot`, `bookooUltra`, `bookooMini`, `bookooEspressoMonitor`
+- `model`*: one of `timemoreDot`, `bookooUltra`, `bookooMini`, `bookooEspressoMonitor`, `difluidR2`
 - `firmware`: text
 - `lastSeen`: moment, 2026-12-29T18:30:00Z
 - `notes`: text

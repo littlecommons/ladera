@@ -119,11 +119,12 @@ public enum Exporter {
 
     /// One row for each brew.
     public static func csv(_ brews: [Brew]) -> String {
-        var lines = ["started,coffee,roaster,recipe,recipe_version,method,dose_g,temperature_c,grinder,burrs,grind,rpm,slow_feeding,brewer,water_profile,water_or_beverage_g,ratio,time_s,days_since_roast,days_frozen,tds_percent,extraction_percent,enjoyment,tasting_words,notes,simulated,method_name"]
+        var lines = ["started,coffee,roaster,recipe,recipe_version,method,dose_g,temperature_c,grinder,burrs,grind,rpm,slow_feeding,brewer,water_profile,water_or_beverage_g,ratio,time_s,days_since_roast,days_frozen,tds_percent,extraction_percent,enjoyment,tasting_words,notes,simulated,method_name,variation,changed,target_ratio,coffee_in_cup_g,tds_meter,also_used,preinfusion_s,pressure_set_bar"]
         for b in brews {
             let fields: [String] = [JSON.string(b.started), b.coffee?.name ?? "", b.coffee?.roaster ?? "", b.recipe?.name ?? "", b.recipe.map { "\($0.version)" } ?? "", b.method.rawValue, number(b.dose), number(b.temperature),
                                     b.grinder?.name ?? b.setup.grinder?.name ?? "", b.grinder?.burrs ?? b.setup.burrs ?? "", b.setup.grind ?? "", number(b.setup.speed, 0), feeding(b.setup.slowFeeding) ?? "no", b.brewer?.name ?? b.setup.brewer?.name ?? "", b.water?.name ?? b.setup.water?.name ?? "", number(b.finalWeight), number(b.ratio, 2), number(b.duration, 1), b.coffee?.daysSinceRoast.map(String.init) ?? "", b.coffee?.daysFrozen.map(String.init) ?? "",
-                                    number(b.tds), number(b.extraction, 2), number(b.tasting?.enjoyment), b.tasting?.words.joined(separator: "; ") ?? "", b.notes ?? "", b.simulated ? "yes" : "no", b.brewKind.words]
+                                    number(b.tds), number(b.extraction, 2), number(b.tasting?.enjoyment), b.tasting?.words.joined(separator: "; ") ?? "", b.notes ?? "", b.simulated ? "yes" : "no", b.brewKind.words,
+                                    b.variation?.name ?? "", b.differences.map(\.short).joined(separator: "; "), number(b.targetRatio, 2), number(b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.beverage), b.tdsMeter?.name ?? "", b.setup.accessories.map(\.words).joined(separator: "; "), number(b.setup.preinfusion, 1), number(b.setup.pressure, 1)]
             lines.append(fields.map(cell).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
@@ -145,6 +146,7 @@ public enum Exporter {
         line("coffee", r.coffee?.name); line("dose", "\(short(r.dose)) g"); line("water", r.water.map { "\(short($0)) g" }); line("in the cup", r.yield.map { "\(short($0)) g" }); line("ratio", r.ratio.map { "1:\(short($0))" })
         line("temperature", r.temperature.map { "\(short($0)) °C" }); line("time", r.time.map { "\(clock($0.low)) to \(clock($0.high))" }); line("brewer", r.setup.brewer?.name); line("filter", r.setup.filter); line("grinder", r.setup.grinder?.name); line("burrs", r.setup.burrs)
         line("grind", r.setup.grind); line("speed", r.setup.speed.map { "\(short($0)) rpm" }); line("slow feeding", feeding(r.setup.slowFeeding)); line("water profile", r.setup.water?.name)
+        line("pre-infusion", r.setup.preinfusion.map { "\(short($0)) s" }); line("pressure", r.setup.pressure.map { "\(short($0)) bar" }); line("also used", r.setup.accessories.map(\.words).joined(separator: ", "))
         line("source", [r.source.kind.rawValue, r.source.credit, r.source.link].compactMap { $0 }.joined(separator: ", ")); line("version", "\(r.version)" + (r.parent.map { ", from \($0.name)" } ?? "")); line("what changed", r.changes)
         if let i = r.intent { t += "\n\(i)\n" }
         if !r.steps.isEmpty { t += "\n## steps\n\n" }
@@ -163,6 +165,13 @@ public enum Exporter {
         return t
     }
 
+    /// A variation in words: what it changes, and then the whole recipe with the changes in it.
+    public static func markdown(_ v: Variation, of r: Recipe) -> String {
+        var whole = r.with(v); whole.name = "\(r.name), \(v.title)"; whole.changes = nil
+        let changes = r.changes(to: r.with(v))
+        return "\(v.title), a variation of \(r.name)\n" + (changes.isEmpty ? "\nit changes nothing.\n" : "\n" + changes.map { "- \($0.name): \($0.to ?? "none")" + ($0.from.map { ", instead of \($0)" } ?? "") }.joined(separator: "\n") + "\n") + (v.notes.map { "\n\($0)\n" } ?? "") + "\n" + markdown(whole)
+    }
+
     /// A brew in words: what was planned, what happened and how it tasted.
     public static func markdown(_ b: Brew, _ recording: Recording?) -> String {
         var t = "# \(b.title)\n\n"
@@ -170,8 +179,9 @@ public enum Exporter {
         func line(_ name: String, _ value: String?) { if let value, !value.isEmpty { t += "- \(name): \(value)\n" } }
         line("brewed", b.started.formatted(date: .long, time: .shortened)); line("roaster", b.coffee?.roaster)
         line("roasted", b.coffee?.roasted.map { "\($0)" + (b.coffee?.daysSinceRoast.map { ", \($0) days before" } ?? "") + (b.coffee?.daysFrozen.map { $0 > 0 ? ", \($0) of them frozen" : "" } ?? "") })
-        line("recipe", b.recipe.map { "\($0.name), version \($0.version)" }); line("dose", b.dose.map { "\(short($0)) g" }); line("temperature", b.temperature.map { "\(short($0)) °C" })
+        line("recipe", b.recipe.map { "\($0.name), version \($0.version)" + (b.variation.map { ", variation \($0.name)" } ?? "") }); line("changed", b.differences.map(\.short).joined(separator: ", ")); line("ratio aimed for", b.targetRatio.map { "1:\(short($0))" }); line("dose", b.dose.map { "\(short($0)) g" }); line("temperature", b.temperature.map { "\(short($0)) °C" })
         line("grinder", b.grinder?.name ?? b.setup.grinder?.name); line("burrs", b.grinder?.burrs ?? b.setup.burrs); line("grind", b.setup.grind); line("speed", b.setup.speed.map { "\(short($0)) rpm" }); line("slow feeding", feeding(b.setup.slowFeeding)); line("filter", b.setup.filter); line("brewer", b.brewer?.name ?? b.setup.brewer?.name); line("water profile", b.water?.name ?? b.setup.water?.name)
+        line("pre-infusion", b.setup.preinfusion.map { "\(short($0)) s" }); line("pressure set", b.setup.pressure.map { "\(short($0)) bar" }); line("also used", b.setup.accessories.map(\.words).joined(separator: ", ")); line("strength measured with", b.tdsMeter?.name)
         let a = Analysis(brew: b, recording: recording ?? Recording())
         if !a.metrics.isEmpty {
             t += "\n| | value | planned | |\n|---|---|---|---|\n"

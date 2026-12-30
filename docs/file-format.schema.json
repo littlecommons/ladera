@@ -1,10 +1,197 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "accessories": {
+      "items": {
+        "properties": {
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "goesWith": {
+            "description": "the grinder or brewer it belongs to",
+            "items": {
+              "properties": {
+                "id": {
+                  "description": "leave out unless you were given it",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isUsual": {
+            "description": "used for every brew with those",
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "rate": {
+            "description": "g/s. beans per second, for a slow feeder",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "rateIsMeasured": {
+            "type": "boolean"
+          },
+          "scale": {
+            "description": "what a color meter's numbers mean, such as Agtron Gourmet",
+            "type": "string"
+          },
+          "setting": {
+            "description": "what its dial is usually set to",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "slowFeeder",
+              "tdsMeter",
+              "colorMeter",
+              "puckScreen",
+              "distributor",
+              "tamper",
+              "kettle",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "brewers": {
       "items": {
         "properties": {
+          "abilities": {
+            "description": "what an espresso machine can do. leave it out when you don't know",
+            "properties": {
+              "hasGauge": {
+                "type": "boolean"
+              },
+              "isLever": {
+                "description": "the pressure is made by hand",
+                "type": "boolean"
+              },
+              "most": {
+                "description": "ml. the most it can make in one shot",
+                "maximum": 2000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "preinfusion": {
+                "properties": {
+                  "high": {
+                    "description": "s",
+                    "maximum": 600,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "low": {
+                    "description": "s",
+                    "maximum": 600,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "low",
+                  "high"
+                ],
+                "type": "object"
+              },
+              "pressure": {
+                "properties": {
+                  "high": {
+                    "description": "bar",
+                    "maximum": 20,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "low": {
+                    "description": "bar",
+                    "maximum": 20,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "low",
+                  "high"
+                ],
+                "type": "object"
+              },
+              "setsFlow": {
+                "type": "boolean"
+              },
+              "setsPreinfusion": {
+                "type": "boolean"
+              },
+              "setsPressure": {
+                "type": "boolean"
+              },
+              "setsTemperature": {
+                "type": "boolean"
+              },
+              "takesSensor": {
+                "description": "a wireless pressure sensor can be put on it",
+                "type": "boolean"
+              },
+              "temperature": {
+                "properties": {
+                  "high": {
+                    "description": "°C",
+                    "maximum": 150,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "low": {
+                    "description": "°C",
+                    "maximum": 150,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "low",
+                  "high"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
           "accessories": {
+            "description": "from version 1. now things of their own",
             "items": {
               "type": "string"
             },
@@ -84,7 +271,106 @@
           },
           "brewer": {
             "properties": {
+              "abilities": {
+                "description": "what an espresso machine can do. leave it out when you don't know",
+                "properties": {
+                  "hasGauge": {
+                    "type": "boolean"
+                  },
+                  "isLever": {
+                    "description": "the pressure is made by hand",
+                    "type": "boolean"
+                  },
+                  "most": {
+                    "description": "ml. the most it can make in one shot",
+                    "maximum": 2000,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "preinfusion": {
+                    "properties": {
+                      "high": {
+                        "description": "s",
+                        "maximum": 600,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "low": {
+                        "description": "s",
+                        "maximum": 600,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "low",
+                      "high"
+                    ],
+                    "type": "object"
+                  },
+                  "pressure": {
+                    "properties": {
+                      "high": {
+                        "description": "bar",
+                        "maximum": 20,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "low": {
+                        "description": "bar",
+                        "maximum": 20,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "low",
+                      "high"
+                    ],
+                    "type": "object"
+                  },
+                  "setsFlow": {
+                    "type": "boolean"
+                  },
+                  "setsPreinfusion": {
+                    "type": "boolean"
+                  },
+                  "setsPressure": {
+                    "type": "boolean"
+                  },
+                  "setsTemperature": {
+                    "type": "boolean"
+                  },
+                  "takesSensor": {
+                    "description": "a wireless pressure sensor can be put on it",
+                    "type": "boolean"
+                  },
+                  "temperature": {
+                    "properties": {
+                      "high": {
+                        "description": "°C",
+                        "maximum": 150,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "low": {
+                        "description": "°C",
+                        "maximum": 150,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "low",
+                      "high"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
               "accessories": {
+                "description": "from version 1. now things of their own",
                 "items": {
                   "type": "string"
                 },
@@ -141,6 +427,27 @@
             ],
             "type": "object"
           },
+          "changes": {
+            "description": "what the variation, or another amount, changed in the recipe",
+            "items": {
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "coffee": {
             "properties": {
               "bag": {
@@ -184,6 +491,43 @@
           "created": {
             "format": "date-time",
             "type": "string"
+          },
+          "cupWeight": {
+            "description": "how it was weighed",
+            "properties": {
+              "empty": {
+                "description": "g",
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "full": {
+                "description": "g",
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "vessel": {
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "full",
+              "empty"
+            ],
+            "type": "object"
           },
           "devices": {
             "items": {
@@ -357,6 +701,7 @@
                 "type": "string"
               },
               "slowFeeder": {
+                "description": "from version 1. now an accessory",
                 "type": "string"
               },
               "speedRange": {
@@ -460,7 +805,7 @@
             "type": "array"
           },
           "recipe": {
-            "description": "the whole recipe as it was that day",
+            "description": "the whole recipe as it was followed that day, with the changes of a variation in it",
             "properties": {
               "archived": {
                 "description": "only when put away",
@@ -548,6 +893,39 @@
               "setup": {
                 "description": "equipment and settings, written out in full",
                 "properties": {
+                  "accessories": {
+                    "description": "what else is used. a slow feeder goes in slowFeeding instead",
+                    "items": {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "setting": {
+                          "type": "string"
+                        },
+                        "use": {
+                          "enum": [
+                            "slowFeeder",
+                            "tdsMeter",
+                            "colorMeter",
+                            "puckScreen",
+                            "distributor",
+                            "tamper",
+                            "kettle",
+                            "other"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "brewer": {
                     "properties": {
                       "id": {
@@ -589,6 +967,18 @@
                       "name"
                     ],
                     "type": "object"
+                  },
+                  "preinfusion": {
+                    "description": "s. low pressure before the shot, on a machine that can set it. only without steps that say it",
+                    "maximum": 600,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "pressure": {
+                    "description": "bar. what the machine is set to. only without steps that say it",
+                    "maximum": 20,
+                    "minimum": 0,
+                    "type": "number"
                   },
                   "slowFeeding": {
                     "description": "leave out for normal feeding",
@@ -1046,6 +1436,39 @@
           "setup": {
             "description": "settings really used",
             "properties": {
+              "accessories": {
+                "description": "what else is used. a slow feeder goes in slowFeeding instead",
+                "items": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "setting": {
+                      "type": "string"
+                    },
+                    "use": {
+                      "enum": [
+                        "slowFeeder",
+                        "tdsMeter",
+                        "colorMeter",
+                        "puckScreen",
+                        "distributor",
+                        "tamper",
+                        "kettle",
+                        "other"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "brewer": {
                 "properties": {
                   "id": {
@@ -1087,6 +1510,18 @@
                   "name"
                 ],
                 "type": "object"
+              },
+              "preinfusion": {
+                "description": "s. low pressure before the shot, on a machine that can set it. only without steps that say it",
+                "maximum": 600,
+                "minimum": 0,
+                "type": "number"
+              },
+              "pressure": {
+                "description": "bar. what the machine is set to. only without steps that say it",
+                "maximum": 20,
+                "minimum": 0,
+                "type": "number"
               },
               "slowFeeding": {
                 "description": "leave out for normal feeding",
@@ -1142,6 +1577,12 @@
           "started": {
             "format": "date-time",
             "type": "string"
+          },
+          "targetRatio": {
+            "description": "without a recipe: grams of water, or of beverage for espresso, aimed for with each gram of coffee",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number"
           },
           "tasting": {
             "properties": {
@@ -1215,6 +1656,21 @@
             "minimum": 0,
             "type": "number"
           },
+          "tdsMeter": {
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
           "temperature": {
             "description": "°C",
             "maximum": 100,
@@ -1224,6 +1680,22 @@
           "updated": {
             "format": "date-time",
             "type": "string"
+          },
+          "variation": {
+            "description": "the variation that was followed",
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
           },
           "water": {
             "properties": {
@@ -1364,6 +1836,43 @@
             "description": "one for each purchase",
             "items": {
               "properties": {
+                "color": {
+                  "description": "how dark the roast is, as a color meter showed it",
+                  "properties": {
+                    "isGround": {
+                      "description": "true when measured on ground coffee, not on whole beans",
+                      "type": "boolean"
+                    },
+                    "meter": {
+                      "properties": {
+                        "id": {
+                          "description": "leave out unless you were given it",
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "scale": {
+                      "description": "what the number means, such as Agtron Gourmet",
+                      "type": "string"
+                    },
+                    "value": {
+                      "maximum": 1000,
+                      "minimum": -1000,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ],
+                  "type": "object"
+                },
                 "containers": {
                   "description": "coffee taken out of the bag, such as single frozen doses",
                   "items": {
@@ -1730,7 +2239,8 @@
               "timemoreDot",
               "bookooUltra",
               "bookooMini",
-              "bookooEspressoMonitor"
+              "bookooEspressoMonitor",
+              "difluidR2"
             ]
           },
           "name": {
@@ -1803,6 +2313,7 @@
             "type": "string"
           },
           "slowFeeder": {
+            "description": "from version 1. now an accessory",
             "type": "string"
           },
           "speedRange": {
@@ -1927,6 +2438,39 @@
           "setup": {
             "description": "equipment and settings, written out in full",
             "properties": {
+              "accessories": {
+                "description": "what else is used. a slow feeder goes in slowFeeding instead",
+                "items": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "setting": {
+                      "type": "string"
+                    },
+                    "use": {
+                      "enum": [
+                        "slowFeeder",
+                        "tdsMeter",
+                        "colorMeter",
+                        "puckScreen",
+                        "distributor",
+                        "tamper",
+                        "kettle",
+                        "other"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "brewer": {
                 "properties": {
                   "id": {
@@ -1968,6 +2512,18 @@
                   "name"
                 ],
                 "type": "object"
+              },
+              "preinfusion": {
+                "description": "s. low pressure before the shot, on a machine that can set it. only without steps that say it",
+                "maximum": 600,
+                "minimum": 0,
+                "type": "number"
+              },
+              "pressure": {
+                "description": "bar. what the machine is set to. only without steps that say it",
+                "maximum": 20,
+                "minimum": 0,
+                "type": "number"
               },
               "slowFeeding": {
                 "description": "leave out for normal feeding",
@@ -2357,7 +2913,836 @@
       },
       "type": "array"
     },
-    "version": {"const": 1},
+    "variations": {
+      "items": {
+        "properties": {
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "base": {
+            "description": "the recipe it changes, by its exact name. add the id when you were given it",
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "coffee": {
+            "description": "the coffee it is for",
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "collection": {
+            "description": "the calendar it belongs to",
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dose": {
+            "description": "g",
+            "maximum": 500,
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "short. leave out when the day or the coffee says enough",
+            "type": "string"
+          },
+          "notes": {
+            "description": "why it differs",
+            "type": "string"
+          },
+          "number": {
+            "description": "the day in that calendar",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ownSteps": {
+            "description": "only when steps are added or moved: all of them, in full. they replace the recipe's",
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "for handsOn",
+                  "enum": [
+                    "swirl",
+                    "stir",
+                    "tap",
+                    "other"
+                  ]
+                },
+                "advance": {
+                  "description": "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown",
+                  "enum": [
+                    "time",
+                    "weight",
+                    "pressure",
+                    "firstDrip",
+                    "manual"
+                  ]
+                },
+                "advancePressure": {
+                  "description": "bar. with advance: pressure",
+                  "maximum": 20,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "duration": {
+                  "description": "s. required for handsOn",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "flow": {
+                  "properties": {
+                    "range": {
+                      "description": "accepted range. without it, 20% either way",
+                      "properties": {
+                        "high": {
+                          "description": "g/s",
+                          "maximum": 50,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "low": {
+                          "description": "g/s",
+                          "maximum": 50,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "low",
+                        "high"
+                      ],
+                      "type": "object"
+                    },
+                    "target": {
+                      "description": "g/s",
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ],
+                  "type": "object"
+                },
+                "flowCurve": {
+                  "description": "for stage: target beverage flow, never flow into the puck",
+                  "properties": {
+                    "along": {
+                      "description": "time: seconds since the stage began. yield: grams of beverage since the shot began",
+                      "enum": [
+                        "time",
+                        "yield"
+                      ]
+                    },
+                    "points": {
+                      "description": "in order. straight lines between them. one point means a constant",
+                      "items": {
+                        "properties": {
+                          "at": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "value": {
+                            "description": "g/s",
+                            "maximum": 20,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tolerance": {
+                      "description": "g/s. how far off still counts as right",
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "along",
+                    "points"
+                  ],
+                  "type": "object"
+                },
+                "height": {
+                  "description": "spout above the slurry",
+                  "properties": {
+                    "high": {
+                      "description": "cm",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "low": {
+                      "description": "cm",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "pour, wait, handsOn (swirl or stir: the scale is ignored), drawdown, or stage (part of an espresso shot)",
+                  "enum": [
+                    "pour",
+                    "wait",
+                    "handsOn",
+                    "drawdown",
+                    "stage"
+                  ]
+                },
+                "lever": {
+                  "description": "for stage: what to do with the lever",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "short, lowercase",
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "pressure": {
+                  "description": "for stage: target pressure",
+                  "properties": {
+                    "along": {
+                      "description": "time: seconds since the stage began. yield: grams of beverage since the shot began",
+                      "enum": [
+                        "time",
+                        "yield"
+                      ]
+                    },
+                    "points": {
+                      "description": "in order. straight lines between them. one point means a constant",
+                      "items": {
+                        "properties": {
+                          "at": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "value": {
+                            "description": "bar",
+                            "maximum": 20,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tolerance": {
+                      "description": "bar. how far off still counts as right",
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "along",
+                    "points"
+                  ],
+                  "type": "object"
+                },
+                "start": {
+                  "description": "s. seconds from the start of the brew. without it, the step begins when the one before ends",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "strength": {
+                  "description": "for handsOn",
+                  "enum": [
+                    "gentle",
+                    "moderate",
+                    "strong"
+                  ]
+                },
+                "style": {
+                  "description": "how to move the kettle, and how much of the bed to cover",
+                  "type": "string"
+                },
+                "target": {
+                  "description": "g. TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso",
+                  "maximum": 5000,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "setup": {
+            "description": "only what is different, such as the grind",
+            "properties": {
+              "accessories": {
+                "description": "what else is used. a slow feeder goes in slowFeeding instead",
+                "items": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "setting": {
+                      "type": "string"
+                    },
+                    "use": {
+                      "enum": [
+                        "slowFeeder",
+                        "tdsMeter",
+                        "colorMeter",
+                        "puckScreen",
+                        "distributor",
+                        "tamper",
+                        "kettle",
+                        "other"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "brewer": {
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "burrs": {
+                "description": "the burr set. a grind setting only means something for one grinder with one burr set",
+                "type": "string"
+              },
+              "filter": {
+                "description": "filter paper",
+                "type": "string"
+              },
+              "grind": {
+                "description": "the setting on the dial, as text",
+                "type": "string"
+              },
+              "grinder": {
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "preinfusion": {
+                "description": "s. low pressure before the shot, on a machine that can set it. only without steps that say it",
+                "maximum": 600,
+                "minimum": 0,
+                "type": "number"
+              },
+              "pressure": {
+                "description": "bar. what the machine is set to. only without steps that say it",
+                "maximum": 20,
+                "minimum": 0,
+                "type": "number"
+              },
+              "slowFeeding": {
+                "description": "leave out for normal feeding",
+                "properties": {
+                  "feeder": {
+                    "type": "string"
+                  },
+                  "rate": {
+                    "description": "g/s. beans per second",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "rateIsMeasured": {
+                    "description": "true if measured, false if estimated",
+                    "type": "boolean"
+                  },
+                  "setting": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "speed": {
+                "description": "rpm",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "water": {
+                "description": "the water profile",
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "source": {
+            "properties": {
+              "credit": {
+                "type": "string"
+              },
+              "kind": {
+                "description": "ai when you made it",
+                "enum": [
+                  "roaster",
+                  "community",
+                  "personal",
+                  "ai",
+                  "adaptation"
+                ]
+              },
+              "link": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "steps": {
+            "description": "only the steps that differ, and only what differs in them. a longer wait moves the steps after it by itself",
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "for handsOn",
+                  "enum": [
+                    "swirl",
+                    "stir",
+                    "tap",
+                    "other"
+                  ]
+                },
+                "advance": {
+                  "description": "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown",
+                  "enum": [
+                    "time",
+                    "weight",
+                    "pressure",
+                    "firstDrip",
+                    "manual"
+                  ]
+                },
+                "advancePressure": {
+                  "description": "bar. with advance: pressure",
+                  "maximum": 20,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "duration": {
+                  "description": "s. required for handsOn",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "flow": {
+                  "properties": {
+                    "range": {
+                      "description": "accepted range. without it, 20% either way",
+                      "properties": {
+                        "high": {
+                          "description": "g/s",
+                          "maximum": 50,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "low": {
+                          "description": "g/s",
+                          "maximum": 50,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "low",
+                        "high"
+                      ],
+                      "type": "object"
+                    },
+                    "target": {
+                      "description": "g/s",
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ],
+                  "type": "object"
+                },
+                "flowCurve": {
+                  "description": "for stage: target beverage flow, never flow into the puck",
+                  "properties": {
+                    "along": {
+                      "description": "time: seconds since the stage began. yield: grams of beverage since the shot began",
+                      "enum": [
+                        "time",
+                        "yield"
+                      ]
+                    },
+                    "points": {
+                      "description": "in order. straight lines between them. one point means a constant",
+                      "items": {
+                        "properties": {
+                          "at": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "value": {
+                            "description": "g/s",
+                            "maximum": 20,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tolerance": {
+                      "description": "g/s. how far off still counts as right",
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "along",
+                    "points"
+                  ],
+                  "type": "object"
+                },
+                "height": {
+                  "description": "spout above the slurry",
+                  "properties": {
+                    "high": {
+                      "description": "cm",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "low": {
+                      "description": "cm",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
+                  ],
+                  "type": "object"
+                },
+                "lever": {
+                  "description": "for stage: what to do with the lever",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "short, lowercase",
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "pressure": {
+                  "description": "for stage: target pressure",
+                  "properties": {
+                    "along": {
+                      "description": "time: seconds since the stage began. yield: grams of beverage since the shot began",
+                      "enum": [
+                        "time",
+                        "yield"
+                      ]
+                    },
+                    "points": {
+                      "description": "in order. straight lines between them. one point means a constant",
+                      "items": {
+                        "properties": {
+                          "at": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "value": {
+                            "description": "bar",
+                            "maximum": 20,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tolerance": {
+                      "description": "bar. how far off still counts as right",
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "along",
+                    "points"
+                  ],
+                  "type": "object"
+                },
+                "skip": {
+                  "description": "true to leave it out",
+                  "type": "boolean"
+                },
+                "start": {
+                  "description": "s. seconds from the start of the brew. without it, the step begins when the one before ends",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "step": {
+                  "description": "which step of the recipe: its id, its number counted from 1, or its name",
+                  "type": "string"
+                },
+                "strength": {
+                  "description": "for handsOn",
+                  "enum": [
+                    "gentle",
+                    "moderate",
+                    "strong"
+                  ]
+                },
+                "style": {
+                  "description": "how to move the kettle, and how much of the bed to cover",
+                  "type": "string"
+                },
+                "target": {
+                  "description": "g. TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso",
+                  "maximum": 5000,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "step"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "temperature": {
+            "description": "°C",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "time": {
+            "properties": {
+              "high": {
+                "description": "s",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "number"
+              },
+              "low": {
+                "description": "s",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "low",
+              "high"
+            ],
+            "type": "object"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "water": {
+            "description": "g. all water. the pours change along in proportion",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "yield": {
+            "description": "g. beverage in the cup",
+            "maximum": 2000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "base"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "version": {"const": 2},
+    "vessels": {
+      "items": {
+        "properties": {
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grams": {
+            "description": "g. empty and dry",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isWeighed": {
+            "description": "read from a scale by the app",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "server",
+              "cup",
+              "brewer",
+              "portafilter",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "grams"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "waters": {
       "items": {
         "properties": {
@@ -2462,6 +3847,6 @@
     "format",
     "version"
   ],
-  "title": "little commons coffee file, version 1",
+  "title": "little commons coffee file, version 2",
   "type": "object"
 }

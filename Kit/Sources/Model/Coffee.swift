@@ -49,6 +49,8 @@ public struct Bag: Codable, Hashable, Identifiable, Sendable {
     public var price: Double?
     public var currency: String?
     public var storage: String?
+    /// How dark it is, as a meter saw it.
+    public var color: RoastColor?
     public var notes: String?
     /// Times the bag itself was in the freezer. It counts for the coffee loose in it.
     public var frozen: [Freeze] = []

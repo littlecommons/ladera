@@ -10,7 +10,7 @@ import Storage
 
 func seeds() -> Parcel {
     var p = Parcel()
-    p.coffees = Seeds.coffees; p.recipes = Seeds.recipes; p.grinders = Seeds.grinders; p.brewers = Seeds.brewers; p.waters = Seeds.waters; p.collections = Seeds.collections
+    p.coffees = Seeds.coffees; p.recipes = Seeds.recipes; p.grinders = Seeds.grinders; p.brewers = Seeds.brewers; p.waters = Seeds.waters; p.collections = Seeds.collections; p.accessories = Seeds.accessories; p.vessels = Seeds.vessels
     // The starting recipes name no coffee. Here someone has chosen one for each.
     for i in 0..<2 { p.recipes[i].coffee = Link(id: p.coffees[i].id, name: p.coffees[i].name) }
     return p
@@ -47,6 +47,18 @@ func full() throws -> Parcel {
     shot.steps = [stage]; p.recipes.append(shot)
     p.devices = [Device(name: "my scale", model: .timemoreDot)]
     p.devices[0].firmware = "v1.0.4"
+    // Everything a variation and the things around a brew can say.
+    var v = Variation(of: p.recipes[0]); v.number = 4; v.collection = Link(id: p.collections[0].id, name: p.collections[0].name); v.coffee = Link(id: coffee.id, name: coffee.name)
+    v.dose = 15.5; v.water = 250; v.temperature = 96; v.time = Span(160, 200); v.setup.grind = "56"; v.source = Source(.ai, credit: "x"); v.notes = "hotter"
+    var c = StepChange(Seeds.recipes[0].steps[2].id); c.duration = 30; c.name = "long bloom"; v.steps = [c]
+    var skip = StepChange(Seeds.recipes[0].steps[6].id); skip.skip = true; v.steps.append(skip)
+    var whole = Variation(of: p.recipes[0]); whole.name = "one pour"; whole.ownSteps = [Step(.pour, duration: 40, target: 240)]
+    p.variations = [v, whole]
+    p.brews[0].variation = Link(id: v.id, name: v.title); p.brews[0].changes = [FieldChange("temperature", from: "98 °C", to: "96 °C")]
+    p.brews[0].cupWeight = CupWeight(vessel: Link(id: p.vessels[0].id, name: "glass server"), full: 610, empty: 402); p.brews[0].tdsMeter = Link(id: p.accessories[2].id, name: "strength meter")
+    p.brews[0].setup.slowFeeding = SlowFeeding(p.accessories[0]); p.brews[0].setup.accessories = [UsedAccessory(p.accessories[1])]
+    var free = Brew(); free.method = .espresso; free.targetRatio = 2; free.dose = 18; free.setup.preinfusion = 8; free.setup.pressure = 6; p.brews.append(free)
+    p.coffees[0].bags[0].color = RoastColor(value: 78, scale: "Agtron Gourmet", isGround: true, meter: Link(name: "a meter"))
     return p
 }
 
@@ -71,7 +83,12 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         var expected = mine.coffees.map(same)
         if !zipped { expected[0].pictures = [] }
         #expect(coffees.sorted { $0.name < $1.name } == expected.sorted { $0.name < $1.name })
-        let brew = try #require(try await store.all(Brew.self).items.first)
+        let brew = try #require(try await store.item(Brew.self, mine.brews[0].id))
+        #expect(brew.variation == mine.brews[0].variation && brew.changes == mine.brews[0].changes && brew.cupWeight == mine.brews[0].cupWeight && brew.setup == mine.brews[0].setup && brew.tdsMeter == mine.brews[0].tdsMeter)
+        #expect(try await store.item(Brew.self, mine.brews[1].id)?.targetRatio == 2)
+        #expect(try await store.all(Variation.self).items.sorted { $0.title < $1.title } == mine.variations.map(same))
+        #expect(try await store.all(Vessel.self).items.count == 2)
+        #expect(try await store.all(Accessory.self).items.count == 3)
         #expect(brew.tasting == mine.brews[0].tasting && brew.events == mine.brews[0].events && brew.recipe == same(mine.brews[0].recipe!))
         #expect(try await store.recording(for: brew.id) == mine.recordings[brew.id])
         #expect(try await store.pictureIDs().count == (zipped ? 2 : 0))
@@ -106,7 +123,7 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
 
     @Test func aSummaryIsSmallAndLeavesTheRecordingAlone() throws {
         let mine = try full()
-        var one = Parcel(); one.brews = mine.brews; one.recordings = mine.recordings
+        var one = Parcel(); one.brews = [mine.brews[0]]; one.recordings = mine.recordings
         let data = try Exporter.json(one, readings: .summary), words = String(decoding: data, as: UTF8.self)
         #expect(data.count < 90_000)
         #expect(words.contains("thinned") && words.contains("\"nature\": \"calculated\"") && !words.contains("\"recording\""))
@@ -146,7 +163,7 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
 
 @Suite struct WrittenByAssistants {
     @Test func theGuidesOwnExampleWorks() throws {
-        for task in AssistantGuide.Task.allCases {
+        for task in AssistantGuide.Task.allCases where task != .variation {
             let plan = Importer.plan(text(AssistantGuide.text(for: task)), into: seeds())
             #expect(plan.problems.isEmpty, "\(problems(plan))")
             #expect(plan.entries.count == 1 && plan.entries[0].kind == .recipe)
@@ -403,7 +420,7 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
     @Test func deletingTellsWhatItTouchesAndCanBeUndone() async throws {
         let mine = try full(), coffee = mine.coffees[0], brew = mine.brews[0]
         #expect(Removal.effects(of: coffee, in: mine) == ["2 containers of it go too", "its pictures go too", "1 brew stays as it is", "1 recipe keeps its name"])
-        #expect(Removal.effects(of: mine.recipes[0], in: mine) == ["1 brew keeps its own copy"])
+        #expect(Removal.effects(of: mine.recipes[0], in: mine) == ["2 variations of it go too", "1 brew keeps its own copy"])
         #expect(Removal.effects(of: brew, in: mine).last == "the 15 g it used stay counted as used")
         let store = try Store(url: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).sqlite"))
         try await store.apply(try Importer.plan(try Exporter.zip(mine), into: Parcel()).changes())
@@ -425,5 +442,83 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         try await store.apply(Removal.changes(deleting: mine.coffees + mine.recipes + mine.grinders + mine.brewers + mine.waters, in: mine))
         #expect(try await store.item(Brew.self, mine.brews[0].id) == before)
         #expect(before?.coffee?.name == "Example Lot 1" && before?.grinder?.burrs == "SSP MP" && before?.recipe?.steps.count == 8)
+    }
+}
+
+@Suite struct Variations {
+    /// Two recipes called the same, neither a version of the other.
+    static func library() -> Parcel { var p = seeds(); p.recipes[0].name = "calendar pour"; return p }
+    func file(_ body: String) -> Data { text("{\"format\": \"little-commons-coffee\", \"version\": 2, \"variations\": [\(body)]}") }
+
+    @Test func anAssistantOnlyNeedsTheName() throws {
+        let mine = Self.library(), example = AssistantGuide.variationExample
+        let plan = Importer.plan(text(example), into: mine)
+        #expect(problems(plan) == "" && plan.entries.count == 1)
+        let e = plan.entries[0], v = try #require(e.item as? Variation)
+        #expect(v.base.id == mine.recipes[0].id && v.steps.first?.step == mine.recipes[0].steps[2].id && e.choice == .add)
+        #expect(e.differences.map(\.name) == ["temperature", "grind", "bloom wait"])
+        #expect(e.differences[0].values == ["98 °C", "96 °C"])
+        #expect(try plan.changes().count == 1)
+    }
+
+    @Test func stepsAreFoundByNameToo() throws {
+        let mine = Self.library()
+        let plan = Importer.plan(file(#"{"base": "Calendar Pour", "steps": [{"step": "second pour", "target": 140}, {"step": "bloom", "duration": 30}, {"step": "bloom", "target": 45}]}"#), into: mine)
+        #expect(problems(plan) == "")
+        #expect((plan.entries[0].item as? Variation)?.steps.map(\.step) == [mine.recipes[0].steps[3].id, mine.recipes[0].steps[2].id, mine.recipes[0].steps[0].id])
+        let wrong = Importer.plan(file(#"{"base": "calendar pour", "steps": [{"step": "fifth pour", "target": 140}]}"#), into: mine)
+        #expect(problems(wrong).contains("fifth pour") && wrong.entries[0].choice == .skip)
+    }
+
+    @Test func aNameThatFitsNoneOrSeveralIsAsked() throws {
+        var mine = Self.library()
+        var none = Importer.plan(file(#"{"base": {"name": "summer pour"}, "temperature": 90}"#), into: mine)
+        #expect(none.entries[0].status == .needsRecipe && none.entries[0].candidates.count == 2 && !none.canImport)
+        #expect(try none.changes().isEmpty)
+        none.choose(mine.recipes[1], for: none.entries[0].id)
+        #expect(none.entries[0].status == .new && none.entries[0].choice == .add && none.entries[0].issues.isEmpty && none.entries[0].differences.count == 1)
+        #expect(try none.changes().count == 1)
+        mine.recipes[1].name = "calendar pour"
+        let two = Importer.plan(file(#"{"base": {"name": "calendar pour"}, "temperature": 90}"#), into: mine)
+        #expect(two.entries[0].status == .needsRecipe && two.entries[0].candidates.count == 2)
+        // Versions of one recipe are no question: the newest is meant.
+        var next = mine.recipes[1].nextVersion(); next.name = "calendar pour"; mine.recipes[0].name = "other"; mine.recipes.append(next)
+        #expect((Importer.plan(file(#"{"base": {"name": "calendar pour"}, "temperature": 90}"#), into: mine).entries[0].item as? Variation)?.base.id == next.id)
+    }
+
+    @Test func aRecipeAndItsVariationsComeTogether() throws {
+        let plan = Importer.plan(text(#"{"format": "little-commons-coffee", "version": 2, "variations": [{"base": {"id": "r1", "name": "x"}, "number": 2, "steps": [{"step": "s1", "target": 60}]}], "recipes": [{"id": "r1", "name": "new one", "method": "pourOver", "dose": 15, "water": 240, "steps": [{"id": "s1", "kind": "pour", "duration": 10, "target": 50}, {"kind": "pour", "duration": 30, "target": 240}]}]}"#), into: seeds())
+        #expect(problems(plan) == "" && plan.entries.count == 2)
+        #expect(try plan.changes().count == 2)
+        var without = plan
+        without.entries[without.entries.firstIndex { $0.kind == .recipe }!].choice = .skip
+        #expect(try without.changes().isEmpty && without.isOrphan(without.entries.first { $0.kind == .variation }!))
+    }
+
+    @Test func keepingBothTakesTheVariationAlong() async throws {
+        var mine = Self.library(); var v = Variation(of: mine.recipes[0]), c = StepChange(mine.recipes[0].steps[0].id); c.target = 60; v.steps = [c]; mine.variations = [v]
+        let data = try Exporter.json({ var p = Parcel(); p.recipes = [mine.recipes[0]]; p.variations = [v]; return p }())
+        mine.recipes[0].dose = 17; mine.variations[0].temperature = 90
+        let plan = Importer.plan(data, into: mine)
+        #expect(plan.entries.allSatisfy { $0.choice == .keepBoth })
+        let store = try Store(url: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).sqlite"))
+        try await store.apply(plan.changes())
+        let r = try #require(try await store.all(Recipe.self).items.first), w = try #require(try await store.all(Variation.self).items.first)
+        #expect(r.id != mine.recipes[0].id && w.base.id == r.id && r.with(w).steps[0].target == 60)
+    }
+
+    @Test func aFileFromTheFirstVersionStillWorks() throws {
+        let old = text(#"{"format": "little-commons-coffee", "version": 1, "grinders": [{"name": "DF83V", "slowFeeder": "CremaLoop Pro"}], "brewers": [{"name": "flair", "use": "espresso", "accessories": ["screen", "CremaLoop Pro"]}]}"#)
+        let plan = Importer.plan(old, into: Parcel())
+        #expect(problems(plan) == "")
+        #expect(plan.entries.compactMap { ($0.item as? Accessory)?.name } == ["CremaLoop Pro", "screen"])
+        #expect((plan.entries[0].item as? Grinder)?.slowFeeder == nil)
+        #expect(try plan.changes().count == 4)
+    }
+
+    @Test func wordsForAVariation() throws {
+        let p = try full(), t = Exporter.markdown(p.variations[0], of: p.recipes[0])
+        #expect(t.contains("day 4, a variation of three clear pours") && t.contains("- temperature: 96 °C, instead of 98 °C") && t.contains("## steps"))
+        #expect(Exporter.csv(p.brews).contains("day 4"))
     }
 }

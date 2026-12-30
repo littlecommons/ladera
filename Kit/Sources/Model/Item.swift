@@ -1,10 +1,10 @@
 import Foundation
 
 public enum ItemKind: String, Codable, CaseIterable, Sendable, Hashable {
-    case coffee, recipe, brew, grinder, brewer, water, collection, device
+    case coffee, recipe, variation, brew, grinder, brewer, accessory, vessel, water, collection, device
 
     /// The name of its list in exported files.
-    public var plural: String { rawValue + "s" }
+    public var plural: String { self == .accessory ? "accessories" : rawValue + "s" }
 }
 
 /// Anything the app keeps. Every kind can be archived, deleted, exported and imported.

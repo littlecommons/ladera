@@ -10,6 +10,12 @@ public struct Brew: Item {
     public var methodName: String?
     /// The recipe exactly as it was when brewing started.
     public var recipe: Recipe?
+    /// The variation of it that was followed. `recipe` already has its changes in it.
+    public var variation: Link?
+    /// What a variation, or another amount, changed in the recipe.
+    public var changes: [FieldChange] = []
+    /// Water or beverage for each gram of coffee that was aimed for, in a brew without a recipe.
+    public var targetRatio: Double?
     public var grinder: Grinder?
     public var brewer: Brewer?
     public var water: Water?
@@ -27,8 +33,12 @@ public struct Brew: Item {
     public var finalWeight: Double?
     /// Beverage in the cup, weighed by the person. For pour-over the scale can't know it.
     public var beverage: Double?
+    /// How it was weighed, when a vessel with a known weight was used.
+    public var cupWeight: CupWeight?
     /// Measured with a refractometer, percent.
     public var tds: Double?
+    /// What measured it.
+    public var tdsMeter: Link?
     public var events: [BrewEvent] = []
     /// Stretches of the recording that don't count.
     public var excluded: [Exclusion] = []

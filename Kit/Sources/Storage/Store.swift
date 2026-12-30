@@ -28,7 +28,21 @@ public actor Store {
         },
         { db in try db.run("CREATE TABLE pictures (id TEXT PRIMARY KEY, jpeg BLOB NOT NULL)") },
         { db in try db.run("CREATE TABLE facts (key TEXT PRIMARY KEY, value BLOB NOT NULL)") },
+        accessoriesApart,
     ]
+
+    /// Slow feeders and other accessories were words on a grinder or brewer. Now each is a thing of its own.
+    private static func accessoriesApart(_ db: Database) throws {
+        func read<T: Item>(_ type: T.Type) throws -> [T] {
+            try db.run("SELECT json FROM items WHERE kind = ?", [.text(T.kind.rawValue)]) { Database.blob($0, 0) }.compactMap { try? JSON.decoder().decode(T.self, from: $0) }
+        }
+        func write<T: Item>(_ x: T) throws { try db.run("INSERT OR REPLACE INTO items VALUES (?, ?, ?)", [.text(T.kind.rawValue), .text(x.id.uuidString), .blob(try JSON.encoder().encode(x))]) }
+        var made: [Accessory] = []
+        func add(_ a: Accessory) { made.removeAll { $0.id == a.id }; made.append(a) }
+        for var g in try read(Grinder.self).sorted(by: { $0.name < $1.name }) { if let a = AccessoryWords.split(&g, known: made) { add(a); try write(g) } }
+        for var b in try read(Brewer.self).sorted(by: { $0.name < $1.name }) where !b.accessories.isEmpty { AccessoryWords.split(&b, known: made).forEach(add); try write(b) }
+        for a in made { try write(a) }
+    }
 
     private let db: Database
 

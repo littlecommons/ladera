@@ -9,6 +9,8 @@ public struct ImportPlan: Sendable {
         case new, identical
         /// The library has another one with the same id.
         case conflict
+        /// A variation whose recipe has to be pointed out first.
+        case needsRecipe
         /// Something in it can't be used.
         case invalid
     }
@@ -28,8 +30,10 @@ public struct ImportPlan: Sendable {
         /// Readable item, when valid.
         public var item: (any Item)?
         var json: JSONValue
+        /// Recipes a variation could belong to, when the file doesn't make that clear.
+        public var candidates: [Link] = []
         public var choices: [Choice] {
-            switch status { case .new: [.add, .skip]; case .identical, .invalid: [.skip]; case .conflict: [.keepBoth, .replace, .skip] }
+            switch status { case .new: [.add, .skip]; case .identical, .invalid, .needsRecipe: [.skip]; case .conflict: [.keepBoth, .replace, .skip] }
         }
     }
 
@@ -52,7 +56,7 @@ public struct ImportPlan: Sendable {
         var renamed: [String: String] = [:]
         for e in entries where e.choice == .keepBoth { for id in Self.ownIDs(e.json, .group(Format.fields(of: e.kind))) { renamed[id] = UUID().uuidString } }
         var out: [Change] = []
-        for e in entries where e.choice != .skip && (e.status == .new || e.status == .conflict) {
+        for e in entries where e.choice != .skip && (e.status == .new || e.status == .conflict) && !isOrphan(e) {
             var json = e.json.mapText { renamed[$0] ?? $0 }
             let recording = json["recording"]; json["recording"] = nil
             func put<T: Item>(_ type: T.Type) throws { out.append(try .save(JSON.decoder().decode(T.self, from: json.data()))) }
@@ -61,6 +65,20 @@ public struct ImportPlan: Sendable {
             for p in e.pictures { if let data = pictures[p] { out.append(.putPicture(renamed[p.uuidString].flatMap(UUID.init(uuidString:)) ?? p, data)) } }
         }
         return out
+    }
+
+    /// A variation whose recipe is in this file but isn't being added. It says nothing without it.
+    public func isOrphan(_ e: Entry) -> Bool {
+        guard e.kind == .variation, let base = (e.item as? Variation)?.base.id else { return false }
+        return entries.contains { $0.kind == .recipe && $0.item?.id == base && $0.choice == .skip && $0.status != .identical && $0.status != .conflict }
+    }
+
+    /// The person says which recipe a variation belongs to.
+    public mutating func choose(_ recipe: Recipe, for entry: Entry.ID) {
+        guard let i = entries.firstIndex(where: { $0.id == entry }), entries[i].kind == .variation else { return }
+        entries[i].json["base"] = .object(["id": .string(recipe.id.uuidString), "name": .string(recipe.name)])
+        entries[i].issues.removeAll { $0.place.hasSuffix(", base") }
+        entries[i].settle(over: recipe)
     }
 
     /// Ids of the item itself and everything only it has, never ids of other items it points to.
@@ -76,6 +94,35 @@ public struct ImportPlan: Sendable {
         }
         default: []
         }
+    }
+}
+
+extension ImportPlan.Entry {
+    /// Finds the steps a variation names in its recipe, and works out what it changes.
+    mutating func settle(over recipe: Recipe, given: [String: String] = [:]) {
+        let place = id.replacing("-", with: " ")
+        var lost: [String] = []
+        if let list = json["steps"]?.list {
+            json["steps"] = .array(list.map { c in
+                var c = c
+                guard let s = c["step"]?.text else { return c }
+                func plain(_ t: String?) -> String? { t?.lowercased().trimmingCharacters(in: .whitespaces) }
+                let named = recipe.steps.filter { plain($0.name) == plain(s) }
+                let found = recipe.steps.first { $0.id == UUID(uuidString: given[s] ?? s) } ?? Int(s).flatMap { recipe.steps.indices.contains($0 - 1) ? recipe.steps[$0 - 1] : nil }
+                    // A pour and the wait after it may share a name. What is changed says which is meant.
+                    ?? (named.count > 1 ? named.first { ($0.kind == .pour) == (c["target"] != nil || c["flow"] != nil || c["height"] != nil) } : named.first)
+                if let found { c["step"] = .string(found.id.uuidString) } else { lost.append(s) }
+                return c
+            })
+        }
+        issues += lost.map { Issue(.problem, "\(place), steps", "“\($0)” isn't a step of “\(recipe.name)”") }
+        guard lost.isEmpty, let v = try? JSON.decoder().decode(Variation.self, from: json.data()) else { if lost.isEmpty { issues.append(Issue(.problem, place, "couldn't be read")) }; status = .invalid; choice = .skip; return }
+        let whole = recipe.with(v)
+        for problem in whole.problems() where !recipe.problems().contains(problem) { issues.append(Issue(.warning, place, problem)) }
+        item = v; title = v.title; candidates = []
+        differences = recipe.changes(to: whole).map { Comparison.Row(name: $0.name, values: [$0.from, $0.to]) }
+        if v.isPlain { issues.append(Issue(.note, place, "changes nothing in “\(recipe.name)”")) }
+        if status == .needsRecipe { status = .new; choice = .add }
     }
 }
 
@@ -255,6 +302,7 @@ private struct Reader {
             json = json.map { keepPictures(complete($0, shape), at: place, &pictureIssues) }
             checked.append((kind, json, checker.issues + pictureIssues, place, raw))
         }
+        splitAccessories(&checked)
         let all = checked.compactMap { c in c.json.map { (kind: c.kind, json: $0) } }
         for (i, c) in checked.enumerated() {
             var issues = c.issues
@@ -263,10 +311,16 @@ private struct Reader {
             var item: (any Item)?
             if !bad {
                 json = join(json, kind: c.kind, all: all, at: c.place, &issues)
-                do { item = try decode(json, c.kind) } catch { issues.append(Issue(.problem, c.place, "couldn't be read: \(Self.say(error))")) }
+                // A variation names steps of a recipe that has to be found first.
+                if c.kind != .variation { do { item = try decode(json, c.kind) } catch { issues.append(Issue(.problem, c.place, "couldn't be read: \(Self.say(error))")) } }
             }
             var entry = ImportPlan.Entry(id: "\(c.kind.rawValue)-\(i)", kind: c.kind, title: item?.title ?? c.raw["name"]?.text ?? c.place, status: .new, issues: issues, choice: .add, differences: [], pictures: [], hasRecording: json["recording"] != nil, item: item, json: json)
-            if let item { judge(&entry, item, at: c.place) } else { entry.status = .invalid; entry.choice = .skip }
+            if c.kind == .variation, !bad {
+                if json["name"]?.text ?? "" == "" { entry.title = json["number"]?.number.map { "day \(Checker.tidy($0))" } ?? json["coffee"]?["name"]?.text ?? "variation" }
+                findRecipe(&entry, all: all, at: c.place)
+            }
+            if entry.status == .needsRecipe || entry.status == .invalid { plan.entries.append(entry); continue }
+            if let item = entry.item { judge(&entry, item, at: c.place) } else { entry.status = .invalid; entry.choice = .skip }
             if entry.status != .invalid, let twin = plan.entries.first(where: { $0.kind == entry.kind && $0.status != .invalid && $0.json["id"] == entry.json["id"] }) {
                 entry.issues.append(Issue(.problem, c.place, "has the same id as “\(twin.title)” in this file")); entry.status = .invalid; entry.choice = .skip
             }
@@ -274,11 +328,44 @@ private struct Reader {
         }
     }
 
+    /// Files of version 1 name a slow feeder and other accessories in words, on the grinder or brewer.
+    private func splitAccessories(_ checked: inout [(kind: ItemKind, json: JSONValue?, issues: [Issue], place: String, raw: JSONValue)]) {
+        func same(_ a: String?, _ b: String) -> Bool { a?.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+        for i in checked.indices {
+            guard var json = checked[i].json, let id = json["id"]?.text, let name = json["name"]?.text else { continue }
+            var words: [(String, Accessory.Use)] = []
+            if checked[i].kind == .grinder, let s = json["slowFeeder"]?.text { words = [(s, .slowFeeder)]; json["slowFeeder"] = nil }
+            if checked[i].kind == .brewer { words = (json["accessories"]?.list ?? []).compactMap(\.text).map { ($0, .other) }; json["accessories"] = nil }
+            guard !words.isEmpty else { continue }
+            checked[i].json = json
+            for (w, use) in words where !w.isEmpty && !library.accessories.contains(where: { same($0.name, w) }) && !checked.contains(where: { $0.kind == .accessory && same($0.json?["name"]?.text, w) }) {
+                var a = Accessory(name: w, use: use); a.goesWith = [Link(id: UUID(uuidString: id), name: name)]; a.isUsual = use == .other
+                if let j = try? Parcel.json(a) { checked.append((.accessory, j, [Issue(.note, "accessory", "was part of “\(name)” in an older file. now it is a thing of its own")], "accessory", j)) }
+            }
+        }
+    }
+
+    /// The recipe a variation changes: the one with its id, or the only one with its name. Otherwise the person is asked.
+    private func findRecipe(_ entry: inout ImportPlan.Entry, all: [(kind: ItemKind, json: JSONValue)], at place: String) {
+        let name = entry.json["base"]?["name"]?.text ?? ""
+        func same(_ a: String) -> Bool { a.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+        let inFile = all.filter { $0.kind == .recipe }.compactMap { try? JSON.decoder().decode(Recipe.self, from: $0.json.data()) }
+        let newest = library.newestRecipes
+        if let id = entry.json["base"]?["id"]?.text.flatMap(UUID.init(uuidString:)), let r = inFile.first(where: { $0.id == id }) ?? library.recipes.first(where: { $0.id == id }) { return entry.settle(over: r, given: given) }
+        let here = inFile.filter { same($0.name) }, there = newest.filter { same($0.name) }
+        let found = here.isEmpty ? there : here
+        if found.count == 1 { entry.json["base"] = .object(["id": .string(found[0].id.uuidString), "name": .string(found[0].name)]); return entry.settle(over: found[0], given: given) }
+        entry.status = .needsRecipe; entry.choice = .skip
+        entry.candidates = (found.isEmpty ? newest : found).map { Link(id: $0.id, name: $0.version > 1 ? "\($0.name), version \($0.version)" : $0.name) }
+        entry.issues.append(Issue(.warning, "\(place), base", found.isEmpty ? "you have no recipe called “\(name)”. say which one it changes" : "you have \(found.count) recipes called “\(name)”. say which one it changes"))
+    }
+
     private mutating func stop(_ text: String) { plan.issues.append(Issue(.problem, "", text)) }
 
     private func guess(_ v: JSONValue) -> ItemKind? {
         guard case .object(let o) = v else { return nil }
         let keys = Set(o.keys.map { $0.lowercased() })
+        if keys.contains("base") { return .variation }
         if keys.contains("steps") || keys.contains("dose") && keys.contains("name") && !keys.contains("started") { return .recipe }
         if keys.contains("started") { return .brew }
         guard keys.contains("name") else { return nil }
@@ -286,6 +373,8 @@ private struct Reader {
         if keys.contains("entries") { return .collection }
         if !keys.isDisjoint(with: ["hardness", "alkalinity", "calcium", "magnesium"]) { return .water }
         if keys.contains("burrs") { return .grinder }
+        if keys.contains("abilities") { return .brewer }
+        if keys.contains("grams") { return .vessel }
         return nil
     }
 
@@ -363,6 +452,9 @@ private struct Reader {
         case .recipe:
             for (key, target) in [("coffee", ItemKind.coffee), ("parent", .recipe)] { if json[key] != nil { json[key] = find(json[key], target, key) } }
             json["setup"] = setup(json["setup"])
+        case .variation:
+            for (key, target) in [("coffee", ItemKind.coffee), ("collection", .collection)] { if json[key] != nil { json[key] = find(json[key], target, key) } }
+            json["setup"] = setup(json["setup"])
         case .collection:
             if let entries = json["entries"]?.list { json["entries"] = .array(entries.map { var e = $0; if e["coffee"] != nil { e["coffee"] = find(e["coffee"], .coffee, "coffee") }; return e }) }
         case .brew:
@@ -410,6 +502,8 @@ private struct Reader {
             if entry.kind != .brew, library[entry.kind].contains(where: { $0.title.compare(item.title, options: .caseInsensitive) == .orderedSame }) { entry.issues.append(Issue(.note, place, "you already have one with this name. this one is added next to it")) }
             return
         }
+        // What a variation changes in its recipe is worth more than what changed in the file.
+        let isVariation = item is Variation
         func bare(_ item: any Item) -> JSONValue? { var v = try? Parcel.json(item); v?["updated"] = nil; v?["created"] = nil; return v }
         if bare(mine) == bare(entry.item ?? item) { entry.status = .identical; entry.choice = .skip; return }
         entry.status = .conflict; entry.choice = .keepBoth
@@ -426,6 +520,9 @@ private struct Reader {
             }
         }
         if let a = mine as? Recipe, let b = entry.item as? Recipe { entry.differences = Comparison.changes(from: a, to: b) }
+        if isVariation, let a = mine as? Variation, let b = entry.item as? Variation, let r = library.recipes.first(where: { $0.id == a.base.id }) {
+            entry.differences = r.with(a).changes(to: r.with(b)).map { Comparison.Row(name: $0.name, values: [$0.from, $0.to]) }
+        }
         if entry.differences.isEmpty { entry.differences = Self.differences(bare(mine), bare(entry.item ?? item)) }
     }
 

@@ -30,6 +30,37 @@ struct StoreTests {
         #expect(try await s.all(Recipe.self).items.isEmpty)
     }
 
+    @Test func `accessories written in words become things of their own, and nothing else changes`() async throws {
+        var g = Seeds.grinders[0], m = Seeds.brewers[1]; g.slowFeeder = "CremaLoop"; m.accessories = ["puck screen"]; m.abilities = nil
+        var brew = Brew(); brew.grinder = g; let recipe = Seeds.recipes[0]
+        do { let old = try Store(url: url, migrations: Array(Store.migrations.prefix(3))); try await old.apply([.save(g), .save(m), .save(brew), .save(recipe), .save(Seeds.grinders[2])]) }
+        let s = try Store(url: url), made = try await s.all(Accessory.self).items
+        #expect(Set(made.map(\.name)) == ["CremaLoop", "puck screen"] && made.allSatisfy { $0.goesWith.count == 1 })
+        #expect(try await s.item(Grinder.self, g.id)?.slowFeeder == nil)
+        #expect(try await s.item(Brew.self, brew.id)?.grinder?.slowFeeder == "CremaLoop")
+        #expect(try await s.item(Recipe.self, recipe.id)?.steps == recipe.steps)
+        #expect(try await s.all(Grinder.self).items.count == 2)
+    }
+
+    /// Real files from phones, when they are there. They are copied first and never written to.
+    @Test func `copies of real libraries open with everything in them`() async throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../build").standardizedFileURL
+        let files = ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []).filter { $0.lastPathComponent.hasPrefix("phone-") }.map { $0.appending(path: "library.sqlite") }.filter { FileManager.default.fileExists(atPath: $0.path) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for f in files {
+            let copy = folder.appending(path: "\(UUID()).sqlite"); try FileManager.default.copyItem(at: f, to: copy)
+            func rows() throws -> [String: Data] { let db = try Database(path: copy.path); return Dictionary(uniqueKeysWithValues: try db.run("SELECT kind || id, json FROM items") { (Database.text($0, 0), Database.blob($0, 1)) }) }
+            let before = try rows()
+            let s = try Store(url: copy)
+            #expect(try await s.all(Recipe.self).unreadable + s.all(Brew.self).unreadable + s.all(Coffee.self).unreadable + s.all(Brewer.self).unreadable + s.all(Grinder.self).unreadable == 0)
+            let after = try rows()
+            for (key, json) in before where !key.hasPrefix("grinder") && !key.hasPrefix("brewer") { #expect(after[key] == json) }
+            #expect(before.keys.allSatisfy { after[$0] != nil })
+            // Reading and writing again loses nothing.
+            for r in try await s.all(Recipe.self).items { #expect(try JSON.encoder().encode(r) == before["recipe" + r.id.uuidString]) }
+        }
+    }
+
     @Test func `a store from the first version is upgraded, with a copy kept`() async throws {
         let coffee = Seeds.coffees[1]
         do { let old = try Store(url: url, migrations: Array(Store.migrations.prefix(1))); try await old.apply([.save(coffee)]) }

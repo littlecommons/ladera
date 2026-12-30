@@ -1,0 +1,171 @@
+import Foundation
+
+/// What an espresso machine lets you set, and what can be measured on it. A brew only asks for what the machine can do.
+public struct Abilities: Codable, Hashable, Sendable {
+    public var setsTemperature = false
+    /// Celsius.
+    public var temperature: Span?
+    public var setsPressure = false
+    /// Bar.
+    public var pressure: Span?
+    /// The pressure is made by hand.
+    public var isLever = false
+    public var setsFlow = false
+    public var setsPreinfusion = false
+    /// Seconds.
+    public var preinfusion: Span?
+    /// A wireless pressure sensor can be put on it.
+    public var takesSensor = false
+    public var hasGauge = false
+    /// Millilitres: the most it can make in one shot.
+    public var most: Double?
+    public init() {}
+    /// A machine nobody has described yet may be able to do anything.
+    public static let unknown: Abilities = { var a = Abilities(); a.setsTemperature = true; a.setsPressure = true; a.setsFlow = true; a.setsPreinfusion = true; a.takesSensor = true; return a }()
+}
+
+public extension Brewer {
+    var isMachine: Bool { use == .espresso }
+    /// What a brew may ask for. Nobody has to describe a machine before using it.
+    var can: Abilities { abilities ?? .unknown }
+
+    /// Why a recipe doesn't suit this machine, in plain words. Empty when it does, or when nobody knows.
+    func misfits(_ r: Recipe) -> [String] {
+        guard isMachine, r.method.weighsBeverage, let a = abilities else { return [] }
+        var out: [String] = []
+        let bars = r.steps.compactMap(\.pressure).flatMap(\.points).map(\.value)
+        if let high = bars.max() {
+            if !a.setsPressure, high < 8 { out.append("it wants \(Words.number(high)) bar, and this machine can't set the pressure") }
+            else if a.setsPressure, let most = a.pressure?.high, high > most + 0.5 { out.append("it wants \(Words.number(high)) bar, and this machine goes to \(Words.number(most))") }
+        }
+        if let y = r.yield, let most = a.most, y > most { out.append("it makes \(Words.number(y)) g, and this machine makes \(Words.number(most)) ml at most") }
+        if a.setsTemperature, let t = r.temperature, let range = a.temperature, !range.contains(t) { out.append("it wants \(Words.number(t)) °C, and this machine goes from \(Words.number(range.low)) to \(Words.number(range.high))") }
+        return out
+    }
+}
+
+/// Something used beside the grinder and the brewer.
+public struct Accessory: Item {
+    public static let kind = ItemKind.accessory
+    public enum Use: String, Codable, CaseIterable, Sendable { case slowFeeder, tdsMeter, colorMeter, puckScreen, distributor, tamper, kettle, other }
+    public var id = UUID()
+    public var name: String
+    public var use: Use = .other
+    public var model: String?
+    /// What its dial is usually set to, such as a slow feeder's speed.
+    public var setting: String?
+    /// Grams of beans each second, for a slow feeder.
+    public var rate: Double?
+    public var rateIsMeasured = false
+    /// What a color meter's numbers mean, such as "Agtron Gourmet".
+    public var scale: String?
+    /// The grinder or brewer it belongs to.
+    public var goesWith: [Link] = []
+    /// It is used for every brew with those.
+    public var isUsual = false
+    public var notes: String?
+    public var created = Date.now
+    public var updated = Date.now
+    public var archived: Date?
+    public init(name: String, use: Use = .other) { self.name = name; self.use = use }
+    public var title: String { name }
+}
+
+/// An accessory as one brew used it.
+public struct UsedAccessory: Codable, Hashable, Sendable {
+    public var id: UUID?
+    public var name: String
+    public var use: Accessory.Use = .other
+    public var setting: String?
+    public init(id: UUID? = nil, name: String, use: Accessory.Use = .other, setting: String? = nil) { self.id = id; self.name = name; self.use = use; self.setting = setting }
+    public init(_ a: Accessory) { self.init(id: a.id, name: a.name, use: a.use, setting: a.setting) }
+    public var words: String { setting.map { "\(name), \($0)" } ?? name }
+}
+
+public extension SlowFeeding {
+    init(_ a: Accessory) { self.init(feeder: a.name, setting: a.setting, rate: a.rate); rateIsMeasured = a.rateIsMeasured }
+    var words: String {
+        let t = [feeder, setting, rate.map { Words.number($0, 2) + " g/s" }].compactMap { $0 }.joined(separator: ", ")
+        return t.isEmpty ? "yes" : t
+    }
+}
+
+/// A server, cup or anything else whose empty weight is known, so what is in it can be weighed.
+public struct Vessel: Item {
+    public static let kind = ItemKind.vessel
+    public enum Use: String, Codable, CaseIterable, Sendable { case server, cup, brewer, portafilter, other }
+    public var id = UUID()
+    public var name: String
+    public var use: Use = .server
+    /// Empty and dry.
+    public var grams: Double
+    /// Read from a scale by the app. False when it was typed.
+    public var isWeighed = false
+    public var notes: String?
+    public var created = Date.now
+    public var updated = Date.now
+    public var archived: Date?
+    public init(name: String, use: Use = .server, grams: Double) { self.name = name; self.use = use; self.grams = grams }
+    public var title: String { name }
+}
+
+/// How the coffee in the cup was weighed: the full vessel, less the empty one.
+public struct CupWeight: Codable, Hashable, Sendable {
+    public var vessel: Link?
+    /// Grams.
+    public var full, empty: Double
+    public init(vessel: Link? = nil, full: Double, empty: Double) { self.vessel = vessel; self.full = full; self.empty = empty }
+
+    public enum Doubt: Hashable, Sendable {
+        /// Less on the scale than the vessel alone weighs.
+        case lighterThanEmpty
+        case nothing
+        /// More coffee than water went in. The brewer may still be on top.
+        case moreThanWater
+        /// Nearly all of the water. A bed of coffee always keeps some.
+        case almostAllWater
+    }
+    public var beverage: Double { full - empty }
+    /// What can't be right about it. The first two never become a result.
+    public func doubt(water: Double?, dose: Double?) -> Doubt? {
+        if beverage < -0.5 { return .lighterThanEmpty }
+        if beverage < 1 { return .nothing }
+        if let water, water > 0 {
+            if beverage > water + 0.5 { return .moreThanWater }
+            if let dose, beverage > water - dose * 0.8 { return .almostAllWater }
+        }
+        return nil
+    }
+}
+
+/// How dark a roast is, as one meter saw it. The number means nothing without the rest.
+public struct RoastColor: Codable, Hashable, Sendable {
+    public var value: Double
+    public var scale: String?
+    /// Measured on ground coffee, not on whole beans.
+    public var isGround = false
+    public var meter: Link?
+    public init(value: Double, scale: String? = nil, isGround: Bool = false, meter: Link? = nil) { self.value = value; self.scale = scale; self.isGround = isGround; self.meter = meter }
+}
+
+/// Before accessories were things of their own, a grinder and a brewer named them in words.
+public enum AccessoryWords {
+    /// Takes the words out of a grinder or brewer, and gives back the accessories they stand for.
+    public static func split(_ g: inout Grinder, known: [Accessory]) -> Accessory? {
+        guard let name = g.slowFeeder?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+        g.slowFeeder = nil
+        return made(name, .slowFeeder, with: Link(id: g.id, name: g.name), usual: false, known: known)
+    }
+    public static func split(_ b: inout Brewer, known: [Accessory]) -> [Accessory] {
+        let names = b.accessories.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        b.accessories = []
+        var known = known
+        return names.map { n in let a = made(n, .other, with: Link(id: b.id, name: b.name), usual: true, known: known); known.removeAll { $0.id == a.id }; known.append(a); return a }
+    }
+    private static func made(_ name: String, _ use: Accessory.Use, with thing: Link, usual: Bool, known: [Accessory]) -> Accessory {
+        var a = known.first { $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame } ?? Accessory(name: name, use: use)
+        if !a.goesWith.contains(where: { $0.id == thing.id }) { a.goesWith.append(thing) }
+        a.isUsual = a.isUsual || usual
+        return a
+    }
+}

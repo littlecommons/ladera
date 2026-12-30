@@ -1,0 +1,254 @@
+import Foundation
+
+/// A recipe with small changes, for one coffee or one day of a calendar. It keeps only what differs, so it stays
+/// under its recipe instead of becoming another one. What the recipe says elsewhere holds for it too, also later.
+public struct Variation: Item {
+    public static let kind = ItemKind.variation
+    public var id = UUID()
+    /// May be empty. Then the day or the coffee names it.
+    public var name = ""
+    /// The recipe it changes.
+    public var base: Link
+    public var coffee: Link?
+    /// A calendar, and the day in it.
+    public var collection: Link?
+    public var number: Int?
+    public var dose, water, yield, temperature: Double?
+    public var time: Span?
+    /// Only what is different.
+    public var setup = Setup()
+    public var steps: [StepChange] = []
+    /// All the steps, when they differ by more than their values. They replace the recipe's.
+    public var ownSteps: [Step] = []
+    public var source: Source?
+    public var notes: String?
+    public var created = Date.now
+    public var updated = Date.now
+    public var archived: Date?
+
+    public init(of recipe: Recipe) { base = Link(id: recipe.id, name: recipe.name) }
+    public init(base: Link) { self.base = base }
+    public var title: String { name.isEmpty ? number.map { "day \($0)" } ?? coffee?.name ?? "variation" : name }
+    /// It says the same as its recipe.
+    public var isPlain: Bool { dose == nil && water == nil && yield == nil && temperature == nil && time == nil && setup == Setup() && steps.isEmpty && ownSteps.isEmpty }
+}
+
+/// What is different about one step of the recipe.
+public struct StepChange: Codable, Hashable, Sendable {
+    /// The id of the step.
+    public var step: UUID
+    /// The step is left out. A swirl or stir becomes a wait of the same length, so everything after it keeps its time.
+    public var skip = false
+    public var name: String?
+    public var start, duration, target: Double?
+    public var flow: FlowTarget?
+    public var style: String?
+    public var height: Span?
+    public var action: Step.Action?
+    public var strength: Step.Strength?
+    public var pressure, flowCurve: Curve?
+    public var lever: String?
+    public var advance: Step.Advance?
+    public var advancePressure: Double?
+    public var note: String?
+    public init(_ step: UUID) { self.step = step }
+    var isEmpty: Bool { self == StepChange(step) }
+
+    /// Everything but the times.
+    func apply(to s: inout Step) {
+        s.name = name ?? s.name; s.target = target ?? s.target; s.flow = flow ?? s.flow; s.style = style ?? s.style; s.height = height ?? s.height
+        s.action = action ?? s.action; s.strength = strength ?? s.strength; s.pressure = pressure ?? s.pressure; s.flowCurve = flowCurve ?? s.flowCurve
+        s.lever = lever ?? s.lever; s.advance = advance ?? s.advance; s.advancePressure = advancePressure ?? s.advancePressure; s.note = note ?? s.note
+    }
+}
+
+private func tenth(_ v: Double) -> Double { (v * 10).rounded() / 10 }
+
+public extension Recipe {
+    /// The whole recipe with a variation's changes in it, ready to be followed. It keeps the recipe's id and name.
+    func with(_ v: Variation) -> Recipe {
+        var r = self
+        if let c = v.coffee { r.coffee = c }
+        if let out = method.weighsBeverage ? v.yield : (water == nil ? v.yield ?? v.water : v.water) { r = r.scaled(to: out) }
+        if !method.weighsBeverage, water != nil, let y = v.yield { r.yield = y }
+        r.dose = v.dose ?? r.dose; r.temperature = v.temperature ?? r.temperature
+        r.setup = Setup(filling: v.setup, from: r.setup)
+        var late = 0.0
+        if !v.ownSteps.isEmpty { r.steps = v.ownSteps }
+        else if !v.steps.isEmpty {
+            let changes = Dictionary(v.steps.map { ($0.step, $0) }, uniquingKeysWith: { $1 })
+            r.steps = r.steps.compactMap { old in
+                var s = old
+                let c = changes[old.id]
+                c?.apply(to: &s)
+                // A longer wait moves everything after it, unless the variation says when that begins.
+                if let start = c?.start { if let was = old.start { late = start - was }; s.start = start } else if let was = old.start { s.start = tenth(was + late) }
+                if let length = c?.duration { if let was = old.duration { late += length - was }; s.duration = length }
+                guard c?.skip == true else { return s }
+                guard s.kind == .handsOn else { late -= s.duration ?? 0; return nil }
+                var rest = Step(.wait, start: s.start, duration: s.duration); rest.id = s.id
+                return rest
+            }
+        }
+        if let t = v.time { r.time = t } else if abs(late) >= 0.5, let t = r.time { r.time = Span(max(t.low + late.rounded(), 0), max(t.high + late.rounded(), 0)) }
+        return r
+    }
+
+    /// A recipe of its own, made from a variation. Nothing ties it to the old one but where it says it came from.
+    func own(from v: Variation) -> Recipe {
+        var r = with(v)
+        r.id = UUID(); r.name = "\(name), \(v.title)"; r.version = 1; r.parent = nil; r.favorite = false
+        r.validated = false; r.validationNote = nil; r.archived = nil; r.created = .now; r.updated = .now
+        r.changes = "made from a variation of \(name)"; if let s = v.source { r.source = s }
+        r.steps = r.steps.map { var s = $0; s.id = UUID(); return s }
+        return r
+    }
+}
+
+public extension Variation {
+    /// Takes in a complete recipe that someone changed, and keeps only what isn't in the recipe underneath.
+    mutating func take(_ new: Recipe, over base: Recipe) {
+        dose = new.dose == base.dose ? nil : new.dose
+        temperature = new.temperature == base.temperature ? nil : new.temperature
+        water = new.water == base.water ? nil : new.water
+        yield = new.yield == base.yield ? nil : new.yield
+        setup = new.setup.different(from: base.setup)
+        if new.coffee != base.coffee { coffee = new.coffee }
+        time = nil; steps = []; ownSteps = []
+        let plain = base.with(self)
+        if plain.steps != new.steps {
+            if plain.steps.map(\.id) == new.steps.map(\.id), plain.steps.map(\.kind) == new.steps.map(\.kind) {
+                var late = 0.0
+                for (old, s) in zip(plain.steps, new.steps) {
+                    var c = StepChange(old.id)
+                    func own<T: Equatable>(_ a: T?, _ b: T?) -> T? { a == b ? nil : b }
+                    c.name = own(old.name, s.name); c.target = own(old.target, s.target); c.flow = own(old.flow, s.flow); c.style = own(old.style, s.style); c.height = own(old.height, s.height)
+                    c.action = own(old.action, s.action); c.strength = own(old.strength, s.strength); c.pressure = own(old.pressure, s.pressure); c.flowCurve = own(old.flowCurve, s.flowCurve)
+                    c.lever = own(old.lever, s.lever); c.advance = own(old.advance, s.advance); c.advancePressure = own(old.advancePressure, s.advancePressure); c.note = own(old.note, s.note)
+                    if old.start.map({ tenth($0 + late) }) != s.start { c.start = s.start; if let was = old.start, let now = s.start { late = now - was } }
+                    if old.duration != s.duration { c.duration = s.duration; if let was = old.duration, let now = s.duration { late += now - was } }
+                    if !c.isEmpty { steps.append(c) }
+                }
+            }
+            // Something was added, removed, moved or emptied. Then the steps are kept whole.
+            if base.with(self).steps != new.steps { steps = []; ownSteps = new.steps }
+        }
+        if base.with(self).time != new.time { time = new.time }
+    }
+
+    /// The same changes on a newer version of the recipe, whose steps have other ids.
+    func moved(from old: Recipe, to new: Recipe) -> Variation {
+        var v = self
+        v.base = Link(id: new.id, name: new.name)
+        guard !steps.isEmpty else { return v }
+        let known = Dictionary(old.steps.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let mapped = steps.compactMap { c -> StepChange? in
+            guard let i = known[c.step], new.steps.indices.contains(i), new.steps[i].kind == old.steps[i].kind, new.steps.count == old.steps.count else { return nil }
+            var c = c; c.step = new.steps[i].id; return c
+        }
+        if mapped.count == steps.count { v.steps = mapped } else { v.steps = []; v.ownSteps = old.with(self).steps }
+        return v
+    }
+}
+
+/// One value that isn't what the recipe says, in words. A brew keeps these, so it can say what was changed even
+/// when the recipe is gone.
+public struct FieldChange: Codable, Hashable, Identifiable, Sendable {
+    public var name: String
+    public var from, to: String?
+    public init(_ name: String, from: String?, to: String?) { self.name = name; self.from = from; self.to = to }
+    public var id: String { name }
+    /// A few words that stand on their own: "96 °C", "grind 56", "bloom to 50 g".
+    public var short: String {
+        guard let to else { return "no \(name)" }
+        return ["temperature", "coffee", "water", "in the cup"].contains(name) ? name == "temperature" ? to : name == "in the cup" ? "\(to) in the cup" : "\(to) \(name)" : "\(name) \(to)"
+    }
+}
+
+public extension Recipe {
+    /// Everything someone following it would notice, value by value.
+    func changes(to new: Recipe) -> [FieldChange] {
+        func n(_ v: Double?, _ unit: String, _ digits: Int = 1) -> String? { v.map { Words.number($0, digits) + (unit.isEmpty ? "" : " " + unit) } }
+        var out: [FieldChange] = []
+        func add(_ name: String, _ a: String?, _ b: String?) { if a != b { out.append(FieldChange(name, from: a, to: b)) } }
+        add("coffee", n(dose, "g"), n(new.dose, "g"))
+        add("water", n(water, "g"), n(new.water, "g")); add("in the cup", n(yield, "g"), n(new.yield, "g"))
+        add("temperature", n(temperature, "°C"), n(new.temperature, "°C"))
+        out += setup.changes(to: new.setup)
+        guard steps.map(\.kind) == new.steps.map(\.kind) else { add("steps", "\(steps.count)", "\(new.steps.count), changed"); return out }
+        var late = 0.0, pours = 0
+        // With another amount every pour changes along. That is one change, not five.
+        let same = new.output.map { scaled(to: $0) }.flatMap { $0.steps.count == steps.count ? $0 : nil } ?? self
+        for (i, (a, b)) in zip(same.steps, new.steps).enumerated() {
+            if a.kind == .pour { pours += 1 }
+            let before = steps[..<i].last { $0.kind == .pour }?.name
+            let label = switch a.kind {
+            case .pour: a.name ?? "pour \(pours)"
+            case .wait: (a.name ?? before).map { "\($0) wait" } ?? "wait"
+            case .handsOn: a.name ?? "swirl"
+            case .drawdown: "drawdown"
+            case .stage: a.name ?? "stage \(i + 1)"
+            }
+            func step(_ x: String?, _ y: String?, _ what: String = "") { if x != y { out.append(FieldChange(what.isEmpty ? label : "\(label) \(what)", from: x, to: y)) } }
+            step(a.name, b.name, "name")
+            step(n(a.target, "g"), n(b.target, "g"), "to")
+            if a.kind != .drawdown, a.start.map({ tenth($0 + late) }) != b.start { step(a.start.map(Words.clock), b.start.map(Words.clock), "at"); if let x = a.start, let y = b.start { late = y - x } }
+            step(n(a.duration, "s"), n(b.duration, "s")); if let x = a.duration, let y = b.duration { late += y - x }
+            step(a.flow.map { n($0.target, "g/s")! }, b.flow.map { n($0.target, "g/s")! }, "flow")
+            step(a.height.map { "\(n($0.low, "")!)–\(n($0.high, "cm")!)" }, b.height.map { "\(n($0.low, "")!)–\(n($0.high, "cm")!)" }, "height")
+            func curve(_ c: Curve?, _ unit: String) -> String? { c.map { $0.points.map { n($0.value, "")! }.joined(separator: " to ") + " " + unit } }
+            step(curve(a.pressure, "bar"), curve(b.pressure, "bar"), "pressure"); step(curve(a.flowCurve, "g/s"), curve(b.flowCurve, "g/s"), "flow in the cup")
+            step([a.strength?.rawValue, a.action?.rawValue].compactMap { $0 }.joined(separator: " "), [b.strength?.rawValue, b.action?.rawValue].compactMap { $0 }.joined(separator: " "), "how")
+            step(a.style, b.style, "style"); step(a.lever, b.lever, "lever"); step(a.advance?.rawValue, b.advance?.rawValue, "ends"); step(a.note, b.note, "note")
+        }
+        return out
+    }
+}
+
+public extension Setup {
+    /// Only what `other` doesn't already say.
+    func different(from other: Setup) -> Setup {
+        var s = Setup()
+        func own<T: Equatable>(_ a: T?, _ b: T?) -> T? { a == b ? nil : a }
+        s.brewer = own(brewer, other.brewer); s.filter = own(filter, other.filter); s.grinder = own(grinder, other.grinder); s.burrs = own(burrs, other.burrs)
+        s.grind = own(grind, other.grind); s.speed = own(speed, other.speed); s.slowFeeding = own(slowFeeding, other.slowFeeding); s.water = own(water, other.water)
+        s.preinfusion = own(preinfusion, other.preinfusion); s.pressure = own(pressure, other.pressure)
+        s.accessories = accessories == other.accessories ? [] : accessories
+        return s
+    }
+
+    func changes(to new: Setup) -> [FieldChange] {
+        func n(_ v: Double?, _ unit: String, _ digits: Int = 1) -> String? { v.map { Words.number($0, digits) + " " + unit } }
+        let rows: [(String, String?, String?)] = [
+            ("grind", grind, new.grind), ("grinder", grinder?.name, new.grinder?.name), ("burrs", burrs, new.burrs), ("speed", n(speed, "rpm", 0), n(new.speed, "rpm", 0)),
+            ("slow feeding", slowFeeding?.words, new.slowFeeding?.words), ("pre-infusion", n(preinfusion, "s"), n(new.preinfusion, "s")), ("pressure", n(pressure, "bar"), n(new.pressure, "bar")),
+            ("brewer", brewer?.name, new.brewer?.name), ("filter", filter, new.filter), ("water profile", water?.name, new.water?.name),
+            ("also used", accessories.isEmpty ? nil : accessories.map(\.words).joined(separator: ", "), new.accessories.isEmpty ? nil : new.accessories.map(\.words).joined(separator: ", ")),
+        ]
+        return rows.filter { $0.1 != $0.2 }.map { FieldChange($0.0, from: $0.1, to: $0.2) }
+    }
+}
+
+/// Numbers in sentences the Kit writes itself.
+enum Words {
+    static func number(_ v: Double, _ digits: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
+    static func clock(_ s: Double) -> String { let t = Int(s.rounded()); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
+}
+
+public extension Brew {
+    /// What this brew did differently from its recipe: what a variation or another amount changed, and then what was
+    /// set for this brew alone. Empty when the recipe was followed, or when there was none.
+    var differences: [FieldChange] {
+        guard let r = recipe else { return [] }
+        var mine = changes
+        func add(_ c: FieldChange) {
+            // The value the recipe itself had stays the one it is compared with.
+            if let i = mine.firstIndex(where: { $0.name == c.name }) { mine[i].to = c.to } else { mine.append(c) }
+        }
+        if let dose, abs(dose - r.dose) >= 0.25 { add(FieldChange("coffee", from: Words.number(r.dose) + " g", to: Words.number(dose) + " g")) }
+        if let temperature, temperature != r.temperature { add(FieldChange("temperature", from: r.temperature.map { Words.number($0) + " °C" }, to: Words.number(temperature) + " °C")) }
+        // Only settings somebody wrote down. A brew that names its equipment where the recipe names none hasn't changed it.
+        for c in r.setup.changes(to: Setup(filling: setup, from: r.setup)) where c.from != nil || ["speed", "slow feeding"].contains(c.name) { add(c) }
+        return mine.filter { $0.from != $0.to }
+    }
+}

@@ -11,7 +11,7 @@ public enum Seeds {
     public static var grinders: [Grinder] {
         func df83v(_ n: Int, _ burrs: String) -> Grinder {
             var g = Grinder(name: "DF83V, \(burrs)"); g.id = id(n); g.model = "DF83V"; g.burrs = burrs
-            g.burrDiameter = 83; g.adjustableSpeed = true; g.slowFeeder = "CremaLoop Slow Feeder Pro V1"; return g
+            g.burrDiameter = 83; g.adjustableSpeed = true; return g
         }
         var zp6 = Grinder(name: "1Zpresso ZP6 Special"); zp6.id = id(12); zp6.model = "1Zpresso ZP6 Special"
         return [df83v(10, "SSP MP"), df83v(11, "SSP Labcast V3"), zp6]
@@ -20,7 +20,20 @@ public enum Seeds {
     public static var brewers: [Brewer] {
         var v60 = Brewer(name: "Hario V60, plastic", use: .filter); v60.id = id(20); v60.model = "Hario V60"; v60.material = "plastic"
         var flair = Brewer(name: "Flair 58 Plus 2", use: .espresso); flair.id = id(21); flair.model = "Flair 58 Plus 2"
+        var can = Abilities(); can.setsTemperature = true; can.temperature = Span(85, 95); can.setsPressure = true; can.isLever = true; can.setsPreinfusion = true; can.takesSensor = true; can.hasGauge = true; can.most = 120; flair.abilities = can
         return [v60, flair]
+    }
+
+    public static var accessories: [Accessory] {
+        var feeder = Accessory(name: "CremaLoop", use: .slowFeeder); feeder.id = id(50); feeder.model = "Slow Feeder Pro V1"; feeder.setting = "4"; feeder.goesWith = [Link(id: id(10), name: "DF83V, SSP MP")]
+        var screen = Accessory(name: "puck screen", use: .puckScreen); screen.id = id(51); screen.goesWith = [Link(id: id(21), name: "Flair 58 Plus 2")]; screen.isUsual = true
+        var meter = Accessory(name: "strength meter", use: .tdsMeter); meter.id = id(52)
+        return [feeder, screen, meter]
+    }
+    public static var vessels: [Vessel] {
+        var server = Vessel(name: "glass server", grams: 402); server.id = id(60)
+        var cup = Vessel(name: "blue cup", use: .cup, grams: 311.5); cup.id = id(61)
+        return [server, cup]
     }
 
     public static var waters: [Water] {

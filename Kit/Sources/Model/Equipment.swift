@@ -14,6 +14,7 @@ public struct Grinder: Item {
     public var adjustableSpeed = false
     /// Revolutions per minute.
     public var speedRange: Span?
+    /// Only in files and brews from before accessories were things of their own.
     public var slowFeeder: String?
     public var notes: String?
     public var created = Date.now
@@ -23,6 +24,7 @@ public struct Grinder: Item {
     public var title: String { name }
 }
 
+/// A dripper, or an espresso machine when it is for espresso.
 public struct Brewer: Item {
     public static let kind = ItemKind.brewer
     public enum Use: String, Codable, CaseIterable, Sendable { case filter, espresso, other }
@@ -30,6 +32,9 @@ public struct Brewer: Item {
     public var name: String
     public var use: Use = .filter
     public var model, material, size, filter, basket: String?
+    /// What a machine can do. Nil until somebody said so.
+    public var abilities: Abilities?
+    /// Only in files and brews from before accessories were things of their own.
     public var accessories: [String] = []
     public var notes: String?
     public var created = Date.now
@@ -87,8 +92,10 @@ public struct Collection: Item {
 public struct Device: Item {
     public static let kind = ItemKind.device
     public enum Model: String, Codable, CaseIterable, Sendable {
-        case timemoreDot, bookooUltra, bookooMini, bookooEspressoMonitor
+        case timemoreDot, bookooUltra, bookooMini, bookooEspressoMonitor, difluidR2
         public var measuresPressure: Bool { self == .bookooEspressoMonitor }
+        public var measuresStrength: Bool { self == .difluidR2 }
+        public var weighs: Bool { !measuresPressure && !measuresStrength }
     }
     public var id = UUID()
     public var name: String

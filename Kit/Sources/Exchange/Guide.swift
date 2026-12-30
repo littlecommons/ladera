@@ -4,18 +4,19 @@ import Model
 /// What an assistant needs to know to write a file this app can read. Made from the same description that checks the files.
 public enum AssistantGuide {
     public enum Task: String, CaseIterable, Sendable, Identifiable {
-        case anything, recipe, revision, coffee
+        case anything, recipe, revision, variation, coffee
         public var id: String { rawValue }
         var request: String {
             switch self {
             case .anything: "Help me with my coffee. When I ask for something the app can store, answer with a file in the format below."
             case .recipe: "Write a brew recipe for me as a file in the format below. Ask me about my coffee and equipment first if you don't know them."
             case .revision: "Look at the recipe and brews below. Suggest a better version of the recipe, changing as little as you can, and explain why in “changes”. Send the COMPLETE new recipe, not only what changed. Give it a new “id”, add 1 to “version”, and set “parent” to the id and name of the recipe it comes from."
+            case .variation: "Change one of my recipes a little, for one coffee or one day, without making another recipe of it. Answer with a file in the format below that holds a variation: name the recipe in “base” exactly as I call it, and write only what differs. If you can't tell which recipe I mean, ask me first."
             case .coffee: "Turn what I send you about a coffee (text or a picture of the bag) into a file in the format below. Leave out everything the bag doesn't say."
             }
         }
         var kinds: [ItemKind] {
-            switch self { case .anything: ItemKind.allCases.filter { $0 != .brew && $0 != .device }; case .recipe, .revision: [.recipe]; case .coffee: [.coffee] }
+            switch self { case .anything: ItemKind.allCases.filter { $0 != .brew && $0 != .device }; case .recipe: [.recipe, .variation]; case .revision: [.recipe]; case .variation: [.variation]; case .coffee: [.coffee] }
         }
     }
 
@@ -23,7 +24,7 @@ public enum AssistantGuide {
     ## Rules
 
     1. Answer with one JSON code block holding one object. No comments inside it, no “...”, nothing left for me to fill in.
-    2. It starts with "format": "\(Format.name)" and "version": \(Format.version). Then come lists: coffees, recipes, grinders, brewers, waters, collections. Use only the ones you need.
+    2. It starts with "format": "\(Format.name)" and "version": \(Format.version). Then come lists: coffees, recipes, variations, grinders, brewers, accessories, vessels, waters, collections. Use only the ones you need.
     3. Numbers are plain numbers without units: 15, not "15 g". Units are always grams, seconds, °C, bar, g/s, cm, rpm, mg/L.
     4. A step's "target" is the TOTAL on the scale when the step is done, not what that step adds. In a 240 g pour-over with three pours it could be 50, 150, 240.
     5. In pour-over, weight is water poured. In espresso, weight is beverage in the cup.
@@ -32,6 +33,7 @@ public enum AssistantGuide {
     8. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.
     9. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
     10. A grind setting only means something for one grinder with one burr set. Always name both.
+    11. When I want one of my recipes with small changes, for a coffee or a day of a calendar, write a variation and not another recipe. “base” names my recipe. Everything you leave out stays as the recipe has it. If you aren't sure which recipe I mean, ask.
     """
 
     static let example = """
@@ -86,10 +88,34 @@ public enum AssistantGuide {
     ```
     """
 
+    static let variationExample = """
+    A variation keeps only what differs from a recipe I already have:
+
+    ```json
+    {
+      "format": "\(Format.name)",
+      "version": \(Format.version),
+      "variations": [
+        {
+          "base": { "name": "calendar pour" },
+          "number": 4,
+          "coffee": { "name": "Example Lot 4" },
+          "temperature": 96,
+          "setup": { "grind": "56" },
+          "steps": [ { "step": "3", "duration": 35 } ],
+          "source": { "kind": "ai", "credit": "the assistant's name" },
+          "notes": "hotter and a longer bloom, because it is a light roast"
+        }
+      ]
+    }
+    ```
+    """
+
     /// Text to paste to any assistant, with the person's own items after it when they chose some.
     public static func text(for task: Task, about file: Data? = nil) -> String {
-        var t = task.request + "\n\n" + rules + "\n\n## Example\n\n" + example
-        if task != .coffee { t += "\n\n" + espressoExample }
+        var t = task.request + "\n\n" + rules + "\n\n## Example\n\n" + (task == .variation ? variationExample : example)
+        if task != .coffee, task != .variation { t += "\n\n" + espressoExample }
+        if task == .anything || task == .recipe { t += "\n\n" + variationExample }
         t += "\n\n## Fields\n\nA star means it is required.\n"
         for kind in task.kinds { t += "\n### \(kind.plural)\n\n" + outline(Format.fields(of: kind), 0) }
         if let file, let text = String(data: file, encoding: .utf8) { t += "\n## What I have\n\n```json\n\(text)\n```\n" }
@@ -98,7 +124,7 @@ public enum AssistantGuide {
 
     static func outline(_ fields: [Field], _ depth: Int) -> String {
         let pad = String(repeating: "  ", count: depth)
-        return fields.filter { !["created", "updated", "archived", "analysis"].contains($0.key) }.map { f in
+        return fields.filter { !["created", "updated", "archived", "analysis"].contains($0.key) && !$0.isOld }.map { f in
             var line = "\(pad)- `\(f.key)`\(f.required ? "*" : ""): \(name(f.shape))"
             if !f.note.isEmpty { line += ". \(f.note)" }
             line += "\n"
@@ -133,7 +159,7 @@ public enum AssistantGuide {
         """
         # File format, version \(Format.version)
 
-        Everything the app keeps can leave it and come back: coffees, recipes, brews, grinders, brewers, waters, collections and devices, one at a time, several, or all of it. This page is made from the same description the app checks files with (`Kit/Sources/Exchange/Schema.swift`). The JSON Schema is in [`file-format.schema.json`](file-format.schema.json).
+        Everything the app keeps can leave it and come back: coffees, recipes, variations of recipes, brews, grinders, brewers and espresso machines, accessories, vessels, waters, collections and devices, one at a time, several, or all of it. This page is made from the same description the app checks files with (`Kit/Sources/Exchange/Schema.swift`). The JSON Schema is in [`file-format.schema.json`](file-format.schema.json).
 
         ## The two kinds of file
 
@@ -171,7 +197,17 @@ public enum AssistantGuide {
 
         ## Changes between versions
 
-        Version 1 is the first. A later version will always be able to read files from this one.
+        Version 1 was the first. The app still reads its files, and a later version always will.
+
+        Version 2 added variations, accessories, vessels with their empty weight, what an espresso machine can do, roast color, the target ratio of a brew without a recipe, and how the coffee in the cup and its strength were measured. A grinder's `slowFeeder` and a brewer's `accessories` from version 1 become accessories when they are read. An app that only knows version 1 refuses these files with a message and changes nothing.
+
+        ## Variations
+
+        - A variation belongs to a recipe, its `base`, and holds only what differs. The recipe's other values hold for it too, also when the recipe is corrected later.
+        - `water` or `yield` alone change every pour in proportion. `steps` then changes single steps on top of that.
+        - A step whose `duration` changes moves the steps after it, unless they say their own `start`.
+        - When `base` names no recipe, or several, the app asks which one it is before anything can be saved.
+        - A brew made with one holds the whole recipe as it was followed, so later changes never reach it.
 
         \(rules)
 
@@ -180,6 +216,8 @@ public enum AssistantGuide {
         \(example)
 
         \(espressoExample)
+
+        \(variationExample)
 
         ## Fields
 
