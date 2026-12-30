@@ -17,7 +17,7 @@ import SwiftUI
     struct Notice: Identifiable { let id = UUID(); var text: String; var undo: [Change] }
 
     @ObservationIgnored private var store: Store?
-    @ObservationIgnored private let thumbnails = NSCache<NSString, UIImage>()
+    @ObservationIgnored private let thumbnails = NSCache<NSString, ShownPicture>()
     private let log = Logger(subsystem: "coffee", category: "library")
 
     nonisolated static var folder: URL { URL.applicationSupportDirectory.appending(path: "Coffee") }
@@ -130,11 +130,11 @@ import SwiftUI
     func pictureData(_ id: UUID, fresh: [UUID: Data] = [:]) async -> Data? { if let d = fresh[id] { return d }; return try? await store?.picture(id) }
 
     /// The part of a picture a place shows, no larger than it is shown there.
-    func picture(_ p: Picture, side: CGFloat, shape: Double = 1, fresh: Data? = nil) async -> UIImage? {
+    func picture(_ p: Picture, side: CGFloat, shape: Double = 1, fresh: Data? = nil) async -> ShownPicture? {
         let key = "\(p.id)-\(Int(side))-\(shape)-\(p.frame.map { "\($0.x) \($0.y) \($0.side) \($0.turns)" } ?? "")" as NSString
         if let known = thumbnails.object(forKey: key) { return known }
         guard let data = await pictureData(p.id, fresh: fresh.map { [p.id: $0] } ?? [:]) else { return nil }
-        let small = await Task.detached { Pictures.cut(data, to: p.frame, shape: shape, pixels: Int(side * 3)).map { UIImage(cgImage: $0) } }.value
+        let small = await Task.detached { Pictures.cut(data, to: p.frame, shape: shape, pixels: Int(side * 3)).map { ShownPicture(image: UIImage(cgImage: $0.image), light: $0.light) } }.value
         if let small { thumbnails.setObject(small, forKey: key) }
         return small
     }

@@ -24,15 +24,20 @@ struct FramingScreen: View {
     @State private var image: UIImage?
     @State private var frame = Picture.Frame(x: 0, y: 0, side: 1)
     @State private var hasFailed = false
+    /// How light it is, when its background is see-through. It may then be smaller than the window.
+    @State private var light: Double?
+    /// Where an untouched picture starts, before any turn.
+    @State private var start = Picture.Frame(x: 0, y: 0, side: 1)
 
+    private var isCutOut: Bool { light != nil }
     private var one: Framing.One { framing.pictures[index] }
     private var isLast: Bool { index == framing.pictures.count - 1 }
     /// The picture as it stands now, after the quarter turns.
     private var turned: UIImage? { image?.cgImage.map { UIImage(cgImage: $0, scale: 1, orientation: [.up, .right, .down, .left][frame.quarter]) } }
     private var size: CGSize { turned?.size ?? CGSize(width: 1, height: 1) }
-    private var middle: Picture.Frame { .middle(width: size.width, height: size.height) }
+    private var furthest: Double { Picture.Frame.largest(width: size.width, height: size.height, isCutOut: isCutOut) }
     /// As close as it can get before it looks coarse.
-    private var closest: Double { 1 / min(max(min(size.width, size.height) / 256, 2), 8) }
+    private var closest: Double { let short = Double(min(size.width, size.height)); return min(1 / min(max(short / 256, 2), 8), start.side / 2) }
 
     var body: some View {
         NavigationStack {
@@ -58,11 +63,14 @@ struct FramingScreen: View {
         .tint(.ink)
         .task(id: index) {
             let data = one.data; image = nil
-            let read = await Task.detached { UIImage(data: data)?.preparingForDisplay() }.value
-            image = read; hasFailed = read == nil
-            let upright = read?.size ?? CGSize(width: 1, height: 1)
-            frame = one.frame ?? .middle(width: upright.width, height: upright.height)
-            frame = frame.within(size)
+            let read = await Task.detached { () -> (UIImage, Double?, Picture.Frame)? in
+                guard let i = UIImage(data: data)?.preparingForDisplay(), let c = i.cgImage else { return nil }
+                let light = Pictures.isCutOut(c) ? Pictures.light(c) : nil
+                return (i, light, Pictures.start(c, isCutOut: light != nil))
+            }.value
+            image = read?.0; light = read?.1; hasFailed = read == nil
+            start = read?.2 ?? start; frame = one.frame ?? start
+            frame = within(frame)
         }
     }
 
@@ -70,8 +78,9 @@ struct FramingScreen: View {
         GeometryReader { g in
             let window = max(min(g.size.width - 40, g.size.height - 24, 640), 80)
             ZStack {
+                if let light { CutOutTile(light: light).frame(width: window, height: window).clipShape(.rect(cornerRadius: window * 0.12)) }
                 if let turned {
-                    FramedPicture(image: turned, window: window, closest: closest, frame: $frame)
+                    FramedPicture(image: turned, window: window, closest: closest, furthest: furthest, first: start.side, isCutOut: isCutOut, frame: $frame)
                         .accessibilityElement().accessibilityLabel("your picture").accessibilityAddTraits(.isImage).accessibilityValue(words)
                         .accessibilityHint("swipe up or down to zoom. more ways to move it are in the actions.")
                         .accessibilityAdjustableAction { zoom($0 == .increment ? 1.3 : 1 / 1.3) }
@@ -97,8 +106,8 @@ struct FramingScreen: View {
             if isShort { buttons }
             if showsPage, index == 0, let turned {
                 HStack(alignment: .top, spacing: 20) {
-                    FramedPreview(image: turned, frame: frame, shape: 1, words: "in the list")
-                    FramedPreview(image: turned, frame: frame, shape: PictureView.page, words: "on its page")
+                    FramedPreview(image: turned, light: light, frame: frame, shape: 1, words: "in the list")
+                    FramedPreview(image: turned, light: light, frame: frame, shape: PictureView.page, words: "on its page")
                 }
                 .accessibilityHidden(true)
             }
@@ -112,40 +121,40 @@ struct FramingScreen: View {
             .buttonStyle(ChipButton()).disabled(image == nil)
     }
     @ViewBuilder private var zooms: some View {
-        Button("zoom out", systemImage: "minus.magnifyingglass") { zoom(1 / 1.3) }.labelStyle(.iconOnly).disabled(frame.side > 0.999)
+        Button("zoom out", systemImage: "minus.magnifyingglass") { zoom(1 / 1.3) }.labelStyle(.iconOnly).disabled(frame.side > furthest * 0.999)
         Button("zoom in", systemImage: "plus.magnifyingglass") { zoom(1.3) }.labelStyle(.iconOnly).disabled(frame.side < closest * 1.001)
     }
     @ViewBuilder private var others: some View {
         Button("turn", systemImage: "rotate.right") { turn() }
-        Button("start over") { let isUpright = frame.quarter % 2 == 0; frame = .middle(width: isUpright ? size.width : size.height, height: isUpright ? size.height : size.width) }.disabled(isPlain)
+        Button("start over") { frame = start }.disabled(isPlain)
     }
 
-    private var isPlain: Bool { frame.isPlain(width: size.width, height: size.height) }
+    private var isPlain: Bool { frame.isLike(start) }
+    private func within(_ f: Picture.Frame) -> Picture.Frame { f.inside(width: size.width, height: size.height, isCutOut: isCutOut) }
     private func use() { keep(one, frame, isPlain); next() }
     private func next() { if isLast { dismiss() } else { index += 1 } }
 
     /// Closer or further, around what is in the middle of the window.
     private func zoom(_ by: Double) {
-        let side = min(max(frame.side / by, closest), 1), d = (frame.side - side) / 2
-        frame = Picture.Frame(x: frame.x + d, y: frame.y + d, side: side, turns: frame.turns).within(size); say()
+        let side = min(max(frame.side / by, closest), furthest), d = (frame.side - side) / 2
+        frame = within(Picture.Frame(x: frame.x + d, y: frame.y + d, side: side, turns: frame.turns)); say()
     }
-    private func move(_ x: Double, _ y: Double) { frame = Picture.Frame(x: frame.x + x * frame.side * 0.25, y: frame.y + y * frame.side * 0.25, side: frame.side, turns: frame.turns).within(size); say() }
-    private func turn() { frame = frame.turned(width: size.width, height: size.height); say() }
+    private func move(_ x: Double, _ y: Double) { frame = within(Picture.Frame(x: frame.x + x * frame.side * 0.25, y: frame.y + y * frame.side * 0.25, side: frame.side, turns: frame.turns)); say() }
+    private func turn() { frame = frame.turned(width: size.width, height: size.height, isCutOut: isCutOut); say() }
     private func say() { AccessibilityNotification.Announcement(words).post() }
 
-    private var room: (x: Double, y: Double) { let s = max(min(size.width, size.height), 1); return (size.width / s - frame.side, size.height / s - frame.side) }
+    private var room: (x: ClosedRange<Double>, y: ClosedRange<Double>) { Picture.Frame.places(side: frame.side, width: size.width, height: size.height, isCutOut: isCutOut) }
     /// Only the directions with something left to see.
     private var ways: [(name: String, x: Double, y: Double)] {
-        [("left", -1.0, 0.0, frame.x > 0.001), ("right", 1, 0, frame.x < room.x - 0.001), ("top", 0, -1, frame.y > 0.001), ("bottom", 0, 1, frame.y < room.y - 0.001)].filter(\.3).map { ($0.0, $0.1, $0.2) }
+        [("left", -1.0, 0.0, frame.x > room.x.lowerBound + 0.001), ("right", 1, 0, frame.x < room.x.upperBound - 0.001), ("top", 0, -1, frame.y > room.y.lowerBound + 0.001), ("bottom", 0, 1, frame.y < room.y.upperBound - 0.001)].filter(\.3).map { ($0.0, $0.1, $0.2) }
     }
     private var words: String {
-        func part(_ v: Double, _ room: Double, _ low: String, _ high: String) -> String? { room < 0.02 ? nil : v / room < 0.34 ? low : v / room > 0.66 ? high : nil }
+        func part(_ v: Double, _ r: ClosedRange<Double>, _ low: String, _ high: String) -> String? { let all = r.upperBound - r.lowerBound, at = (v - r.lowerBound) / all; return all < 0.02 ? nil : at < 0.34 ? low : at > 0.66 ? high : nil }
+        let zoom = start.side / frame.side
         let place = [part(frame.y, room.y, "top", "bottom"), part(frame.x, room.x, "left", "right")].compactMap { $0 }.joined(separator: " ")
-        return [frame.side > 0.99 ? "not zoomed" : "zoomed \(Say.number(1 / frame.side)) times", place.isEmpty ? "showing the middle" : "showing the \(place)", frame.quarter == 0 ? nil : ["", "turned right", "upside down", "turned left"][frame.quarter]].compactMap { $0 }.joined(separator: ", ")
+        return [abs(zoom - 1) < 0.02 ? "not zoomed" : "\(Say.number(zoom, zoom < 1 ? 2 : 1)) times its first size", place.isEmpty ? "showing the middle" : "showing the \(place)", frame.quarter == 0 ? nil : ["", "turned right", "upside down", "turned left"][frame.quarter]].compactMap { $0 }.joined(separator: ", ")
     }
 }
-
-private extension Picture.Frame { func within(_ s: CGSize) -> Self { inside(width: s.width, height: s.height) } }
 
 /// Everything but a rounded square in the middle.
 nonisolated private struct Window: SwiftUI.Shape {
@@ -157,13 +166,14 @@ nonisolated private struct Window: SwiftUI.Shape {
 
 /// How a place of some shape will show it.
 private struct FramedPreview: View {
-    let image: UIImage, frame: Picture.Frame, shape: Double, words: String
+    let image: UIImage, light: Double?, frame: Picture.Frame, shape: Double, words: String
     private let height = 64.0
     var body: some View {
-        let a = frame.area(shape: shape, width: image.size.width, height: image.size.height), s = height / a.height
+        let a = frame.area(shape: shape, width: image.size.width, height: image.size.height, isCutOut: light != nil), s = height / a.height
         VStack(spacing: 5) {
             Color.clear.frame(width: height * shape, height: height)
                 .overlay(alignment: .topLeading) { Image(uiImage: image).resizable().frame(width: image.size.width * s, height: image.size.height * s).offset(x: -a.minX * s, y: -a.minY * s) }
+                .background { if let light { CutOutTile(light: light) } }
                 .clipShape(.rect(cornerRadius: 10))
             Text(words).font(.footnote).foregroundStyle(.quiet)
         }
@@ -174,11 +184,12 @@ private struct FramedPreview: View {
 private struct FramedPicture: UIViewRepresentable {
     let image: UIImage
     let window: CGFloat
-    let closest: Double
+    let closest, furthest, first: Double
+    let isCutOut: Bool
     @Binding var frame: Picture.Frame
 
     func makeUIView(context: Context) -> Board { let b = Board(); b.moved = { [$frame] in $frame.wrappedValue = $0 }; return b }
-    func updateUIView(_ b: Board, context: Context) { b.moved = { [$frame] in $frame.wrappedValue = $0 }; b.show(image, frame, opening: window, closest: closest) }
+    func updateUIView(_ b: Board, context: Context) { b.moved = { [$frame] in $frame.wrappedValue = $0 }; b.show(image, frame, opening: window, closest: closest, furthest: furthest, first: first, isCutOut: isCutOut) }
 
     final class Board: UIScrollView, UIScrollViewDelegate {
         var moved: (Picture.Frame) -> Void = { _ in }
@@ -186,7 +197,7 @@ private struct FramedPicture: UIViewRepresentable {
         /// The short side of the picture before zooming, in points.
         private let unit = 1000.0
         private var known = Picture.Frame(x: 0, y: 0, side: 1)
-        private var opening = 0.0, closest = 0.5, laid = CGSize.zero, isSetting = false, hasShown = false
+        private var opening = 0.0, closest = 0.5, furthest = 1.0, first = 1.0, isCutOut = false, laid = CGSize.zero, isSetting = false, hasShown = false
 
         init() {
             super.init(frame: .zero)
@@ -197,12 +208,12 @@ private struct FramedPicture: UIViewRepresentable {
         }
         required init?(coder: NSCoder) { nil }
 
-        func show(_ image: UIImage, _ f: Picture.Frame, opening: CGFloat, closest: Double) {
+        func show(_ image: UIImage, _ f: Picture.Frame, opening: CGFloat, closest: Double, furthest: Double, first: Double, isCutOut: Bool) {
             let isTurned = picture.image?.imageOrientation != image.imageOrientation || picture.image?.cgImage !== image.cgImage
-            let hasRoom = self.opening != opening || self.closest != closest
+            let hasRoom = self.opening != opening || self.closest != closest || self.furthest != furthest || self.isCutOut != isCutOut
             guard isTurned || hasRoom || f != known else { return }
             let isMove = !isTurned && !hasRoom && hasShown
-            known = f; self.opening = opening; self.closest = closest
+            known = f; self.opening = opening; self.closest = closest; self.furthest = furthest; self.first = first; self.isCutOut = isCutOut
             if isTurned { picture.image = image }
             place(animated: isMove && !UIAccessibility.isReduceMotionEnabled, resized: isTurned)
         }
@@ -210,6 +221,9 @@ private struct FramedPicture: UIViewRepresentable {
             super.layoutSubviews()
             if bounds.size != laid { laid = bounds.size; place(animated: false, resized: false) }
         }
+        /// The corner of the window.
+        private var edge: CGPoint { CGPoint(x: (bounds.width - opening) / 2, y: (bounds.height - opening) / 2) }
+        private func inside(_ f: Picture.Frame, _ s: CGSize) -> Picture.Frame { f.inside(width: s.width, height: s.height, isCutOut: isCutOut) }
         private func place(animated: Bool, resized: Bool) {
             guard let size = picture.image?.size, bounds.width > 0, opening > 0 else { return }
             hasShown = true; isSetting = true
@@ -220,10 +234,12 @@ private struct FramedPicture: UIViewRepresentable {
                     minimumZoomScale = 0.001; zoomScale = 1
                     picture.frame = CGRect(x: 0, y: 0, width: size.width / short * unit, height: size.height / short * unit); contentSize = picture.frame.size
                 }
-                contentInset = UIEdgeInsets(top: (bounds.height - opening) / 2, left: (bounds.width - opening) / 2, bottom: (bounds.height - opening) / 2, right: (bounds.width - opening) / 2)
-                minimumZoomScale = opening / unit; maximumZoomScale = opening / unit / closest
+                // A photo stops at the edge of the window. A cut-out goes on until its edge is in the middle.
+                let v = isCutOut ? bounds.height / 2 : edge.y, h = isCutOut ? bounds.width / 2 : edge.x
+                contentInset = UIEdgeInsets(top: v, left: h, bottom: v, right: h)
+                minimumZoomScale = opening / unit / furthest; maximumZoomScale = opening / unit / closest
                 zoomScale = opening / unit / known.side
-                contentOffset = CGPoint(x: known.x * unit * zoomScale - contentInset.left, y: known.y * unit * zoomScale - contentInset.top)
+                contentOffset = CGPoint(x: known.x * unit * zoomScale - edge.x, y: known.y * unit * zoomScale - edge.y)
             }
             if animated { UIView.animate(springDuration: 0.35, bounce: 0) { change() } completion: { [weak self] _ in self?.isSetting = false } } else { change(); isSetting = false }
         }
@@ -236,15 +252,15 @@ private struct FramedPicture: UIViewRepresentable {
         /// Pulled too far, it says the nearest place that has picture everywhere, which is where it settles.
         private func tell() {
             guard !isSetting, let size = picture.image?.size, zoomScale > 0 else { return }
-            let s = unit * zoomScale, f = Picture.Frame(x: (contentOffset.x + contentInset.left) / s, y: (contentOffset.y + contentInset.top) / s, side: min(max(opening / s, closest), 1), turns: known.turns).within(size)
+            let s = unit * zoomScale, f = inside(Picture.Frame(x: (contentOffset.x + edge.x) / s, y: (contentOffset.y + edge.y) / s, side: min(max(opening / s, closest), furthest), turns: known.turns), size)
             if f != known { known = f; moved(f) }
         }
         @objc private func tappedTwice(_ t: UITapGestureRecognizer) {
             guard let size = picture.image?.size else { return }
-            let at = t.location(in: picture), f = known, side = f.side < 0.75 ? 1 : max(0.4, closest)
+            let at = t.location(in: picture), f = known, isClose = f.side < first * 0.75, side = isClose ? first : max(first * 0.4, closest)
             // Back out around the middle, closer in around the finger.
-            let x = f.side < 0.75 ? f.x + f.side / 2 : at.x / unit, y = f.side < 0.75 ? f.y + f.side / 2 : at.y / unit
-            known = Picture.Frame(x: x - side / 2, y: y - side / 2, side: side, turns: f.turns).within(size)
+            let x = isClose ? f.x + f.side / 2 : at.x / unit, y = isClose ? f.y + f.side / 2 : at.y / unit
+            known = inside(Picture.Frame(x: x - side / 2, y: y - side / 2, side: side, turns: f.turns), size)
             place(animated: !UIAccessibility.isReduceMotionEnabled, resized: false); moved(known)
         }
     }

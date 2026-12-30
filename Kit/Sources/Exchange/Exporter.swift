@@ -21,11 +21,11 @@ public enum Exporter {
     /// A zip with export.json and the pictures.
     public static func zip(_ parcel: Parcel, readings: Readings = .all, on date: Date = .now) throws -> Data {
         var files = [(name: "export.json", data: try document(parcel, readings: readings, picturesInside: true, on: date).data(pretty: true))]
-        for id in Set(parcel.pictureIDs).sorted(by: { $0.uuidString < $1.uuidString }) { if let data = parcel.pictures[id] { files.append((path(id), data)) } }
+        for id in Set(parcel.pictureIDs).sorted(by: { $0.uuidString < $1.uuidString }) { if let data = parcel.pictures[id] { files.append((path(id, data), data)) } }
         return try Zip.make(files)
     }
 
-    static func path(_ id: UUID) -> String { "pictures/\(id.uuidString.lowercased()).jpg" }
+    static func path(_ id: UUID, _ data: Data) -> String { "pictures/\(id.uuidString.lowercased()).\(Pictures.ending(data))" }
 
     static func document(_ parcel: Parcel, readings: Readings, picturesInside: Bool, on date: Date) throws -> JSONValue {
         var top: [String: JSONValue] = ["format": .string(Format.name), "version": .number(Double(Format.version)), "exported": .string(JSON.string(date)), "conventions": conventions(readings)]
@@ -37,7 +37,7 @@ public enum Exporter {
                     value["pictures"] = .array(pictures.map { p in
                         guard let id = p["id"]?.text.flatMap(UUID.init(uuidString:)) else { return p }
                         var p = p
-                        if picturesInside, parcel.pictures[id] != nil { p["file"] = .string(path(id)) } else { missing += 1 }
+                        if picturesInside, let data = parcel.pictures[id] { p["file"] = .string(path(id, data)) } else { missing += 1 }
                         return p
                     })
                 }

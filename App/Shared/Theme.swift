@@ -12,6 +12,8 @@ nonisolated enum Theme {
     static let quiet = pair(0x55604F, 0xB9B493)
     static let soft = pair(0xD8C67C, 0x4A4926)
     static let paper = pair(0xF9F3DC, 0x171810)
+    /// Behind a cut-out that is too pale or too dark for the field.
+    static let shelf = pair(0xC9B566, 0x7D784E)
     static let onWater = pair(0xF9F3DC, 0x12211E)
     static let alert = pair(0xB93428, 0xFF8A70)
     static let line = pair(0xDDD3AE, 0x3A3A24)

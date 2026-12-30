@@ -55,6 +55,7 @@ public struct Picture: Codable, Hashable, Identifiable, Sendable {
 
     /// A square on a picture. Everything is a part of the picture's short side, from the top left corner after it was turned.
     /// It only says where to look, so it can always be changed. Numbers that make no sense are brought back inside when it is used.
+    /// A normal photo always fills it. A cut-out, a picture whose background is see-through, may be smaller than its frame.
     public struct Frame: Codable, Hashable, Sendable {
         public var x, y, side: Double
         /// Quarter turns to the right.
@@ -68,31 +69,42 @@ public struct Picture: Codable, Hashable, Identifiable, Sendable {
         }
         public var quarter: Int { ((turns % 4) + 4) % 4 }
 
-        /// Moved and sized so that all of it is on the picture.
-        public func inside(width: Double, height: Double) -> Frame {
-            let short = max(min(width, height), 1), s = min(max(side, 0.01), 1)
-            return Frame(x: min(max(x, 0), width / short - s), y: min(max(y, 0), height / short - s), side: s, turns: quarter)
+        /// Around something with this place on the picture (in the turned picture's points), with a little space.
+        public static func around(_ r: CGRect, width: Double, height: Double, turns: Int = 0) -> Frame {
+            let short = max(min(width, height), 1), s = max(r.width, r.height) / short * 1.14
+            return Frame(x: r.midX / short - s / 2, y: r.midY / short - s / 2, side: s, turns: turns).inside(width: width, height: height, isCutOut: true)
+        }
+        /// The largest a frame can be.
+        public static func largest(width: Double, height: Double, isCutOut: Bool) -> Double { isCutOut ? max(width, height) / max(min(width, height), 1) * 1.6 : 1 }
+        /// Where its corner can go. All of it stays on a photo. The middle of it stays on a cut-out.
+        public static func places(side: Double, width: Double, height: Double, isCutOut: Bool) -> (x: ClosedRange<Double>, y: ClosedRange<Double>) {
+            let short = max(min(width, height), 1), w = width / short, h = height / short
+            return isCutOut ? (-side / 2 ... w - side / 2, -side / 2 ... h - side / 2) : (0 ... max(w - side, 0), 0 ... max(h - side, 0))
+        }
+
+        /// Moved and sized so that it makes sense on a picture of this size.
+        public func inside(width: Double, height: Double, isCutOut: Bool = false) -> Frame {
+            let s = min(max(side, 0.01), Self.largest(width: width, height: height, isCutOut: isCutOut)), p = Self.places(side: s, width: width, height: height, isCutOut: isCutOut)
+            return Frame(x: min(max(x, p.x.lowerBound), p.x.upperBound), y: min(max(y, p.y.lowerBound), p.y.upperBound), side: s, turns: quarter)
         }
 
         /// What a place of another shape shows, in the turned picture's own points. A wide place shows more at the sides,
-        /// a tall one more above and below, as far as there is picture. It never has an empty edge.
-        public func area(shape: Double = 1, width: Double, height: Double) -> CGRect {
-            let f = inside(width: width, height: height), short = max(min(width, height), 1), s = f.side * short
+        /// a tall one more above and below, as far as there is picture. A photo never has an empty edge.
+        public func area(shape: Double = 1, width: Double, height: Double, isCutOut: Bool = false) -> CGRect {
+            let f = inside(width: width, height: height, isCutOut: isCutOut), short = max(min(width, height), 1), s = f.side * short
             var w = s * max(shape, 1), h = s * max(1 / shape, 1)
+            if isCutOut { return CGRect(x: (f.x + f.side / 2) * short - w / 2, y: (f.y + f.side / 2) * short - h / 2, width: w, height: h) }
             let fit = min(width / w, height / h, 1); w *= fit; h *= fit
             let x = (f.x + f.side / 2) * short - w / 2, y = (f.y + f.side / 2) * short - h / 2
             return CGRect(x: min(max(x, 0), width - w), y: min(max(y, 0), height - h), width: w, height: h)
         }
 
         /// The same part of the picture after one more quarter turn to the right. Width and height are those before it.
-        public func turned(width: Double, height: Double) -> Frame {
+        public func turned(width: Double, height: Double, isCutOut: Bool = false) -> Frame {
             let short = max(min(width, height), 1)
-            return Frame(x: height / short - y - side, y: x, side: side, turns: quarter + 1).inside(width: height, height: width)
+            return Frame(x: height / short - y - side, y: x, side: side, turns: quarter + 1).inside(width: height, height: width, isCutOut: isCutOut)
         }
-        /// True when it shows what is shown without a frame.
-        public func isPlain(width: Double, height: Double) -> Bool {
-            let m = Self.middle(width: width, height: height)
-            return quarter == 0 && abs(x - m.x) < 0.002 && abs(y - m.y) < 0.002 && abs(side - 1) < 0.002
-        }
+        /// True when it shows the same as another one.
+        public func isLike(_ m: Frame) -> Bool { quarter == m.quarter && abs(x - m.x) < 0.002 && abs(y - m.y) < 0.002 && abs(side - m.side) < 0.002 }
     }
 }

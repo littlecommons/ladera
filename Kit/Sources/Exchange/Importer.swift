@@ -418,7 +418,7 @@ private struct Reader {
             if data == nil, let text = p["data"]?.text { data = Data(base64Encoded: text.split(separator: ",").last.map(String.init) ?? text, options: .ignoreUnknownCharacters) }
             p["file"] = nil; p["data"] = nil
             if let data {
-                if let good = data.starts(with: [0xFF, 0xD8, 0xFF]) && data.count < 6_000_000 && Pictures.isReady(data) ? data : Pictures.prepare(data), let u = UUID(uuidString: id) { plan.pictures[u] = good; kept.append(p) }
+                if let good = Pictures.isReady(data) ? data : Pictures.prepare(data), let u = UUID(uuidString: id) { plan.pictures[u] = good; kept.append(p) }
                 else { issues.append(Issue(.warning, "\(place), pictures", "one picture couldn't be read and is left out")) }
             } else if known.contains(id) { kept.append(p) } else { lost += 1 }
         }

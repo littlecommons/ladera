@@ -67,9 +67,9 @@ nonisolated enum Rehearsals {
         case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
         case "pours": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { PourCorrection(brew: b) }
         case "add": AddEquipment()
-        // Pictures to frame: tall, wide, a panorama, tiny, a tall panorama. "-n 9" is several at once.
+        // Pictures to frame: tall, wide, a panorama, tiny, a tall panorama, and two cut-outs. "-n 9" is several at once.
         case "frame":
-            let all = [CGSize(width: 900, height: 1400), .init(width: 4000, height: 3000), .init(width: 4096, height: 500), .init(width: 60, height: 90), .init(width: 500, height: 4096)].map { Framing.One(id: UUID(), data: Demo.photo($0)) }
+            let all = [CGSize(width: 900, height: 1400), .init(width: 4000, height: 3000), .init(width: 4096, height: 500), .init(width: 60, height: 90), .init(width: 500, height: 4096)].map { Framing.One(id: UUID(), data: Demo.photo($0)) } + [0.08, 0.96].map { Framing.One(id: UUID(), data: Demo.cutOut($0)) }
             FramingScreen(framing: Framing(pictures: n < all.count ? [all[n]] : all, isNew: true), showsPage: has("-page")) { _, f, plain in print("framed", f, plain) }
         case "drawings": DrawingSheet(part: n)
         case "classics": ClassicsScreen()
@@ -102,6 +102,11 @@ nonisolated enum Rehearsals {
         if has("-drawings") {
             for name in ["Hario V60 02", "Hario Switch 03", "Flair 58 Plus 2", "DF83V"] { if let i = (Preset.brewers + Preset.machines + Preset.grinders).first(where: { $0.name == name })?.item { if let b = i as? Brewer { await library.save(b) } else if let g = i as? Grinder { await library.save(g) } } }
             await library.save(Accessory(name: "kettle", use: .kettle)); await library.save(Device(name: "Timemore Dot", model: .timemoreDot))
+        }
+        if has("-cutouts") {
+            // Dark, pale and in between, on whatever is there.
+            for (i, b) in library.parcel.brewers.prefix(3).enumerated() { var b = b; let p = Picture(); b.pictures = [p]; if let d = Pictures.prepare(Demo.cutOut([0.05, 0.97, 0.5][i])) { await library.save(b, pictures: [p.id: d]) } }
+            for (i, c) in library.parcel.coffees.prefix(3).enumerated() { var c = c; let p = Picture(); c.pictures = [p]; if let d = Pictures.prepare(Demo.cutOut([0.05, 0.97, 0.5][i])) { await library.save(c, pictures: [p.id: d]) } }
         }
         if has("-photo") {
             // A made-up photo on one brewer.

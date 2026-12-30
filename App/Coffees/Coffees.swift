@@ -30,7 +30,7 @@ struct CoffeeTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
-                if let first = coffee.pictures.first { PictureView(first) } else { NoPicture(name: coffee.name) }
+                if let first = coffee.pictures.first { PictureView(first, covered: coffee.level == nil ? 0 : 14) } else { NoPicture(name: coffee.name) }
                 if coffee.isFrozen { Image(systemName: "snowflake").font(.subheadline.weight(.bold)).padding(9).background(.paper, in: .circle).padding(10).padding(.trailing, coffee.level == nil ? 0 : 10).accessibilityLabel("frozen") }
             }
             .aspectRatio(1, contentMode: .fit)

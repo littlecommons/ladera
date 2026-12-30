@@ -64,10 +64,10 @@
                   "type": "string"
                 },
                 "frame": {
-                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame",
                   "properties": {
                     "side": {
-                      "maximum": 1,
+                      "maximum": 50,
                       "minimum": 0.01,
                       "type": "number"
                     },
@@ -79,12 +79,12 @@
                     },
                     "x": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     },
                     "y": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     }
                   },
@@ -313,10 +313,10 @@
                   "type": "string"
                 },
                 "frame": {
-                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame",
                   "properties": {
                     "side": {
-                      "maximum": 1,
+                      "maximum": 50,
                       "minimum": 0.01,
                       "type": "number"
                     },
@@ -328,12 +328,12 @@
                     },
                     "x": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     },
                     "y": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     }
                   },
@@ -949,10 +949,10 @@
                   "type": "string"
                 },
                 "frame": {
-                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame",
                   "properties": {
                     "side": {
-                      "maximum": 1,
+                      "maximum": 50,
                       "minimum": 0.01,
                       "type": "number"
                     },
@@ -964,12 +964,12 @@
                     },
                     "x": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     },
                     "y": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     }
                   },
@@ -2318,10 +2318,10 @@
                   "type": "string"
                 },
                 "frame": {
-                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame",
                   "properties": {
                     "side": {
-                      "maximum": 1,
+                      "maximum": 50,
                       "minimum": 0.01,
                       "type": "number"
                     },
@@ -2333,12 +2333,12 @@
                     },
                     "x": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     },
                     "y": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     }
                   },
@@ -2587,10 +2587,10 @@
                   "type": "string"
                 },
                 "frame": {
-                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame",
                   "properties": {
                     "side": {
-                      "maximum": 1,
+                      "maximum": 50,
                       "minimum": 0.01,
                       "type": "number"
                     },
@@ -2602,12 +2602,12 @@
                     },
                     "x": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     },
                     "y": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     }
                   },
@@ -4106,10 +4106,10 @@
                   "type": "string"
                 },
                 "frame": {
-                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame",
                   "properties": {
                     "side": {
-                      "maximum": 1,
+                      "maximum": 50,
                       "minimum": 0.01,
                       "type": "number"
                     },
@@ -4121,12 +4121,12 @@
                     },
                     "x": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     },
                     "y": {
                       "maximum": 100,
-                      "minimum": 0,
+                      "minimum": -20,
                       "type": "number"
                     }
                   },

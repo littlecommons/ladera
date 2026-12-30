@@ -24,6 +24,7 @@ struct PhotoChoice: View {
     @State private var usesCamera = false
     @State private var usesPhotos = false
     @State private var isWorking = false
+    @State private var canPaste = false
     @State private var hasFailed = false
     @State private var framing: Framing?
     /// Set when the photo itself is touched.
@@ -37,6 +38,7 @@ struct PhotoChoice: View {
                 Menu {
                     if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("camera", systemImage: "camera") { usesCamera = true } }
                     Button("photos", systemImage: "photo.on.rectangle") { usesPhotos = true }
+                    if canPaste { Button("paste", systemImage: "doc.on.clipboard") { let d = CopiedPicture.read(); isWorking = true; Task { await open(d) } } }
                 } label: { Label(has ? "another photo" : "use your own photo", systemImage: "camera") }
                     .menuStyle(.button).buttonStyle(ChipButton(rest: Theme.paper)).disabled(isWorking)
                 if has { Button("zoom and move", systemImage: "crop") { reframe() }.buttonStyle(ChipButton(rest: Theme.paper)) }
@@ -45,6 +47,7 @@ struct PhotoChoice: View {
             }
             if hasFailed { Text("that photo couldn't be read. try another one.").font(.footnote).foregroundStyle(.alert) }
         }
+        .watchesCopied($canPaste)
         .photosPicker(isPresented: $usesPhotos, selection: $chosen, matching: .images)
         .onChange(of: chosen) { _, new in
             guard let new else { return }

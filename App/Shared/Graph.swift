@@ -224,6 +224,21 @@ nonisolated struct FlowRow: Layout {
     }
 }
 
+/// A picture as a place shows it.
+nonisolated final class ShownPicture: Sendable {
+    let image: UIImage
+    /// How light a cut-out is. Nil for a photo.
+    let light: Double?
+    init(image: UIImage, light: Double?) { self.image = image; self.light = light }
+}
+
+/// What stands behind a cut-out: the app's own field, unless the thing would vanish in it.
+struct CutOutTile: View {
+    let light: Double
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { scheme == .dark ? (light < 0.3 ? Theme.shelf : Theme.block) : (light > 0.8 ? Theme.shelf : Theme.block) }
+}
+
 /// What a picture's frame shows, cut to the shape of the place.
 struct PictureView: View {
     /// The shape of the large picture on a coffee's page, width by height.
@@ -233,12 +248,14 @@ struct PictureView: View {
     var shape: Double
     /// Chosen a moment ago and not saved yet.
     var fresh: Data?
+    /// Something lies over this much of its right side. A cut-out stays clear of it.
+    var covered: CGFloat
     @Environment(Library.self) private var library
-    @State private var image: UIImage?
-    init(_ picture: Picture, side: CGFloat = 400, shape: Double = 1, fresh: Data? = nil) { self.picture = picture; self.side = side; self.shape = shape; self.fresh = fresh }
+    @State private var shown: ShownPicture?
+    init(_ picture: Picture, side: CGFloat = 400, shape: Double = 1, fresh: Data? = nil, covered: CGFloat = 0) { self.picture = picture; self.side = side; self.shape = shape; self.fresh = fresh; self.covered = covered }
     var body: some View {
-        Color.clear.overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }.clipped()
-            .task(id: picture) { image = await library.picture(picture, side: side, shape: shape, fresh: fresh) }
+        Color.clear.overlay { if let shown { if let l = shown.light { Image(uiImage: shown.image).resizable().scaledToFit().padding(.trailing, covered).frame(maxWidth: .infinity, maxHeight: .infinity).background { CutOutTile(light: l) } } else { Image(uiImage: shown.image).resizable().scaledToFill() } } }.clipped()
+            .task(id: picture) { shown = await library.picture(picture, side: side, shape: shape, fresh: fresh) }
             .accessibilityHidden(true)
     }
 }

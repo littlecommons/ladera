@@ -12,7 +12,7 @@ public enum Zip {
         var out = Data(), directory = Data()
         for file in files {
             let name = Data(file.name.utf8), crc = crc32(file.data)
-            let isPicture = file.name.hasSuffix(".jpg")
+            let isPicture = file.name.hasSuffix(".jpg") || file.name.hasSuffix(".png")
             let packed = isPicture ? nil : (try? (file.data as NSData).compressed(using: .zlib)) as Data?
             let body = packed.map { $0.count < file.data.count ? $0 : file.data } ?? file.data, method: UInt16 = body.count < file.data.count ? 8 : 0
             guard out.count + body.count < limit else { throw ZipError.tooBig }

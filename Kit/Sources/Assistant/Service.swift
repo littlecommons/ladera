@@ -1,3 +1,4 @@
+import Exchange
 import Foundation
 
 /// A place that answers. Nothing here touches the network: a service only writes a request and reads an answer, so
@@ -13,7 +14,7 @@ public struct Talk: Sendable {
         public let id = UUID()
         public var isMine: Bool
         public var text: String
-        /// JPEG files.
+        /// JPEG or PNG files.
         public var pictures: [Data]
         /// The provider's own form of its answer. It goes back unchanged, because some of them check it.
         public var raw: Data?
@@ -89,7 +90,7 @@ public struct ClaudeService: AssistantService {
         if !workspace.isEmpty { r.setValue(workspace, forHTTPHeaderField: "anthropic-workspace-id") }
         let messages: [[String: Any]] = talk.turns.map { t in
             if let raw = t.raw, let content = try? JSONSerialization.jsonObject(with: raw) { return ["role": "assistant", "content": content] }
-            let pictures: [[String: Any]] = t.pictures.map { ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0.base64EncodedString()]] }
+            let pictures: [[String: Any]] = t.pictures.map { ["type": "image", "source": ["type": "base64", "media_type": Pictures.mediaType($0), "data": $0.base64EncodedString()]] }
             return ["role": t.isMine ? "user" : "assistant", "content": pictures + [["type": "text", "text": t.text]]]
         }
         // The instructions and earlier turns are the same each time, so the provider may charge less for them.
@@ -147,7 +148,7 @@ public struct ChatService: AssistantService {
         var messages: [[String: Any]] = [["role": "system", "content": talk.instructions]]
         messages += talk.turns.map { t in
             guard !t.pictures.isEmpty else { return ["role": t.isMine ? "user" : "assistant", "content": t.text] }
-            let pictures: [[String: Any]] = t.pictures.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0.base64EncodedString()]] }
+            let pictures: [[String: Any]] = t.pictures.map { ["type": "image_url", "image_url": ["url": "data:\(Pictures.mediaType($0));base64," + $0.base64EncodedString()]] }
             return ["role": "user", "content": [["type": "text", "text": t.text]] + pictures]
         }
         r.httpBody = try body(["model": model, "messages": messages])

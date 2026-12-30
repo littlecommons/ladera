@@ -182,7 +182,7 @@ public enum AssistantGuide {
         ## The two kinds of file
 
         - **`.json`**: everything but the pictures. Easy to paste into an assistant. If items had pictures, `picturesLeftOut` says how many.
-        - **`.zip`**: the same JSON as `export.json`, and each picture as `pictures/<id>.jpg`. An item's `pictures` list names its files. Pictures are JPEG, at most 2048 pixels on the long side (4096 for a panorama), and carry no place or camera data. They are whole: `frame` says which square of one is shown, and nothing outside it is cut away.
+        - **`.zip`**: the same JSON as `export.json`, and each picture as `pictures/<id>.jpg`, or `.png` when its background is see-through. An item's `pictures` list names its files. Pictures are at most 2048 pixels on the long side (4096 for a panorama), and carry no place or camera data. They are whole: `frame` says which square of one is shown, and nothing outside it is cut away.
 
         When importing, a picture may also be inside the JSON, as base64 in `data`.
 

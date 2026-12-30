@@ -5,7 +5,7 @@ Everything the app keeps can leave it and come back: coffees, recipes, variation
 ## The two kinds of file
 
 - **`.json`**: everything but the pictures. Easy to paste into an assistant. If items had pictures, `picturesLeftOut` says how many.
-- **`.zip`**: the same JSON as `export.json`, and each picture as `pictures/<id>.jpg`. An item's `pictures` list names its files. Pictures are JPEG, at most 2048 pixels on the long side (4096 for a panorama), and carry no place or camera data. They are whole: `frame` says which square of one is shown, and nothing outside it is cut away.
+- **`.zip`**: the same JSON as `export.json`, and each picture as `pictures/<id>.jpg`, or `.png` when its background is see-through. An item's `pictures` list names its files. Pictures are at most 2048 pixels on the long side (4096 for a panorama), and carry no place or camera data. They are whole: `frame` says which square of one is shown, and nothing outside it is cut away.
 
 When importing, a picture may also be inside the JSON, as base64 in `data`.
 
@@ -163,10 +163,10 @@ A star means it is required.
   - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
   - `data`: text. or the jpeg or png itself, as base64
   - `caption`: text
-  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle
-    - `x`*: number, 0 to 100
-    - `y`*: number, 0 to 100
-    - `side`*: number, 0.01 to 1
+  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame
+    - `x`*: number, -20 to 100
+    - `y`*: number, -20 to 100
+    - `side`*: number, 0.01 to 50
     - `turns`: whole number. quarter turns to the right, before anything is measured
 - `bags`: list of groups. one for each purchase
   - `id`: id
@@ -573,10 +573,10 @@ A star means it is required.
   - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
   - `data`: text. or the jpeg or png itself, as base64
   - `caption`: text
-  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle
-    - `x`*: number, 0 to 100
-    - `y`*: number, 0 to 100
-    - `side`*: number, 0.01 to 1
+  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame
+    - `x`*: number, -20 to 100
+    - `y`*: number, -20 to 100
+    - `side`*: number, 0.01 to 50
     - `turns`: whole number. quarter turns to the right, before anything is measured
 - `favorite`: true or false
 - `recording`: group
@@ -605,10 +605,10 @@ A star means it is required.
   - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
   - `data`: text. or the jpeg or png itself, as base64
   - `caption`: text
-  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle
-    - `x`*: number, 0 to 100
-    - `y`*: number, 0 to 100
-    - `side`*: number, 0.01 to 1
+  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame
+    - `x`*: number, -20 to 100
+    - `y`*: number, -20 to 100
+    - `side`*: number, 0.01 to 50
     - `turns`: whole number. quarter turns to the right, before anything is measured
 
 ### brewers
@@ -641,10 +641,10 @@ A star means it is required.
   - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
   - `data`: text. or the jpeg or png itself, as base64
   - `caption`: text
-  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle
-    - `x`*: number, 0 to 100
-    - `y`*: number, 0 to 100
-    - `side`*: number, 0.01 to 1
+  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame
+    - `x`*: number, -20 to 100
+    - `y`*: number, -20 to 100
+    - `side`*: number, 0.01 to 50
     - `turns`: whole number. quarter turns to the right, before anything is measured
 
 ### accessories
@@ -665,10 +665,10 @@ A star means it is required.
   - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
   - `data`: text. or the jpeg or png itself, as base64
   - `caption`: text
-  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle
-    - `x`*: number, 0 to 100
-    - `y`*: number, 0 to 100
-    - `side`*: number, 0.01 to 1
+  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame
+    - `x`*: number, -20 to 100
+    - `y`*: number, -20 to 100
+    - `side`*: number, 0.01 to 50
     - `turns`: whole number. quarter turns to the right, before anything is measured
 
 ### vessels
@@ -684,10 +684,10 @@ A star means it is required.
   - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg
   - `data`: text. or the jpeg or png itself, as base64
   - `caption`: text
-  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle
-    - `x`*: number, 0 to 100
-    - `y`*: number, 0 to 100
-    - `side`*: number, 0.01 to 1
+  - `frame`: group. the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle. only a picture with a see-through background can be smaller than its frame
+    - `x`*: number, -20 to 100
+    - `y`*: number, -20 to 100
+    - `side`*: number, 0.01 to 50
     - `turns`: whole number. quarter turns to the right, before anything is measured
 
 ### waters

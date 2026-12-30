@@ -16,7 +16,7 @@ public struct Parcel: Sendable {
     public var collections: [Collection] = []
     public var devices: [Device] = []
     public var recordings: [UUID: Recording] = [:]
-    /// Pictures as JPEG, by their id.
+    /// Pictures by their id, as `Pictures` makes them.
     public var pictures: [UUID: Data] = [:]
     public init() {}
 

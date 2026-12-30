@@ -78,6 +78,18 @@ enum Demo {
             UIColor(red: 0.85, green: 0.78, blue: 0.66, alpha: 1).setFill(); UIBezierPath(ovalIn: CGRect(x: m.x - 280, y: m.y - 310, width: 560, height: 140)).fill()
         }
     }
+    /// A made-up machine with nothing behind it and a soft edge, dark or pale.
+    static func cutOut(_ light: Double) -> Data {
+        let size = CGSize(width: 1500, height: 1100)
+        return UIGraphicsImageRenderer(size: size, format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false; return f }()).pngData { c in
+            let g = c.cgContext, tone = { (v: Double) in UIColor(white: v, alpha: 1) }
+            g.setShadow(offset: .zero, blur: 5, color: tone(light).cgColor)
+            tone(light).setFill(); UIBezierPath(roundedRect: CGRect(x: 250, y: 250, width: 620, height: 170), cornerRadius: 50).fill()
+            UIBezierPath(roundedRect: CGRect(x: 640, y: 300, width: 200, height: 560), cornerRadius: 40).fill(); UIBezierPath(roundedRect: CGRect(x: 220, y: 820, width: 680, height: 110), cornerRadius: 40).fill()
+            g.setShadow(offset: .zero, blur: 0, color: nil)
+            tone(light < 0.5 ? light + 0.12 : light - 0.12).setFill(); UIBezierPath(ovalIn: CGRect(x: 300, y: 285, width: 100, height: 100)).fill(); UIBezierPath(rect: CGRect(x: 660, y: 480, width: 160, height: 14)).fill()
+        }
+    }
     private static func bagPicture(_ name: String, _ back: UInt32, _ front: UInt32) -> Data? {
         func color(_ v: UInt32) -> Color { Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
         let view = ZStack { color(back); RoundedRectangle(cornerRadius: 22).fill(color(front)).frame(width: 400, height: 540).overlay(alignment: .topLeading) { Text(name).font(.system(size: 46, weight: .bold)).foregroundStyle(.white).padding(36) } }.frame(width: 800, height: 800)

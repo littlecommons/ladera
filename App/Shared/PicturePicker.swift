@@ -2,6 +2,7 @@ import Exchange
 import Model
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Adds pictures from the camera or the photo library. They are made smaller, lose where they were taken, and are framed one after the other.
 struct PicturePicker: View {
@@ -14,6 +15,7 @@ struct PicturePicker: View {
     @State private var usesCamera = false
     @State private var usesPhotos = false
     @State private var isWorking = false
+    @State private var canPaste = false
     @State private var framing: Framing?
     /// Without it a new picture is added whole, and framing is there for who wants it.
     var framesNew = true
@@ -28,6 +30,7 @@ struct PicturePicker: View {
 
     var body: some View {
         Group { if let invitation, pictures.isEmpty { empty(invitation) } else { strip } }
+            .watchesCopied($canPaste)
             .photosPicker(isPresented: $usesPhotos, selection: $chosen, maxSelectionCount: 6, matching: .images)
             .onChange(of: chosen) { _, items in
                 guard !items.isEmpty else { return }
@@ -47,6 +50,7 @@ struct PicturePicker: View {
             row {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { usesCamera = true } label: { big("camera", "camera.fill") } }
                 Button { usesPhotos = true } label: { big("photos", "photo.on.rectangle") }
+                if canPaste { Button { paste() } label: { big("paste", "doc.on.clipboard") } }
             }
             .buttonStyle(.plain)
         }
@@ -73,6 +77,7 @@ struct PicturePicker: View {
                 VStack(spacing: 10) {
                     if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { usesCamera = true } label: { label("camera", "camera") } }
                     Button { usesPhotos = true } label: { label("photos", "photo.on.rectangle") }
+                    if canPaste { Button { paste() } label: { label("paste", "doc.on.clipboard") } }
                 }
                 .buttonStyle(.plain).frame(width: invitation == nil ? 150 : 120, height: side)
                 if isWorking { ProgressView() }
@@ -81,6 +86,7 @@ struct PicturePicker: View {
         .scrollIndicators(.hidden).scrollClipDisabled()
     }
     private func label(_ name: String, _ symbol: String) -> some View { Group { if type.isAccessibilitySize { Image(systemName: symbol).font(.title2).accessibilityLabel(name) } else { Label(name, systemImage: symbol).font(.subheadline.weight(.medium)) } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.block, in: .rect(cornerRadius: 18)).contentShape(.rect) }
+    private func paste() { if let d = CopiedPicture.read() { isWorking = true; Task { await add([d]) } } }
     private func add(_ data: [Data]) async {
         let small = await Task.detached { data.compactMap { Pictures.prepare($0) } }.value, new = small.map { Framing.One(id: UUID(), data: $0) }
         isWorking = false
@@ -96,6 +102,22 @@ struct PicturePicker: View {
         Task { await onAdd(one.data) }
     }
     private func reframe(_ p: Picture) { Task { if let d = await library.pictureData(p.id, fresh: added) { framing = Framing(pictures: [.init(id: p.id, data: d, frame: p.frame)]) } } }
+}
+
+/// A picture that was copied, such as something lifted out of a photo. It is only read when someone touches paste.
+enum CopiedPicture {
+    static var isThere: Bool { UIPasteboard.general.hasImages }
+    static func read() -> Data? {
+        let p = UIPasteboard.general
+        return p.types.first { UTType($0)?.conforms(to: .image) == true }.flatMap { p.data(forPasteboardType: $0) } ?? p.image?.pngData()
+    }
+}
+extension View {
+    /// Keeps up with what was copied here or in another app.
+    func watchesCopied(_ isThere: Binding<Bool>) -> some View {
+        onAppear { isThere.wrappedValue = CopiedPicture.isThere }
+            .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification).merge(with: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))) { _ in isThere.wrappedValue = CopiedPicture.isThere }
+    }
 }
 
 struct Camera: UIViewControllerRepresentable {
