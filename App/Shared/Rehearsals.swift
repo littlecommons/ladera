@@ -101,8 +101,8 @@ nonisolated enum Rehearsals {
             await library.save(Accessory(name: "kettle", use: .kettle)); await library.save(Device(name: "Timemore Dot", model: .timemoreDot))
         }
         if has("-photo") {
-            // A made-up photo on one brewer and on the machine.
-            for b in library.parcel.brewers.filter({ $0.isMachine || $0.name.contains("V60") }) { var b = b; let p = Picture(); b.pictures = [p]; if let d = Pictures.square(Demo.photo(tall: true), x: 0, y: 0.3, side: 1) { await library.save(b, pictures: [p.id: d]) } }
+            // A made-up photo on one brewer.
+            for b in library.parcel.brewers.filter({ $0.name.contains("V60") }) { var b = b; let p = Picture(); b.pictures = [p]; if let d = Pictures.square(Demo.photo(tall: true), x: 0, y: 0.3, side: 1) { await library.save(b, pictures: [p.id: d]) } }
         }
         if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
         if has("-brew") || has("-auto") { let auto: Automatic = has("-auto") ? .all : .none; preferences.autoPour = auto; preferences.autoShot = auto; preferences.hasChosenAutomatic = !has("-ask-auto") }

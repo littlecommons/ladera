@@ -560,8 +560,8 @@ enum LiveWords {
         let all = [valve, g.heat.map { "water at \(Say.number($0)) °C" }].compactMap { $0 }
         return all.isEmpty ? nil : all.joined(separator: "\n")
     }
-    /// Water takes a while to change its temperature, so it is said one pour early.
-    static func ahead(_ g: BrewRun.Guide) -> String? { g.moment == .pour ? g.heatAfter.flatMap { h in g.heat.map { "\(h < $0 ? "let the water cool" : "heat the water") to \(Say.number(h)) °C next" } } : nil }
+    /// Water takes a while to change its temperature, so it is said one pour early. Short, so it stays in one line with how to pour.
+    static func ahead(_ g: BrewRun.Guide) -> String? { g.moment == .pour ? g.heatAfter.map { "next pour at \(Say.number($0)) °C" } : nil }
     /// A step in a few words, for what comes next.
     static func short(_ step: Step, on drain: Brewer.Drain? = nil) -> String? {
         switch step.kind {
