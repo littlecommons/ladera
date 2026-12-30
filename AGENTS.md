@@ -79,7 +79,9 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - The pour-overs under "good to start with" and "other ways to pour" are the middle of several published ones and say so. Nobody here has brewed them yet. "Soak and press" stays in the list but is not suggested until someone has tried it on a real scale.
 - Credits for pour-overs follow the research, as the owner approved: "sweet or bright" names its inventor in the source and not in the title, "hot start, cool finish" names nobody. A slow and thick one and a small cup in two pours were left out.
 - Equipment is drawn, not photographed: no logos, nothing traced. A model gets its own outline when its shape was clear from the maker's own pages, otherwise a plain one of its kind. The scale, the kettle, meters, tampers and other small things are plain.
-- A person's own photo takes the place of the drawing: one for each grinder, brewer, machine, accessory and vessel, cut square, at most 1024 pixels, without place or camera data. Water and devices have none. The photo stays with the real thing: the copy in a finished brew never has one (`Brew.grinder` and `Brew.brewer` drop it). It isn't shown while brewing. It leaves the phone only in a zip with pictures, and never goes to the assistant by itself.
+- A person's own photo takes the place of the drawing: one for each grinder, brewer, machine, accessory and vessel, without place or camera data. Water and devices have none. The photo stays with the real thing: the copy in a finished brew never has one (`Brew.grinder` and `Brew.brewer` drop it). It isn't shown while brewing. It leaves the phone only in a zip with pictures, and never goes to the assistant by itself.
+- Every picture someone adds can be framed: moved, zoomed and turned behind a square window (the owner, 30 December 2026). One screen does it everywhere, `App/Shared/Framing.swift`. The picture is kept whole, at most 2048 pixels long (4096 for a panorama), and the frame is only numbers beside it (`Picture.Frame`), so it can be changed any time. A place of another shape shows more or less around the frame and never an empty edge. Photos of equipment from build 4 were cut for good and can only be framed inside what is left.
+- The words of a bag are read from the whole picture, not from the frame. A file with pictures holds them whole, and the share page says so. A picture added to a question isn't framed first; if someone frames it, only what is in the frame is sent.
 - The DiFluid R2 is only listened to. Writing to it is the owner's decision. No code comes from GPL projects.
 - Coffee in the cup is the full server less its saved empty weight. A weight that can't be right is refused with a reason, an unlikely one is asked about.
 - The assistant is optional and off. Its answers go through the same checks and preview as an imported file.
@@ -108,6 +110,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | --- | --- |
 | All fields: origin, variety, process, altitude, harvest, dates, amounts, price, notes, link, storage, tags, favorite | Done |
 | Pictures of coffees and brews, also in the coffees tab | Done. The camera is untried |
+| Framing a picture: zoom, move, turn, start over, also later and without gestures | Done, tested. Untried on a phone, and with VoiceOver by ear |
 | Adding a coffee from a picture of its bag, read on the device | Done with a made-up bag. Real, crumpled bags are untried |
 | Several bags of one coffee, coffee taken off after a brew, correcting it | Done |
 | Freezing: whole bags, containers, single doses, days counted apart | Done |
@@ -125,7 +128,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | Accessories by kind: slow feeder with speed, strength meter, roast color meter and others. Brews say which were used | Done |
 | A list of common machines, brewers and grinders to pick from, all editable | Done, tested |
 | A drawing for each thing, in lists, on its page and where it is chosen for a brew | Done. The owner has not judged them yet |
-| An own photo instead of the drawing, cut by hand, and back again | Done in the simulator with the photo library. The camera is untried |
+| An own photo instead of the drawing, and back again | Done in the simulator with the photo library. The camera is untried |
 | Empty weights of servers and cups, and the coffee in the cup from them | Done in the simulator. Untried with a real scale |
 | Strength from a DiFluid R2 | Untried. Tested with the published bytes |
 | Roast color, with the meter and scale it was measured on | Done |
@@ -219,7 +222,7 @@ Counted by hand on an iPhone 17. The first three are done every day and shouldn'
 | Save a new version with the change a brew used | 2 |
 | Freeze a bag in doses, from its coffee | 2 |
 | Coffee from an assistant's answer | 4 |
-| Coffee from a photo, from the new coffee page | 4 |
+| Coffee from a photo, from the new coffee page | 5, one of them “done” after framing |
 | Compare a brew with the one before | 1 |
 | Copy a brew for an assistant | 2 |
 
@@ -233,7 +236,7 @@ Done by hand in the simulator: adding a coffee from an assistant's text and from
 
 The new pages of 30 December (equipment, variations, classic recipes, coffee in the cup, switches, target ratio, ice, valve, water added after) were looked at on an iPhone in light and dark, sideways and with very large text, and on an iPad. Not on the iPhone Duo.
 
-Drawings and photos were looked at in light and dark, sideways, with very large text and on an iPad. A photo was chosen, moved, enlarged, saved and still there after a restart. A library filled by build 3 was opened with this version: every coffee, brew, graph and picture was still there.
+Drawings and photos were looked at in light and dark, sideways, with very large text and on an iPad. A photo was chosen, moved, enlarged, saved and still there after a restart. Framing was tried with a tall, a wide, a very large, a tiny and a sideways picture and two panoramas, in the same ways, with one and with several pictures at once. A library filled by build 3 was opened with this version: every coffee, brew, graph and picture was still there.
 
 Looked at in the simulator on iOS 27.2: whole simulated brews from start to saved result (pour-over at three times the speed, espresso at normal speed), saving an interrupted brew, deleting with undo, light and dark, very large text, iPhone 18 Pro both ways up, iPhone 18 Pro Max, iPhone Duo closed and open, iPad Pro 13-inch both ways up. VoiceOver labels were read on the live screen, today, brews and one brew.
 

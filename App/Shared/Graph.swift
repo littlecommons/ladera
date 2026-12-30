@@ -224,15 +224,21 @@ nonisolated struct FlowRow: Layout {
     }
 }
 
-/// A stored picture, or the coffee's own field of colour when there is none.
+/// What a picture's frame shows, cut to the shape of the place.
 struct PictureView: View {
-    let id: UUID?
-    var side: CGFloat = 400
+    /// The shape of the large picture on a coffee's page, width by height.
+    static let page = 1.25
+    let picture: Picture
+    var side: CGFloat
+    var shape: Double
+    /// Chosen a moment ago and not saved yet.
+    var fresh: Data?
     @Environment(Library.self) private var library
     @State private var image: UIImage?
+    init(_ picture: Picture, side: CGFloat = 400, shape: Double = 1, fresh: Data? = nil) { self.picture = picture; self.side = side; self.shape = shape; self.fresh = fresh }
     var body: some View {
         Color.clear.overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }.clipped()
-            .task(id: id) { if let id { image = await library.picture(id, side: side) } else { image = nil } }
+            .task(id: picture) { image = await library.picture(picture, side: side, shape: shape, fresh: fresh) }
             .accessibilityHidden(true)
     }
 }

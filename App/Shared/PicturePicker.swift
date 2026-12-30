@@ -3,7 +3,7 @@ import Model
 import PhotosUI
 import SwiftUI
 
-/// Adds pictures from the camera or the photo library. They are made smaller, and lose where they were taken.
+/// Adds pictures from the camera or the photo library. They are made smaller, lose where they were taken, and are framed one after the other.
 struct PicturePicker: View {
     @Binding var pictures: [Picture]
     /// New ones, kept here until the item is saved.
@@ -14,6 +14,12 @@ struct PicturePicker: View {
     @State private var usesCamera = false
     @State private var usesPhotos = false
     @State private var isWorking = false
+    @State private var framing: Framing?
+    /// Without it a new picture is added whole, and framing is there for who wants it.
+    var framesNew = true
+    /// The first picture is also shown wide, on the page of what it belongs to.
+    var showsPage = false
+    @Environment(Library.self) private var library
     @Environment(\.dynamicTypeSize) private var type
 
     /// Said on the empty block. With it, the pictures are the large first thing of the page.
@@ -26,9 +32,10 @@ struct PicturePicker: View {
             .onChange(of: chosen) { _, items in
                 guard !items.isEmpty else { return }
                 isWorking = true
-                Task { for i in items { if let d = try? await i.loadTransferable(type: Data.self) { await add(d) } }; chosen = []; isWorking = false }
+                Task { var all: [Data] = []; for i in items { if let d = try? await i.loadTransferable(type: Data.self) { all.append(d) } }; chosen = []; await add(all) }
             }
-            .fullScreenCover(isPresented: $usesCamera) { Camera { d in isWorking = true; Task { await add(d); isWorking = false } }.ignoresSafeArea() }
+            .fullScreenCover(isPresented: $usesCamera) { Camera { d in isWorking = true; Task { await add([d]) } }.ignoresSafeArea() }
+            .fullScreenCover(item: $framing) { f in FramingScreen(framing: f, showsPage: showsPage && (pictures.isEmpty || f.pictures.first?.id == pictures.first?.id)) { one, frame, isPlain in keep(one, isPlain && framesNew ? nil : frame, isNew: f.isNew) } }
     }
 
     /// No picture yet: the field, and the two ways to get one as the water below it.
@@ -51,16 +58,17 @@ struct PicturePicker: View {
         ScrollView(.horizontal) {
             HStack(spacing: 12) {
                 ForEach(pictures) { p in
-                    Group { if let d = added[p.id], let i = UIImage(data: d) { Color.clear.overlay { Image(uiImage: i).resizable().scaledToFill() }.clipped() } else { PictureView(id: p.id) } }
+                    Button { reframe(p) } label: { PictureView(p, fresh: added[p.id]) }.buttonStyle(.plain).accessibilityLabel(p.caption ?? "picture").accessibilityHint("zoom and move")
                         .frame(width: side, height: side).clipShape(.rect(cornerRadius: invitation == nil ? 18 : 22))
                         .overlay(alignment: .topTrailing) {
                             Menu("picture", systemImage: "ellipsis.circle.fill") {
+                                Button("zoom and move", systemImage: "crop") { reframe(p) }
                                 if p.id != pictures.first?.id { Button("show this one first", systemImage: "star") { withAnimation { pictures.removeAll { $0.id == p.id }; pictures.insert(p, at: 0) } } }
                                 Button("remove", systemImage: "trash", role: .destructive) { withAnimation { pictures.removeAll { $0.id == p.id }; added[p.id] = nil } }
                             }
                             .labelStyle(.iconOnly).font(.title2).symbolRenderingMode(.palette).foregroundStyle(Theme.paper, Theme.ink).frame(width: 44, height: 44)
                         }
-                        .accessibilityElement(children: .contain).accessibilityLabel(p.caption ?? "picture")
+                        .accessibilityElement(children: .contain)
                 }
                 VStack(spacing: 10) {
                     if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { usesCamera = true } label: { label("camera", "camera") } }
@@ -73,11 +81,21 @@ struct PicturePicker: View {
         .scrollIndicators(.hidden).scrollClipDisabled()
     }
     private func label(_ name: String, _ symbol: String) -> some View { Group { if type.isAccessibilitySize { Image(systemName: symbol).font(.title2).accessibilityLabel(name) } else { Label(name, systemImage: symbol).font(.subheadline.weight(.medium)) } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.block, in: .rect(cornerRadius: 18)).contentShape(.rect) }
-    private func add(_ data: Data) async {
-        guard let small = await Task.detached(operation: { Pictures.prepare(data) }).value else { return }
-        let p = Picture(); added[p.id] = small; withAnimation { pictures.append(p) }
-        await onAdd(small)
+    private func add(_ data: [Data]) async {
+        let small = await Task.detached { data.compactMap { Pictures.prepare($0) } }.value, new = small.map { Framing.One(id: UUID(), data: $0) }
+        isWorking = false
+        guard framesNew, !new.isEmpty else { for x in new { keep(x, nil, isNew: true) }; return }
+        // Waits until the camera or the photo library has gone, because two pages can't come up at once.
+        try? await Task.sleep(for: .milliseconds(500))
+        framing = Framing(pictures: new, isNew: true)
     }
+    private func keep(_ one: Framing.One, _ frame: Picture.Frame?, isNew: Bool) {
+        guard isNew else { if let i = pictures.firstIndex(where: { $0.id == one.id }) { pictures[i].frame = frame }; return }
+        added[one.id] = one.data; withAnimation { pictures.append(Picture(id: one.id, frame: frame)) }
+        // The words of a bag are read from all of it, not only from what is in the frame.
+        Task { await onAdd(one.data) }
+    }
+    private func reframe(_ p: Picture) { Task { if let d = await library.pictureData(p.id, fresh: added) { framing = Framing(pictures: [.init(id: p.id, data: d, frame: p.frame)]) } } }
 }
 
 struct Camera: UIViewControllerRepresentable {

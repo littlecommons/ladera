@@ -116,6 +116,7 @@ struct ChipButton: ButtonStyle {
     var isOn = false
     /// What it's filled with when it isn't chosen.
     var rest = Theme.field
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.medium))
@@ -123,7 +124,7 @@ struct ChipButton: ButtonStyle {
             .frame(minHeight: 44)
             .foregroundStyle(isOn ? Theme.onWater : Theme.ink)
             .background(isOn ? Theme.water : rest, in: .rect(cornerRadius: 14))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(isEnabled ? configuration.isPressed ? 0.7 : 1 : 0.4)
             .contentShape(.rect)
     }
 }

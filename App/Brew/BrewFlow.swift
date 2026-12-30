@@ -161,7 +161,7 @@ struct PrepareScreen: View {
             Button { isChoosingCoffee = true } label: {
                 HStack(spacing: 14) {
                     let c = library.coffee(plan.coffee)
-                    ZStack { if let p = c?.pictures.first { PictureView(id: p.id, side: 80) } else if let c { NoPicture(name: c.name, fill: Theme.block) } else { Theme.block; Image(systemName: "plus").font(.title3) } }
+                    ZStack { if let p = c?.pictures.first { PictureView(p, side: 80) } else if let c { NoPicture(name: c.name, fill: Theme.block) } else { Theme.block; Image(systemName: "plus").font(.title3) } }
                         .frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 14))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(c?.name ?? "which coffee?").font(.serif(.headline))
@@ -555,7 +555,7 @@ struct CoffeePicker: View {
                     ForEach(shown) { c in
                         Button { choose(c.id); dismiss() } label: {
                             HStack(spacing: 14) {
-                                Group { if let p = c.pictures.first { PictureView(id: p.id, side: 80) } else { NoPicture(name: c.name) } }.frame(width: 60, height: 60).clipShape(.rect(cornerRadius: 14))
+                                Group { if let p = c.pictures.first { PictureView(p, side: 80) } else { NoPicture(name: c.name) } }.frame(width: 60, height: 60).clipShape(.rect(cornerRadius: 14))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(c.name).font(.serif(.headline))
                                     Text([c.roaster, c.remaining.map { "\(Say.number($0, 0)) g left" }, c.age.map(BagWords.short)].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.quiet)

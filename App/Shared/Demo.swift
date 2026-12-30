@@ -67,12 +67,12 @@ enum Demo {
 
     /// A drawn bag, so the screens show something like a photograph.
     /// Something like a photo of a white dripper on a table.
-    static func photo(tall: Bool) -> Data {
-        let size = tall ? CGSize(width: 900, height: 1400) : CGSize(width: 1400, height: 900)
+    static func photo(_ size: CGSize) -> Data {
         return UIGraphicsImageRenderer(size: size, format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }()).jpegData(withCompressionQuality: 0.9) { c in
             UIColor(red: 0.55, green: 0.62, blue: 0.66, alpha: 1).setFill(); c.fill(CGRect(origin: .zero, size: size))
             UIColor(red: 0.42, green: 0.29, blue: 0.2, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: size.height * 0.6, width: size.width, height: size.height * 0.4))
-            let m = CGPoint(x: size.width / 2, y: size.height * 0.55)
+            let m = CGPoint.zero, k = min(size.width, size.height) / 900
+            c.cgContext.translateBy(x: size.width / 2, y: size.height * 0.55); c.cgContext.scaleBy(x: k, y: k)
             UIColor.white.setFill(); let p = UIBezierPath(); p.move(to: CGPoint(x: m.x - 280, y: m.y - 240)); p.addLine(to: CGPoint(x: m.x - 80, y: m.y + 150)); p.addLine(to: CGPoint(x: m.x + 80, y: m.y + 150)); p.addLine(to: CGPoint(x: m.x + 280, y: m.y - 240)); p.fill()
             UIBezierPath(ovalIn: CGRect(x: m.x - 220, y: m.y + 120, width: 440, height: 80)).fill()
             UIColor(red: 0.85, green: 0.78, blue: 0.66, alpha: 1).setFill(); UIBezierPath(ovalIn: CGRect(x: m.x - 280, y: m.y - 310, width: 560, height: 140)).fill()

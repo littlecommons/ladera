@@ -127,14 +127,14 @@ import SwiftUI
     func water(_ id: UUID?) -> Water? { id.flatMap { id in parcel.waters.first { $0.id == id } } }
 
     func recording(_ brew: UUID) async -> Recording? { try? await store?.recording(for: brew) }
-    func pictureData(_ id: UUID) async -> Data? { try? await store?.picture(id) }
+    func pictureData(_ id: UUID, fresh: [UUID: Data] = [:]) async -> Data? { if let d = fresh[id] { return d }; return try? await store?.picture(id) }
 
-    /// A picture no larger than it is shown.
-    func picture(_ id: UUID, side: CGFloat) async -> UIImage? {
-        let key = "\(id)-\(Int(side))" as NSString
+    /// The part of a picture a place shows, no larger than it is shown there.
+    func picture(_ p: Picture, side: CGFloat, shape: Double = 1, fresh: Data? = nil) async -> UIImage? {
+        let key = "\(p.id)-\(Int(side))-\(shape)-\(p.frame.map { "\($0.x) \($0.y) \($0.side) \($0.turns)" } ?? "")" as NSString
         if let known = thumbnails.object(forKey: key) { return known }
-        guard let data = await pictureData(id) else { return nil }
-        let small = await Task.detached { Pictures.prepare(data, side: Int(side * 3)).flatMap(UIImage.init(data:)) }.value
+        guard let data = await pictureData(p.id, fresh: fresh.map { [p.id: $0] } ?? [:]) else { return nil }
+        let small = await Task.detached { Pictures.cut(data, to: p.frame, shape: shape, pixels: Int(side * 3)).map { UIImage(cgImage: $0) } }.value
         if let small { thumbnails.setObject(small, forKey: key) }
         return small
     }

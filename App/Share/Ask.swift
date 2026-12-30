@@ -129,7 +129,10 @@ struct AskScreen: View {
                     }
                     .padding(18).block().contentShape(.rect).onTapGesture { isWriting = true }
                     if talk == nil {
-                        if task == .coffee || task == .anything { PicturePicker(pictures: $pictures, added: $added) }
+                        if task == .coffee || task == .anything { 
+                            PicturePicker(pictures: $pictures, added: $added, framesNew: false)
+                            if pictures.contains(where: { $0.frame != nil }) { Text("of a picture you framed, only what is in the frame is sent.").font(.footnote).foregroundStyle(.quiet) }
+                        }
                         if !along.isEmpty || !gear.isEmpty { Block("goes along") { SwitchList { if !gear.isEmpty { Toggle(isOn: Binding(get: { !left.contains(Self.equipment) }, set: { if $0 { left.remove(Self.equipment) } else { left.insert(Self.equipment) } })) { VStack(alignment: .leading) { Text("the names of your equipment"); Text(gear.count == 1 ? "1 thing, and what it can do" : "\(gear.count) things, and what they can do").font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) }; ForEach(along, id: \.id) { i in Toggle(isOn: Binding(get: { !left.contains(i.id) }, set: { if $0 { left.remove(i.id) } else { left.insert(i.id) } })) { VStack(alignment: .leading) { Text(i.title); Text(kind(i)).font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) } } } }
                     }
                     Text("this goes to \(settings.receiver ?? "your provider") with your key. they may charge you for it and keep it for a while: their terms apply, not ours. nothing else in the app is sent.").font(.footnote).foregroundStyle(.quiet)
@@ -171,7 +174,7 @@ struct AskScreen: View {
         // Nothing leaves before someone has said yes to this provider.
         guard settings.isAllowed else { asksFirst = true; return }
         let words = question ?? "", service = settings.service, first = talk == nil, task = task
-        let chosen = along.filter { !left.contains($0.id) }, sent = pictures.compactMap { added[$0.id] }
+        let chosen = along.filter { !left.contains($0.id) }, sent = pictures.compactMap { p in added[p.id].flatMap { d in p.frame == nil ? d : Pictures.cutFile(d, to: p.frame) } }
         problem = nil; answer = nil; if first { firstWords = words }
         work = Task {
             var next = talk ?? Talk(instructions: "")

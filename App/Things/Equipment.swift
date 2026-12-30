@@ -177,16 +177,18 @@ private struct EditSheet<Fields: View>: View {
     @ViewBuilder let fields: () -> Fields
     @Environment(\.dismiss) private var dismiss
     @State private var fresh: [UUID: Data] = [:]
+    @State private var reframes = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 18) {
-                            ThingPicture(item: item, size: DrawingStyle.page, fresh: fresh)
+                            if pictures?.wrappedValue?.isEmpty == false { Button { reframes = true } label: { ThingPicture(item: item, size: DrawingStyle.page, fresh: fresh) }.buttonStyle(.plain).accessibilityLabel("your photo").accessibilityHint("zoom and move") }
+                            else { ThingPicture(item: item, size: DrawingStyle.page) }
                             HeadlineField("name", text: $name, style: .title)
                         }
-                        if let pictures { PhotoChoice(pictures: pictures, fresh: $fresh) }
+                        if let pictures { PhotoChoice(pictures: pictures, fresh: $fresh, reframes: $reframes) }
                     }
                     .padding(20).block()
                     fields()

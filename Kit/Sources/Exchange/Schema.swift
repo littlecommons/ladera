@@ -38,7 +38,9 @@ public enum Format {
     }
     /// A photo of a thing. A brew's own copy of the thing never has one.
     static let photo = Field("pictures", pictures, "the person's own photo of it. the app shows the first one instead of a drawing")
-    static let pictures: Shape = .list(.group([Field("id", .id, fill: .newID), Field("file", .text, "name of the picture inside the zip, such as pictures/abc.jpg"), Field("data", .text, "or the jpeg or png itself, as base64"), Field("caption", .text)]))
+    static let pictures: Shape = .list(.group([Field("id", .id, fill: .newID), Field("file", .text, "name of the picture inside the zip, such as pictures/abc.jpg"), Field("data", .text, "or the jpeg or png itself, as base64"), Field("caption", .text),
+        Field("frame", .group([Field("x", .number(0...100), required: true), Field("y", .number(0...100), required: true), Field("side", .number(0.01...1), required: true), Field("turns", .whole(0...3), "quarter turns to the right, before anything is measured", fill: .value(.number(0)))]),
+              "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle")]))
 
     static let weighed: Shape = .group([Field("grams", .amount(0...5000, "g"), required: true), Field("isMeasured", .flag, "true when a scale said so, false when it is only the plan", fill: .value(.bool(false)))])
 

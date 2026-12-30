@@ -30,7 +30,7 @@ struct CoffeeTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
-                if let first = coffee.pictures.first { PictureView(id: first.id) } else { NoPicture(name: coffee.name) }
+                if let first = coffee.pictures.first { PictureView(first) } else { NoPicture(name: coffee.name) }
                 if coffee.isFrozen { Image(systemName: "snowflake").font(.subheadline.weight(.bold)).padding(9).background(.paper, in: .circle).padding(10).padding(.trailing, coffee.level == nil ? 0 : 10).accessibilityLabel("frozen") }
             }
             .aspectRatio(1, contentMode: .fit)
@@ -199,7 +199,7 @@ struct CoffeePage: View {
 
     private func header(_ c: Coffee) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let p = c.pictures.first { PictureView(id: p.id, side: 700).aspectRatio(1.25, contentMode: .fit).clipShape(.rect(cornerRadius: 24)) }
+            if let p = c.pictures.first { PictureView(p, side: 700, shape: PictureView.page).aspectRatio(PictureView.page, contentMode: .fit).clipShape(.rect(cornerRadius: 24)) }
             else { Button { editing = true } label: { NoPicture(name: c.name).frame(height: 150).overlay(alignment: .bottomTrailing) { Label("add a picture", systemImage: "camera").font(.subheadline.weight(.medium)).padding(14) }.clipShape(.rect(cornerRadius: 24)) }.buttonStyle(.plain).accessibilityLabel("add a picture") }
             VStack(alignment: .leading, spacing: 4) {
                 Text(c.name).font(.serif(.largeTitle)).accessibilityAddTraits(.isHeader)
@@ -220,7 +220,7 @@ struct CoffeePage: View {
 struct PictureStrip: View {
     let pictures: [Picture]
     var body: some View {
-        ScrollView(.horizontal) { HStack(spacing: 12) { ForEach(pictures) { p in VStack(alignment: .leading, spacing: 6) { PictureView(id: p.id, side: 500).frame(width: 220, height: 220).clipShape(.rect(cornerRadius: 18)); if let c = p.caption { Text(c).font(.footnote).foregroundStyle(.quiet).frame(maxWidth: 220, alignment: .leading) } }.accessibilityElement(children: .combine).accessibilityLabel(p.caption ?? "picture") } } }.scrollIndicators(.hidden)
+        ScrollView(.horizontal) { HStack(spacing: 12) { ForEach(pictures) { p in VStack(alignment: .leading, spacing: 6) { PictureView(p, side: 300).frame(width: 220, height: 220).clipShape(.rect(cornerRadius: 18)); if let c = p.caption { Text(c).font(.footnote).foregroundStyle(.quiet).frame(maxWidth: 220, alignment: .leading) } }.accessibilityElement(children: .combine).accessibilityLabel(p.caption ?? "picture") } } }.scrollIndicators(.hidden)
     }
 }
 
@@ -246,7 +246,7 @@ struct CoffeeEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     VStack(alignment: .leading, spacing: 12) {
-                        PicturePicker(pictures: $coffee.pictures, added: $added, onAdd: { if isNew { await read($0) } }, invitation: isNew ? "take a picture of the bag, and what it says is filled in. it's read on this device." : "no picture yet")
+                        PicturePicker(pictures: $coffee.pictures, added: $added, onAdd: { if isNew { await read($0) } }, showsPage: true, invitation: isNew ? "take a picture of the bag, and what it says is filled in. it's read on this device." : "no picture yet")
                         if unplaced != nil { ReadFromBag(coffee: $coffee, rest: Binding(get: { unplaced ?? [] }, set: { unplaced = $0 }), foundAny: foundAny) }
                     }
                     // Written the way the coffee's page shows it.

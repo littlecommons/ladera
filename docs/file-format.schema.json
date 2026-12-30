@@ -63,6 +63,38 @@
                   "description": "name of the picture inside the zip, such as pictures/abc.jpg",
                   "type": "string"
                 },
+                "frame": {
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "properties": {
+                    "side": {
+                      "maximum": 1,
+                      "minimum": 0.01,
+                      "type": "number"
+                    },
+                    "turns": {
+                      "description": "quarter turns to the right, before anything is measured",
+                      "maximum": 3,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "x": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "y": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "side"
+                  ],
+                  "type": "object"
+                },
                 "id": {
                   "type": "string"
                 }
@@ -279,6 +311,38 @@
                 "file": {
                   "description": "name of the picture inside the zip, such as pictures/abc.jpg",
                   "type": "string"
+                },
+                "frame": {
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "properties": {
+                    "side": {
+                      "maximum": 1,
+                      "minimum": 0.01,
+                      "type": "number"
+                    },
+                    "turns": {
+                      "description": "quarter turns to the right, before anything is measured",
+                      "maximum": 3,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "x": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "y": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "side"
+                  ],
+                  "type": "object"
                 },
                 "id": {
                   "type": "string"
@@ -883,6 +947,38 @@
                 "file": {
                   "description": "name of the picture inside the zip, such as pictures/abc.jpg",
                   "type": "string"
+                },
+                "frame": {
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "properties": {
+                    "side": {
+                      "maximum": 1,
+                      "minimum": 0.01,
+                      "type": "number"
+                    },
+                    "turns": {
+                      "description": "quarter turns to the right, before anything is measured",
+                      "maximum": 3,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "x": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "y": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "side"
+                  ],
+                  "type": "object"
                 },
                 "id": {
                   "type": "string"
@@ -2221,6 +2317,38 @@
                   "description": "name of the picture inside the zip, such as pictures/abc.jpg",
                   "type": "string"
                 },
+                "frame": {
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "properties": {
+                    "side": {
+                      "maximum": 1,
+                      "minimum": 0.01,
+                      "type": "number"
+                    },
+                    "turns": {
+                      "description": "quarter turns to the right, before anything is measured",
+                      "maximum": 3,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "x": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "y": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "side"
+                  ],
+                  "type": "object"
+                },
                 "id": {
                   "type": "string"
                 }
@@ -2457,6 +2585,38 @@
                 "file": {
                   "description": "name of the picture inside the zip, such as pictures/abc.jpg",
                   "type": "string"
+                },
+                "frame": {
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "properties": {
+                    "side": {
+                      "maximum": 1,
+                      "minimum": 0.01,
+                      "type": "number"
+                    },
+                    "turns": {
+                      "description": "quarter turns to the right, before anything is measured",
+                      "maximum": 3,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "x": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "y": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "side"
+                  ],
+                  "type": "object"
                 },
                 "id": {
                   "type": "string"
@@ -3944,6 +4104,38 @@
                 "file": {
                   "description": "name of the picture inside the zip, such as pictures/abc.jpg",
                   "type": "string"
+                },
+                "frame": {
+                  "description": "the square of it the app shows. the picture itself is always whole. x and y are its top left corner and side its length, all as parts of the picture's short side. without a frame it's the middle",
+                  "properties": {
+                    "side": {
+                      "maximum": 1,
+                      "minimum": 0.01,
+                      "type": "number"
+                    },
+                    "turns": {
+                      "description": "quarter turns to the right, before anything is measured",
+                      "maximum": 3,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "x": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "y": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "side"
+                  ],
+                  "type": "object"
                 },
                 "id": {
                   "type": "string"

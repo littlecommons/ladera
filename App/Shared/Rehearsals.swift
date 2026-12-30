@@ -67,7 +67,10 @@ nonisolated enum Rehearsals {
         case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
         case "pours": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { PourCorrection(brew: b) }
         case "add": AddEquipment()
-        case "cut": PhotoCut(image: UIImage(data: Demo.photo(tall: true))!) { _, _, _ in }
+        // Pictures to frame: tall, wide, a panorama, tiny, a tall panorama. "-n 9" is several at once.
+        case "frame":
+            let all = [CGSize(width: 900, height: 1400), .init(width: 4000, height: 3000), .init(width: 4096, height: 500), .init(width: 60, height: 90), .init(width: 500, height: 4096)].map { Framing.One(id: UUID(), data: Demo.photo($0)) }
+            FramingScreen(framing: Framing(pictures: n < all.count ? [all[n]] : all, isNew: true), showsPage: has("-page")) { _, f, plain in print("framed", f, plain) }
         case "drawings": DrawingSheet(part: n)
         case "classics": ClassicsScreen()
         case "machine": if let b = p.brewers.first(where: \.isMachine) { ThingEditor(item: b) }
@@ -102,7 +105,7 @@ nonisolated enum Rehearsals {
         }
         if has("-photo") {
             // A made-up photo on one brewer.
-            for b in library.parcel.brewers.filter({ $0.name.contains("V60") }) { var b = b; let p = Picture(); b.pictures = [p]; if let d = Pictures.square(Demo.photo(tall: true), x: 0, y: 0.3, side: 1) { await library.save(b, pictures: [p.id: d]) } }
+            for b in library.parcel.brewers.filter({ $0.name.contains("V60") }) { var b = b; let p = Picture(frame: .init(x: 0.05, y: 0.35, side: 0.9)); b.pictures = [p]; if let d = Pictures.prepare(Demo.photo(CGSize(width: 900, height: 1400))) { await library.save(b, pictures: [p.id: d]) } }
         }
         if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
         if has("-brew") || has("-auto") { let auto: Automatic = has("-auto") ? .all : .none; preferences.autoPour = auto; preferences.autoShot = auto; preferences.hasChosenAutomatic = !has("-ask-auto") }

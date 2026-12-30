@@ -62,7 +62,7 @@ struct BrewRow: View {
     var body: some View {
         HStack(spacing: 14) {
             if let isChosen { Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isChosen ? Theme.water : Theme.quiet) }
-            ZStack { Theme.field; if let p = brew.pictures.first { PictureView(id: p.id, side: 80) } else { BrewCurve(brew: brew).padding(.top, 10) } }
+            ZStack { Theme.field; if let p = brew.pictures.first { PictureView(p, side: 80) } else { BrewCurve(brew: brew).padding(.top, 10) } }
                 .frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 16))
             VStack(alignment: .leading, spacing: 3) {
                 Text(brew.title).font(.serif(.headline)).lineLimit(2)

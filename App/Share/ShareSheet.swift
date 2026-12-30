@@ -61,7 +61,7 @@ struct ShareSheet: View {
                             if form == .complete || form == .text {
                                 VStack(alignment: .leading, spacing: 10) {
                                     if !brews.isEmpty { ChipChoice("graph readings", selection: $readings, options: [(.all, "all of them"), (.summary, "one a second"), (.none, "none")]) }
-                                    if form == .complete, parcel?.pictureIDs.isEmpty == false { SwitchBlock("pictures", isOn: $withPictures) }
+                                    if form == .complete, parcel?.pictureIDs.isEmpty == false { SwitchBlock("pictures", isOn: $withPictures); if withPictures { Text("pictures go along whole, also what is outside the frame you chose.").font(.footnote).foregroundStyle(.quiet) } }
                                 }
                             }
                             if let file {
