@@ -6,7 +6,7 @@ Nothing here has been tried with this app yet. Go in this order; each step makes
 
 1. Start a simulated brew. Can you follow it from an arm away, with sounds and vibration?
 2. Leave it alone for two minutes during a brew. The screen should stay on.
-3. Add a coffee and take its picture.
+3. Add a coffee and take its picture. Do the same for your grinder, on its page in equipment: does the photo come out upright and cut the way you placed it?
 
 ## The scale
 

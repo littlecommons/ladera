@@ -16,7 +16,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
   - `Exchange`: files in and out, checking, the guide for assistants, what a deletion affects.
   - `Simulation`: a pretend person with a pretend scale and sensor.
   - `Assistant`: builds requests to an AI service and reads the answers. It never uses the network itself; `App/Share/Ask.swift` does that and keeps the key in the Keychain.
-- `App/`: the screens. `Brew/LiveView.swift` is the brew screen. `Things/Radio.swift` is Bluetooth. `Shared/Blocks.swift` is the look of the pages where things are filled in.
+- `App/`: the screens. `Brew/LiveView.swift` is the brew screen. `Things/Radio.swift` is Bluetooth. `Shared/Blocks.swift` is the look of the pages where things are filled in. `Shared/Drawing.swift` is the style of the equipment drawings (line, colors, sizes), `Shared/Drawings.swift` the outlines and which thing gets which.
 - `docs/file-format.md` and `docs/file-format.schema.json` are written by the code. Don't edit them by hand.
 - `docs/future-server.md`: where a server or MCP tool would connect. Nothing of it is built.
 - `docs/first-brews.md`: what to try with a real scale, sensor and phone.
@@ -76,7 +76,10 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - A valve, a plunger and standing a brewer on its cup are steps for the hands. They are offered only when the brewer has one or the recipe already does. Without a valve step nothing about a valve is shown. Going on after one follows the same switch as every other step.
 - A brewer says how it lets the coffee out, and how much it holds while closed. A recipe that would run over is said to, beside a button that makes it fit.
 - A pour can have its own temperature. The brew screen says it one pour early, because water cools slowly.
-- The pour-overs under "good to start with" and "other ways to pour" are the middle of several published ones and say so. Nobody here has brewed them yet. Recipes that belong to one person wait for the owner's word on how to credit them.
+- The pour-overs under "good to start with" and "other ways to pour" are the middle of several published ones and say so. Nobody here has brewed them yet. "Soak and press" stays in the list but is not suggested until someone has tried it on a real scale.
+- Credits for pour-overs follow the research, as the owner approved: "sweet or bright" names its inventor in the source and not in the title, "hot start, cool finish" names nobody. A slow and thick one and a small cup in two pours were left out.
+- Equipment is drawn, not photographed: no logos, nothing traced. A model gets its own outline when its shape was clear from the maker's own pages, otherwise a plain one of its kind. The scale, the kettle, meters, tampers and other small things are plain.
+- A person's own photo takes the place of the drawing: one for each grinder, brewer, machine, accessory and vessel, cut square, at most 1024 pixels, without place or camera data. Water and devices have none. The photo stays with the real thing: the copy in a finished brew never has one (`Brew.grinder` and `Brew.brewer` drop it). It isn't shown while brewing. It leaves the phone only in a zip with pictures, and never goes to the assistant by itself.
 - The DiFluid R2 is only listened to. Writing to it is the owner's decision. No code comes from GPL projects.
 - Coffee in the cup is the full server less its saved empty weight. A weight that can't be right is refused with a reason, an unlikely one is asked about.
 - The assistant is optional and off. Its answers go through the same checks and preview as an imported file.
@@ -121,6 +124,8 @@ Every item of the original request. "Done" means built and seen working in the s
 | What a machine can do, editable, and the brew page and screen that follow it | Done, tested |
 | Accessories by kind: slow feeder with speed, strength meter, roast color meter and others. Brews say which were used | Done |
 | A list of common machines, brewers and grinders to pick from, all editable | Done, tested |
+| A drawing for each thing, in lists, on its page and where it is chosen for a brew | Done. The owner has not judged them yet |
+| An own photo instead of the drawing, cut by hand, and back again | Done in the simulator with the photo library. The camera is untried |
 | Empty weights of servers and cups, and the coffee in the cup from them | Done in the simulator. Untried with a real scale |
 | Strength from a DiFluid R2 | Untried. Tested with the published bytes |
 | Roast color, with the meter and scale it was measured on | Done |
@@ -227,6 +232,8 @@ Tested on the Mac: the engine, analysis, storage, undo, broken and AI-written fi
 Done by hand in the simulator: adding a coffee from an assistant's text and from a photo, freezing it in doses, brewing one by the clock, saving a new version with another grind.
 
 The new pages of 30 December (equipment, variations, classic recipes, coffee in the cup, switches, target ratio, ice, valve, water added after) were looked at on an iPhone in light and dark, sideways and with very large text, and on an iPad. Not on the iPhone Duo.
+
+Drawings and photos were looked at in light and dark, sideways, with very large text and on an iPad. A photo was chosen, moved, enlarged, saved and still there after a restart. A library filled by build 3 was opened with this version: every coffee, brew, graph and picture was still there.
 
 Looked at in the simulator on iOS 27.2: whole simulated brews from start to saved result (pour-over at three times the speed, espresso at normal speed), saving an interrupted brew, deleting with undo, light and dark, very large text, iPhone 18 Pro both ways up, iPhone 18 Pro Max, iPhone Duo closed and open, iPad Pro 13-inch both ways up. VoiceOver labels were read on the live screen, today, brews and one brew.
 

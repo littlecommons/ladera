@@ -10,6 +10,7 @@ No accounts, no ads, no tracking, no third-party code. It works offline and ever
 - **Espresso.** Your pressure is a block that meets the recipe's line as it arrives from the right. The cup fills below.
 - **Without a recipe** the app watches and draws the graph. Give it a target ratio and it shows the weight to stop at. A coffee starts with the settings it was made with last.
 - **Swirling and stirring.** Nothing is measured or judged while you hold the brewer. The graph has a gap there, and the readings are still kept.
+- **Your equipment,** drawn in the app's own style, or with your own photos.
 - **Coffees and bags,** filled in from a photo of the bag if you like, with pictures, single doses, and time in the freezer counted apart.
 - **Equipment.** Espresso machines and brewers apart. What a machine can do decides what the app asks. Grinders, slow feeders, strength and roast color meters, and a list of common ones to pick from.
 - **Coffee in the cup.** Save what your server or cup weighs empty, and weigh it full after a pour-over. With the strength (TDS) you get the extraction.

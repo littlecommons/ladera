@@ -5,8 +5,8 @@
 	<key>CFBundleDisplayName</key><string>$(BRAND_NAME)</string>
 	<key>BrandContact</key><string>$(BRAND_CONTACT)</string>
 	<key>BrandPage</key><string>$(BRAND_PAGE)</string>
-	<key>NSBluetoothAlwaysUsageDescription</key><string>to find your coffee scale and pressure sensor, read them, and control the scale's timer and zero.</string>
-	<key>NSCameraUsageDescription</key><string>to take pictures of your coffees, their bags and your brews.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key><string>to find your coffee scale, pressure sensor and strength meter, read them, and control the scale's timer and zero.</string>
+	<key>NSCameraUsageDescription</key><string>to take pictures of your coffees, their bags, your equipment and your brews.</string>
 	<key>UIBackgroundModes</key><array><string>bluetooth-central</string></array>
 	<key>LSSupportsOpeningDocumentsInPlace</key><false/>
 	<key>CFBundleDocumentTypes</key>
