@@ -17,16 +17,21 @@ Nothing here has been tried with this app yet. Go in this order; each step makes
 
 ## Water, without coffee
 
-8. Brew a recipe with only water. Does it start with the first water, and does the flow feel right?
+8. Brew a recipe with only water, with the big start, next and end buttons. Can you reach them with a kettle in the other hand? Does the flow feel right? Then once more with all three switches on under “let the app do it”: does it start with the first water?
 9. Swirl when it says so. The graph should have a gap there, and the brew should go on.
 10. Lift the brewer when you weren't asked to, then put it back. The brew should survive.
 11. Go to the home screen for ten seconds and come back.
-12. Lift the brewer at the end. The brew should end and be saved.
+12. Lift the brewer at the end. With the end switch on, the brew should end and be saved. With it off, the app should offer the time from before you lifted it.
+13. Weigh your server empty and save it. After a brew, weigh it full. Does the coffee in the cup match what you work out yourself?
 
 ## Espresso
 
-13. Add the pressure sensor. It should read about 0 without pressure.
-14. Pull a shot with the sensor and the scale together. Do both lines start at the right moment?
+14. Add the pressure sensor. It should read about 0 without pressure.
+15. Pull a shot with the sensor and the scale together. Do both lines start at the right moment?
+
+## A DiFluid R2
+
+16. Close DiFluid's own app. Add the meter in settings, scales and sensors. Measure with its button and open a brew: the result should be offered there, the same as on its display.
 
 ## If something is wrong
 

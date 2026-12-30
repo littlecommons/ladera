@@ -38,7 +38,7 @@ struct RecipeTile: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(recipe.name).font(.serif(.title3)).multilineTextAlignment(.leading)
                     if recipe.favorite { Image(systemName: "star.fill").font(.footnote).accessibilityLabel("favorite") }
-                    if recipe.validated { Image(systemName: "checkmark.seal.fill").font(.footnote).accessibilityLabel("you approved it") }
+                    if recipe.validated { Image(systemName: "checkmark.seal.fill").font(.footnote).accessibilityLabel("approved") }
                 }
                 Text(RecipeWords.line(recipe) + (recipe.version > 1 ? " · version \(recipe.version)" : "")).font(.subheadline)
                 if let c = recipe.coffee?.name { Text("for \(c)").font(.subheadline).foregroundStyle(.quiet) }
@@ -165,12 +165,15 @@ struct RecipePage: View {
         } else { EmptyState(title: "this recipe is gone", text: "brews made with it keep their own copy.").column().page() }
     }
 
+    /// The starting recipe was approved by whoever made it, until the person has brewed it here.
+    private func isOurs(_ r: Recipe) -> Bool { Seeds.recipes.contains { $0.id == r.id } && !library.parcel.brews.contains { $0.recipe?.id == r.id && !$0.simulated } }
+
     private func header(_ r: Recipe) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(r.name).font(.serif(.title)).accessibilityAddTraits(.isHeader)
                 Text([RecipeWords.line(r), r.ratio.map { "1:\(Say.number($0))" }].compactMap { $0 }.joined(separator: " · "))
-                if r.validated { Label("you brewed it and approved it", systemImage: "checkmark.seal.fill").font(.subheadline) }
+                if r.validated { Label(isOurs(r) ? "brewed and approved before it came with ladera" : "you brewed it and approved it", systemImage: "checkmark.seal.fill").font(.subheadline) }
                 if r.isArchived { Label("archived", systemImage: "archivebox").font(.subheadline) }
             }
             .padding(18)

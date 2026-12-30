@@ -215,8 +215,9 @@ struct NextSteps: View {
         let whole = base.with(v)
         return library.parcel.variations(of: base.id).contains { $0.coffee?.id == v.coffee?.id && base.with($0).changes(to: whole).isEmpty } ? nil : v
     }
+    /// Explains the two ways to keep a change, so only when there is one to keep. A variation that was followed is kept already.
     private var changed: String? {
-        guard let r = brew.recipe else { return nil }
+        guard keepable != nil, let r = brew.recipe else { return nil }
         let rows = Comparison.changes(from: library.recipe(r.id) ?? r, to: r.nextVersion(using: brew)).filter { $0.name != "ratio" }
         return rows.isEmpty ? nil : rows.map { "\($0.name) \($0.values[1] ?? "not set") instead of \($0.values[0] ?? "nothing")" }.joined(separator: ", ")
     }
@@ -337,7 +338,7 @@ struct AfterBrew: View {
                         }
                         let mine = Binding(get: { brew ?? b }, set: { brew = $0 })
                         TastingFields(tasting: mine.tasted, coffee: b.coffee?.id)
-                        if !b.method.weighsBeverage, b.finalWeight != nil { CupButton(brew: mine) }
+                        if !b.method.weighsBeverage { CupButton(brew: mine) }
                         NextSteps(brew: b) { p in Task { await save(); again(p) } }
                         BrewResults(brew: library.brew(brewID) ?? b) { EmptyView() }
                         WhatHappened(brew: b) { brew?.rename($0, $1) }

@@ -6,10 +6,14 @@ No accounts, no ads, no tracking, no third-party code. It works offline and ever
 
 ## What it does
 
-- **Brewing.** The whole screen is the water. It climbs to the line where you stop, and the stream is as wide as you pour, between two posts that show what's right. Large numbers, sounds and taps, so you can follow it from an arm away without touching anything. The brew starts with your first water and ends when you lift the brewer.
+- **Brewing.** The whole screen is the water. It climbs to the line where you stop, and the stream is as wide as you pour, between two posts that show what's right. Large numbers, sounds and taps, so you can follow it from an arm away. You start, go on and end with one big button, or let the app do any of the three by itself.
 - **Espresso.** Your pressure is a block that meets the recipe's line as it arrives from the right. The cup fills below.
+- **Without a recipe** the app watches and draws the graph. Give it a target ratio and it shows the weight to stop at. A coffee starts with the settings it was made with last.
 - **Swirling and stirring.** Nothing is measured or judged while you hold the brewer. The graph has a gap there, and the readings are still kept.
 - **Coffees and bags,** filled in from a photo of the bag if you like, with pictures, single doses, and time in the freezer counted apart.
+- **Equipment.** Espresso machines and brewers apart. What a machine can do decides what the app asks. Grinders, slow feeders, strength and roast color meters, and a list of common ones to pick from.
+- **Coffee in the cup.** Save what your server or cup weighs empty, and weigh it full after a pour-over. With the strength (TDS) you get the extraction.
+- **Variations.** Small changes to a recipe for one coffee or one day of a calendar, kept under the recipe and not as another one. A few classic recipes to add.
 - **Recipes** with versions, **tasting**, and **comparison** of up to four brews on one graph.
 - **Files.** One, some or all of your things as files that you, this app and AI assistants can read. Imports are checked and shown before anything is saved. The format is in [docs/file-format.md](docs/file-format.md).
 - **Without a scale** it runs by the clock. Simulated brews let you try everything, and are marked as simulated everywhere.
@@ -21,10 +25,11 @@ No accounts, no ads, no tracking, no third-party code. It works offline and ever
 | Timemore Dot | The decoding comes from [dot remote](https://github.com/littlecommons/dot-remote), where it was checked against a real scale. Not yet tried in this app. |
 | BOOKOO Themis Mini and Ultra | Written from BOOKOO's [published protocol](https://github.com/BooKooCode/OpenSource). Not yet tried with a real scale. |
 | BOOKOO Espresso Monitor | The same. |
+| DiFluid R2 (strength meter) | Written from DiFluid's published protocol. The app only listens. Not yet tried with a real one. |
 
 A new device is only listened to. The app sends it commands after you have confirmed that its numbers match its own display.
 
-This is an independent app, not affiliated with or endorsed by TIMEMORE or BOOKOO.
+This is an independent app, not affiliated with or endorsed by TIMEMORE, BOOKOO, DiFluid or any maker of the equipment in its list.
 
 ## Build it
 

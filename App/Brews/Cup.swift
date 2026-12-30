@@ -99,7 +99,8 @@ struct CupSheet: View {
                         if let t = typed, let water, t > water + 0.5 { Text(BrewWords.doubt(.moreThanWater, water: water, vessel: "it")).foregroundStyle(.alert) }
                         Button("weigh it instead") { withAnimation { isTyping = false } }.buttonStyle(ChipButton())
                     } else {
-                        Text("take the dripper off. set the scale to zero with nothing on it, then put the full server or cup back.").font(.serif(.title3))
+                        // Once there is an answer it comes first, so nobody has to look for it.
+                        if let cup { result(cup, doubt, isWrong, water) } else { Text("take the dripper off. set the scale to zero with nothing on it, then put the full server or cup back.").font(.serif(.title3)) }
                         VStack(alignment: .leading, spacing: 10) {
                             ScaleNow(ask: full == nil ? "take that" : "take it again") { g in withAnimation(.snappy) { full = g } }
                             NumberDial(name: "all of it on the scale", unit: "g", value: $full, step: 0.1, isWide: true)
@@ -114,7 +115,6 @@ struct CupSheet: View {
                                 if vessels.isEmpty { Text(full == nil ? "first weigh it full. then pour the coffee out and weigh it empty with “weigh another”. ladera remembers it for next time." : "the full weight is kept here. pour the coffee out and weigh it empty with “weigh another”.").font(.footnote).foregroundStyle(.quiet) }
                             }
                         }
-                        if let cup { result(cup, doubt, isWrong, water) }
                         Button("type it instead") { withAnimation { isTyping = true } }.buttonStyle(ChipButton())
                     }
                 }
@@ -123,7 +123,7 @@ struct CupSheet: View {
             .page().navigationTitle("coffee in the cup").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
-                Button(doubt == nil || isTyping ? "save it with this brew" : "it's right, save it") {
+                Button(doubt == nil || isWrong || isTyping ? "save it with this brew" : "it's right, save it") {
                     if isTyping { if let typed { type(typed) } } else if let cup { if let v = cup.vessel?.id { preferences.lastVessel = v }; save(cup) }
                     dismiss()
                 }
@@ -145,7 +145,7 @@ struct CupSheet: View {
             Text(isWrong ? "–" : "\(Say.weight(cup.beverage)) g").font(.number(64)).lineLimit(1).minimumScaleFactor(0.5)
             if let water { Text("\(Say.weight(water)) g of water went in" + (isWrong || cup.beverage > water ? "" : ". the grounds kept \(Say.weight(water - cup.beverage)) g")).font(.subheadline) }
             if let d = brew.dose, d > 0, !isWrong { Text("1 g of coffee made \(Say.number(cup.beverage / d)) g in the cup").font(.subheadline) }
-            if let doubt { Text(BrewWords.doubt(doubt, water: water, vessel: cup.vessel?.name ?? "it")).foregroundStyle(.alert).padding(.top, 6) }
+            if let doubt { Label(BrewWords.doubt(doubt, water: water, vessel: cup.vessel.map { "“\($0.name)”" } ?? "it"), systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).padding(.top, 6) }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading).block(.soft, corner: 24).accessibilityElement(children: .combine)
     }

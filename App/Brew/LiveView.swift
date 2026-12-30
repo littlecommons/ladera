@@ -166,7 +166,11 @@ private struct PourPicture: View {
                 .padding(.horizontal, 6 * u).background(.field).fixedSize().position(x: sx, y: place.top + (flow == nil || isBlind ? 26 : 36) * u)
             }
             if let target { Text(Say.number(target)).font(.number(64 * u)).at(place.left, place.line - 36 * u, u) }
-            if g.moment == .ready, hasScale { onScale } else { big(isBlind ? g.planned ?? 0 : now.grams).foregroundStyle(.ink) }
+            if !isBlind, g.moment != .ready { big(now.grams).foregroundStyle(.ink) }
+            else if g.moment == .ready, hasScale { onScale }
+            // Without a scale the number is what the recipe wants by now. Whole grams, so it doesn't pass for a reading.
+            else if g.moment != .ready, let planned = g.planned { Text(Say.number(planned.rounded())).font(.number((planned >= 99.5 ? 180 : 220) * place.u)).foregroundStyle(.ink).at(place.left - 6 * place.u, place.number, place.u) }
+            else { Text(hasScale ? "the scale is gone" : "no scale").font(.number(40 * place.u)).at(place.left - 2 * place.u, place.number + 14 * place.u, place.u) }
             if !isBlind, g.moment != .ready { big(now.grams).foregroundStyle(.onWater).mask(water) }
             clock
             if !isBlind, g.moment == .pour || g.moment == .free, !g.isDue, !g.hasReached, let rest = g.remaining, rest >= 1 {
@@ -216,7 +220,7 @@ private struct PourPicture: View {
             Rectangle().fill(.ink).frame(width: place.W, height: 4 * u).position(x: place.W / 2, y: down)
             if let goal = g.next?.step.target { Text("to \(Say.number(goal))").font(.number(50 * u)).at(place.left, max(down + 42 * u, place.top + (place.isStacked ? 104 : 80) * u), u) }
             Text(g.isDue ? g.step?.kind == .handsOn ? "let go" : g.next?.step.kind == .pour ? "pour" : "now" : Say.clock(left.rounded(.up))).font(.number((g.isDue ? 112 : 150) * u)).at(place.left - 5 * u, place.number, u)
-            Text("\(Say.weight(max(now.grams, 0))) g").font(.number(40 * u)).foregroundStyle(place.isWide ? .ink : .onWater).at(place.isWide ? place.side : place.left, place.isWide ? place.number - 36 * u : place.floor + 36 * u, u)
+            if g.total != nil, g.scaleIsFresh { Text("\(Say.weight(max(now.grams, 0))) g").font(.number(40 * u)).foregroundStyle(place.isWide ? .ink : .onWater).at(place.isWide ? place.side : place.left, place.isWide ? place.number - 36 * u : place.floor + 36 * u, u) }
             if abs(down - place.top - 54 * u) > 24 * u || !place.isStacked { clock } else { Text(Say.clock(g.clock)).font(.number(30 * u)).at(place.left, place.top + 26 * u, u) }
             if let next = g.next?.step, next.kind == .pour, let words = LiveWords.how(next, withFlow: true) {
                 let width = place.isWide ? place.W - place.side - 20 : place.W - place.left * 2

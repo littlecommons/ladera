@@ -10,7 +10,13 @@ import SwiftUI
 ///   -import path         opens a file
 ///   -brew n              starts a simulated brew with recipe n; -at 42 skips to that second, -freeze stops there, -speed 4
 ///                        n past the last recipe brews without one, -method espresso says how; -touch 18 knocks the scale at that second
-///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection
+///                        -variation takes the first variation, -ratio 16 brews without a recipe towards that ratio
+///                        -auto switches on everything the app can do by itself, -ask-auto shows the question about it
+///                        -graph, -no-graph
+///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection, add, classics,
+///                        machine, accessory, vessel, new-variation, cup, ask; -n which one
+///   -on-scale 614.2      what a pretend scale says on the pages that weigh something
+///   -look dark           light or dark for this start only
 ///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test
 ///   -tab name            coffees, recipes, brews, settings
 nonisolated enum Rehearsals {
@@ -87,6 +93,7 @@ nonisolated enum Rehearsals {
             var plan = BrewPlan(recipe: all.indices.contains(n) ? all[n] : nil, in: library); plan.source = has("-clock") ? .clock : .simulated
             if !all.indices.contains(n), let m = value("-method").flatMap(BrewMethod.init(rawValue:)) { plan.method = m }
             if let r = value("-ratio").flatMap(Double.init) { plan.recipe = nil; plan.variation = nil; plan.ratio = r; plan.dose = plan.dose ?? 15 }
+            if has("-variation"), let v = library.parcel.variations.first, let base = library.recipe(v.base.id) { let how = plan.source; plan = BrewPlan(recipe: base, variation: v, in: library); plan.source = how; plan.coffee = library.coffee(v.coffee?.id)?.id }
             navigator.brew(plan)
         }
         if let place = value("-open") {
@@ -103,6 +110,9 @@ nonisolated enum Rehearsals {
             case "devices": navigator.open(SettingsScreen.Place.devices)
             case "device":
                 let d = Device(name: "Timemore Dot", model: .timemoreDot)
+                Task { await library.save(d); navigator.open(SettingsScreen.Place.device(d.id)) }
+            case "meter":
+                let d = Device(name: "DiFluid R2", model: .difluidR2)
                 Task { await library.save(d); navigator.open(SettingsScreen.Place.device(d.id)) }
             case "equipment": navigator.open(SettingsScreen.Place.equipment)
             case "assistants": navigator.open(SettingsScreen.Place.assistants)

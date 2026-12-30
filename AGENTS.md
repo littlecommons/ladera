@@ -40,6 +40,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - Every number of a brew says whether it is measured, calculated or interpreted.
 - While someone holds the brewer (swirl, stir, lift) nothing is judged and the readings don't count. They are still stored.
 - Simulated brews and replays are marked everywhere, also in files.
+- Weights are shown to a tenth of a gram (the owner, 29 December 2026). An amount the recipe only wants, such as the pace without a scale, is a whole number and never looks like a reading.
 - A device only gets commands after the person has confirmed that its readings match.
 - A finished brew keeps its own copy of the recipe and equipment. Editing or deleting those never changes it.
 - An import never changes anything before the person has seen it, and never replaces something without being told to. The one exception is a starting recipe nobody has touched, see the decisions.
@@ -65,6 +66,13 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - An extra touch or two is fine for rare things (the owner, 29 December 2026). Choosing a coffee and starting a brew stay as short as they are.
 - The two starting recipes are "three clear pours" (98 °C) and "sweet and slow" (92 °C). They name no company, coffee or grower (the owner, 29 December 2026). The first is the only built-in recipe marked as approved. The second says it was adapted with AI.
 - The starting recipes keep their ids for good. When a file brings someone's own version of one that nobody has touched in the app, theirs is chosen to take its place, so there aren't two. The import page says so before anything is saved. A starting recipe in a file never replaces or renames someone's own.
+- Starting, going to the next step and ending by itself are three switches, off on a new install and remembered apart for pour-over and espresso (the owner, 29 December 2026). Off means one big button. Cues that only inform stay on. Someone who brewed before the switches existed is asked once.
+- A target ratio without a recipe counts as a recipe for the graph: it is off then. It makes no recipe, and reaching it doesn't end the brew.
+- Small changes to a recipe are called variations. They hold only what differs, belong to their recipe, and never show up as a recipe of their own. A brew made with one keeps the whole recipe as it was followed.
+- What an espresso machine can do decides what the app asks and shows. Hiding never deletes anything from older brews. A machine nobody described can do everything.
+- The list of equipment (`Kit/Sources/Model/Presets.swift`) holds what the makers say, and nothing where they say nothing. The Flair 58 Plus 2 makes up to about 120 ml, and BOOKOO's pressure sensor doesn't fit a Breville (both from the owner). Classic recipes are added one by one, never on their own. Soup says it was popularized by the Espresso Aficionados Discord and Lance Hedrick, as the owner asked.
+- The DiFluid R2 is only listened to. Writing to it is the owner's decision. No code comes from GPL projects.
+- Coffee in the cup is the full server less its saved empty weight. A weight that can't be right is refused with a reason, an unlikely one is asked about.
 - The assistant is optional and off. Its answers go through the same checks and preview as an imported file.
 
 ## features asked for, and their state
@@ -103,7 +111,13 @@ Every item of the original request. "Done" means built and seen working in the s
 | --- | --- |
 | Grinders with burrs, size, shape, what the numbers mean, speed, slow feeder | Done |
 | Grind setting, speed, slow feeding and its rate, measured or estimated | Done, on recipes and brews, because they change |
-| Brewers with material, size, filter, basket, accessories | Done |
+| Brewers and espresso machines apart, with material, size, filter, basket | Done |
+| What a machine can do, editable, and the brew page and screen that follow it | Done, tested |
+| Accessories by kind: slow feeder with speed, strength meter, roast color meter and others. Brews say which were used | Done |
+| A list of common machines, brewers and grinders to pick from, all editable | Done, tested |
+| Empty weights of servers and cups, and the coffee in the cup from them | Done in the simulator. Untried with a real scale |
+| Strength from a DiFluid R2 | Untried. Tested with the published bytes |
+| Roast color, with the meter and scale it was measured on | Done |
 | Water with minerals, units, basis, recipe. Incomplete is fine | Done |
 
 ### recipes
@@ -118,6 +132,11 @@ Every item of the original request. "Done" means built and seen working in the s
 | Espresso stages: pressure and flow, ranges, curves over time or weight, how a stage ends, lever words | Done |
 | Fitting a recipe to another dose | Done |
 | A new version from what a brew really used | Done |
+| Variations of a recipe, for a coffee or a day, listed under it, made by hand, from a brew or by an assistant | Done, tested |
+| A recipe lists the coffees made with it and what was changed. A coffee says what its recipe is based on | Done |
+| Classic recipes to add | Done, tested |
+| A target ratio without a recipe | Done |
+| A coffee without a recipe starts with its last settings | Done |
 | The two first recipes, the first approved and the second not | Done, tested word for word |
 
 ### while brewing
@@ -130,6 +149,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | The scale's weight and a tare button before the start | Done in the simulator. Telling a real scale to tare is untried |
 | Sounds, taps and voice for each cue, each can be turned off | Built. Untried on a phone |
 | Screen stays on | Built. Untried on a phone |
+| Start, next step and end by hand or by itself, three switches, off at first | Done, tested. Untried with a real scale |
 | Skip, swirl now, end early, brew without a recipe or without a scale | Done |
 | Nothing measured while swirling or stirring | Done, tested |
 | Notes while brewing, with better words afterwards | Done |
@@ -157,6 +177,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | Sharing selected text (not a file) from another app | Not built. It needs a share extension. Pasting covers it |
 | Export as JSON, CSV, text to read, graph picture, or everything in a zip | Done |
 | Share a brew with an assistant, with earlier brews when wanted, thinning said out loud | Done |
+| The names of the equipment go along with a question, and a recipe named in it is found | Built |
 | Optional assistant with your own key: recipes, revisions, questions, coffees from pictures | Built, off. Untried with a real service |
 | Direct access for assistants (server or MCP) | Described in `docs/future-server.md`, not built, as asked |
 
@@ -176,7 +197,7 @@ Counted by hand on an iPhone 17. The first three are done every day and shouldn'
 
 | Task | Touches |
 | --- | --- |
-| Brew the last thing again, from opening the app | 2 |
+| Brew the last thing again, from opening the app | 2, and one on “start” when that switch is off |
 | The same with the grind one finer | 3 |
 | From a coffee's page to a filled brew page with a frozen dose | 1 |
 | Save a new version with the change a brew used | 2 |
@@ -186,7 +207,7 @@ Counted by hand on an iPhone 17. The first three are done every day and shouldn'
 | Compare a brew with the one before | 1 |
 | Copy a brew for an assistant | 2 |
 
-## state, 29 December 2026
+## state, 30 December 2026
 
 Everything in the README is written. The icon is the hillside that was drawn with the name; the owner has not confirmed it yet. The final bundle id is com.may.ladera. The App Store texts are still open.
 
@@ -194,11 +215,13 @@ Tested on the Mac: the engine, analysis, storage, undo, broken and AI-written fi
 
 Done by hand in the simulator: adding a coffee from an assistant's text and from a photo, freezing it in doses, brewing one by the clock, saving a new version with another grind.
 
+The new pages of 30 December (equipment, variations, classic recipes, coffee in the cup, switches, target ratio) were looked at on an iPhone in light and dark, sideways and with very large text, and on an iPad. Not on the iPhone Duo.
+
 Looked at in the simulator on iOS 27.2: whole simulated brews from start to saved result (pour-over at three times the speed, espresso at normal speed), saving an interrupted brew, deleting with undo, light and dark, very large text, iPhone 18 Pro both ways up, iPhone 18 Pro Max, iPhone Duo closed and open, iPad Pro 13-inch both ways up. VoiceOver labels were read on the live screen, today, brews and one brew.
 
 Not tested:
 
-- Any real scale or pressure sensor with this app, and so Bluetooth, tare, timers and reconnecting.
+- Any real scale, pressure sensor or strength meter with this app, and so Bluetooth, tare, timers and reconnecting.
 - Any real iPhone or iPad: sound, vibration, camera, the screen staying on, brewing while the app is in the background, battery use.
 - iOS 26.
 - VoiceOver by ear, and reduced motion by eye.
