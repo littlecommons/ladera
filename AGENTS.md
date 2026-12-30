@@ -1,0 +1,200 @@
+# working on this app
+
+The app is called ladera, Spanish for hillside. The owner chose the name on 29 December 2026. The folder and the test bundle id still say coffee lab, the working name before that. The name, bundle id, icon, contact address and web page are set in `Brand.xcconfig`; colors are in `App/Shared/Theme.swift`; the icon is drawn by `tools/make-icon.swift`. Nothing else knows them.
+
+## what it is
+
+A free iPhone and iPad app for brewing coffee with a scale, from little commons. No accounts, no server, no tracking, no third-party packages. It works offline.
+
+## where things are
+
+- `Kit/`: a Swift package without any screens. It is tested on the Mac.
+  - `Model`: coffees, bags, recipes, brews, equipment, and how they are written as JSON.
+  - `Devices`: turns bytes from scales and sensors into readings. The Timemore part comes from dot remote (MIT).
+  - `Brewing`: the brew engine (`BrewRun`), weight and flow, analysis, comparison.
+  - `Storage`: one SQLite file with one JSON document for each item, undo for every change, the journal of the running brew.
+  - `Exchange`: files in and out, checking, the guide for assistants, what a deletion affects.
+  - `Simulation`: a pretend person with a pretend scale and sensor.
+  - `Assistant`: builds requests to an AI service and reads the answers. It never uses the network itself; `App/Share/Ask.swift` does that and keeps the key in the Keychain.
+- `App/`: the screens. `Brew/LiveView.swift` is the brew screen. `Things/Radio.swift` is Bluetooth. `Shared/Blocks.swift` is the look of the pages where things are filled in.
+- `docs/file-format.md` and `docs/file-format.schema.json` are written by the code. Don't edit them by hand.
+- `docs/future-server.md`: where a server or MCP tool would connect. Nothing of it is built.
+- `docs/first-brews.md`: what to try with a real scale, sensor and phone.
+- `design/`: the program that drew the first design directions.
+
+## commands
+
+- `tools/test.sh`: every Kit test.
+- `cd Kit && UPDATE_DOCS=1 swift test --filter Documents`: writes the file format documents again.
+- `tools/build.sh`: builds for the simulator. `tools/build.sh device release` makes the version to install on a phone.
+- `tools/store.sh`: makes the signed file for TestFlight and the App Store in `build/store`, with the id and version from `Store.xcconfig`. It uploads nothing. `tools/store.sh simulator` makes the same version for a simulator.
+- `tools/shoot.sh <simulator> <folder> "name|arguments" ...`: takes pictures of the app in a chosen state. The arguments are in `App/Shared/Rehearsals.swift`; they work in debug builds only and use their own storage.
+- `python3 generate_project.py`: makes `Project.xcodeproj` again. New files in `App/` are picked up without it.
+
+## rules
+
+- All words in the app are lowercase, except names that others write differently (V60, BOOKOO) and units.
+- Flow always shows one decimal. Stored readings keep every digit.
+- Never show an old reading as if it were new, and never fill in a missing one.
+- For pour-over, the scale sees water going in. It can't see coffee leaving the bed, so nothing may claim it does. For espresso, flow in the cup is not flow into the puck.
+- Every number of a brew says whether it is measured, calculated or interpreted.
+- While someone holds the brewer (swirl, stir, lift) nothing is judged and the readings don't count. They are still stored.
+- Simulated brews and replays are marked everywhere, also in files.
+- A device only gets commands after the person has confirmed that its readings match.
+- A finished brew keeps its own copy of the recipe and equipment. Editing or deleting those never changes it.
+- An import never changes anything before the person has seen it, and never replaces something without being told to. The one exception is a starting recipe nobody has touched, see the decisions.
+- The app says nothing about how fresh a coffee is. It counts days, and days in the freezer apart.
+
+## decisions
+
+- iOS 26 is the oldest version. It has only been run on iOS 27.2, because that is the simulator here.
+- The scale's own flow number is stored but not used. Flow is the slope of the weight over one second, the same for every scale.
+- All times come from one clock in the phone that never jumps, so the scale and the sensor line up.
+- Swirls in the two built-in recipes last 5 seconds. The recipes don't say how long, so that is this app's assumption.
+- Use comes before looks. Where they pull apart, the brew screen is judged by how well someone follows it with a kettle in one hand, and nothing is hidden to keep a page clean.
+- Pages below the main screens speak the same language as those (the owner asked for this on 29 December 2026). One clear thing first, large serif numbers for what changes most, color that means something (water, coffee), and empty fields as chips instead of rows of dashes. Never at the price of a feature or an extra touch. The owner likes the direction, and every page below the main ones has it now. New ones are built from the parts in `App/Shared/Blocks.swift`: dials, `FactFields`, `FactSheet`, `ChipChoice`, `SwitchBlock`.
+- SwiftUI draws on other threads too. Colors, shapes and layouts must be `nonisolated`, or the app closes while something animates.
+- Bag words are read with Apple's Vision on the device. Only sure things are filled in, never over something written. A date like 03/04 that could be two days is left out.
+- The kinds of brew to choose from are the person's own list, kept in settings. It starts with pour-over, espresso, SOUP shot and turbo shot, as the owner asked. "other" asks for a name right there and adds it. Taking a kind out never changes a recipe or brew. A new recipe starts with steps that fit its kind (`Kit/Sources/Model/Kinds.swift`); those numbers are ordinary starting points, not anyone's recipe.
+- A new install starts with the two recipes and nothing else. The made-up coffees and the equipment in `Kit/Sources/Model/Seeds.swift` are for tests and never in a release version.
+- The store version is `com.may.ladera`, the test version `com.may.coffeelab.dev`. They sit side by side, and coffees move between them with "share everything" and import. Settings, devices and the assistant's key don't move.
+- A Claude key that works in several workspaces needs a workspace ID with each question. It is kept in the keychain beside the key and goes with it. The field shows up on the ask page when the provider asks for it.
+- An extra touch or two is fine for rare things (the owner, 29 December 2026). Choosing a coffee and starting a brew stay as short as they are.
+- The two starting recipes are "three clear pours" (98 °C) and "sweet and slow" (92 °C). They name no company, coffee or grower (the owner, 29 December 2026). The first is the only built-in recipe marked as approved. The second says it was adapted with AI.
+- The starting recipes keep their ids for good. When a file brings someone's own version of one that nobody has touched in the app, theirs is chosen to take its place, so there aren't two. The import page says so before anything is saved. A starting recipe in a file never replaces or renames someone's own.
+- The assistant is optional and off. Its answers go through the same checks and preview as an imported file.
+
+## features asked for, and their state
+
+Every item of the original request. "Done" means built and seen working in the simulator or in a test. "Untried" means built, but it needs a real device. When something here changes, change this list too, and never drop an item without asking the owner.
+
+### bluetooth
+
+| Feature | State |
+| --- | --- |
+| Timemore Dot: weight, flow, timer, battery, tare, timer commands | Untried in this app. Decoding is tested with a packet recorded from a real one |
+| BOOKOO Ultra (and Mini): weight, flow, timer, battery, tare, automatic mode events, differences between firmware | Untried. Tested with the published bytes |
+| BOOKOO Espresso Monitor: pressure, battery, start and stop | Untried. Tested with the published bytes |
+| A scale and a sensor at once, choosing the scale | Untried |
+| Finding, remembering, state, reconnecting, permission | Untried |
+| Checking packets, old readings marked, nothing invented when a device is gone | Done, tested |
+| Raw messages for finding faults, measured packet rate | Built, on the device page. Untried |
+| One clock for all devices, the device's own times kept, raw apart from calculated | Done, tested |
+| Listening only, until the person confirms the readings | Built. Untried |
+
+### coffees
+
+| Feature | State |
+| --- | --- |
+| All fields: origin, variety, process, altitude, harvest, dates, amounts, price, notes, link, storage, tags, favorite | Done |
+| Pictures of coffees and brews, also in the coffees tab | Done. The camera is untried |
+| Adding a coffee from a picture of its bag, read on the device | Done with a made-up bag. Real, crumpled bags are untried |
+| Several bags of one coffee, coffee taken off after a brew, correcting it | Done |
+| Freezing: whole bags, containers, single doses, days counted apart | Done |
+| Collections, with numbers when wanted | Done |
+| Unknown stays unknown | Done |
+
+### equipment and water
+
+| Feature | State |
+| --- | --- |
+| Grinders with burrs, size, shape, what the numbers mean, speed, slow feeder | Done |
+| Grind setting, speed, slow feeding and its rate, measured or estimated | Done, on recipes and brews, because they change |
+| Brewers with material, size, filter, basket, accessories | Done |
+| Water with minerals, units, basis, recipe. Incomplete is fine | Done |
+
+### recipes
+
+| Feature | State |
+| --- | --- |
+| Pour-over, espresso, low pressure, SOUP, turbo, lever, custom | Done |
+| A short list of kinds that can be changed in settings, own kinds typed right where one is chosen | Done |
+| A new recipe that fits its kind | Done, tested |
+| All fields, five kinds of source, versions, parent, what changed and why | Done |
+| Pours: total or added water, flow and range, style, height, swirl or stir and how strong, waits, how a step ends, notes | Done |
+| Espresso stages: pressure and flow, ranges, curves over time or weight, how a stage ends, lever words | Done |
+| Fitting a recipe to another dose | Done |
+| A new version from what a brew really used | Done |
+| The two first recipes, the first approved and the second not | Done, tested word for word |
+
+### while brewing
+
+| Feature | State |
+| --- | --- |
+| Weight, flow, time, step, target, what's left, flow target, too fast or slow, what's next, technique, swirl, countdown | Done. All on the brew screen at once |
+| Live graphs of weight, flow and pressure over the recipe, told apart without color | Done. Off at first, as the owner wants. One button on the brew screen shows them, and the choice is remembered |
+| Sounds, taps and voice for each cue, each can be turned off | Built. Untried on a phone |
+| Screen stays on | Built. Untried on a phone |
+| Skip, swirl now, end early, brew without a recipe or without a scale | Done |
+| Nothing measured while swirling or stirring | Done, tested |
+| Notes while brewing, with better words afterwards | Done |
+
+### brews
+
+| Feature | State |
+| --- | --- |
+| Everything recorded, with copies of recipe and equipment | Done |
+| Saved after a crash or interruption | Done, tested |
+| Water in and coffee out never mixed up | Done |
+| Strength (TDS) by hand and extraction from it, never guessed | Done |
+| Every pour-over and espresso number asked for, and how each is worked out | Done, tested |
+| Correcting found pours, and what was used | Done |
+| Ten qualities, enjoyment apart from extraction, words, hot, warm, cool. All optional | Done |
+| Comparing two to four: curves, settings, pours or stages, taste, lined up by start, first drip, second pour or end | Done |
+| Archive, delete and undo for everything | Done |
+
+### files and assistants
+
+| Feature | State |
+| --- | --- |
+| A documented format with versions, for every kind of item | Done |
+| Import by pasting, from files and by sharing a file to the app, checked and shown first | Done. Sharing from another app is untried |
+| Sharing selected text (not a file) from another app | Not built. It needs a share extension. Pasting covers it |
+| Export as JSON, CSV, text to read, graph picture, or everything in a zip | Done |
+| Share a brew with an assistant, with earlier brews when wanted, thinning said out loud | Done |
+| Optional assistant with your own key: recipes, revisions, questions, coffees from pictures | Built, off. Untried with a real service |
+| Direct access for assistants (server or MCP) | Described in `docs/future-server.md`, not built, as asked |
+
+### the rest
+
+| Feature | State |
+| --- | --- |
+| Light, dark, large text, iPad, both ways up | Done |
+| Simulated brews and replays, marked everywhere | Done |
+| Flow with one decimal | Done |
+| Working offline | Built without any network use outside the assistant. Not tried in airplane mode |
+| Battery use, and staying quick with two real devices | Untried |
+
+## how many touches the common things take
+
+Counted by hand on an iPhone 17. The first three are done every day and shouldn't get longer. The others may, by a touch or two, when that makes a page clearer.
+
+| Task | Touches |
+| --- | --- |
+| Brew the last thing again, from opening the app | 2 |
+| The same with the grind one finer | 3 |
+| From a coffee's page to a filled brew page with a frozen dose | 1 |
+| Save a new version with the change a brew used | 2 |
+| Freeze a bag in doses, from its coffee | 2 |
+| Coffee from an assistant's answer | 4 |
+| Coffee from a photo, from the new coffee page | 4 |
+| Compare a brew with the one before | 1 |
+| Copy a brew for an assistant | 2 |
+
+## state, 29 December 2026
+
+Everything in the README is written. The icon is the hillside that was drawn with the name; the owner has not confirmed it yet. The final bundle id is com.may.ladera. The App Store texts are still open.
+
+Tested on the Mac: the engine, analysis, storage, undo, broken and AI-written files, pictures in files, decoding of recorded and made-up device bytes, crash recovery, reading the words of a bag.
+
+Done by hand in the simulator: adding a coffee from an assistant's text and from a photo, freezing it in doses, brewing one by the clock, saving a new version with another grind.
+
+Looked at in the simulator on iOS 27.2: whole simulated brews from start to saved result (pour-over at three times the speed, espresso at normal speed), saving an interrupted brew, deleting with undo, light and dark, very large text, iPhone 18 Pro both ways up, iPhone 18 Pro Max, iPhone Duo closed and open, iPad Pro 13-inch both ways up. VoiceOver labels were read on the live screen, today, brews and one brew.
+
+Not tested:
+
+- Any real scale or pressure sensor with this app, and so Bluetooth, tare, timers and reconnecting.
+- Any real iPhone or iPad: sound, vibration, camera, the screen staying on, brewing while the app is in the background, battery use.
+- iOS 26.
+- VoiceOver by ear, and reduced motion by eye.
+- The assistant with a real service. Its errors about workspaces were tried with made-up answers in the words of Anthropic's documentation.

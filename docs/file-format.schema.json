@@ -1,0 +1,2467 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "brewers": {
+      "items": {
+        "properties": {
+          "accessories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "basket": {
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "filter": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "material": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "filter",
+              "espresso",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "use"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "brews": {
+      "items": {
+        "properties": {
+          "analysis": {
+            "description": "made by the app for reading. ignored when importing",
+            "properties": {},
+            "type": "object"
+          },
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "beverage": {
+            "description": "g. beverage weighed by hand",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "brewer": {
+            "properties": {
+              "accessories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "archived": {
+                "description": "only when put away",
+                "format": "date-time",
+                "type": "string"
+              },
+              "basket": {
+                "type": "string"
+              },
+              "created": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "filter": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "material": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "size": {
+                "type": "string"
+              },
+              "updated": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "use": {
+                "enum": [
+                  "filter",
+                  "espresso",
+                  "other"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "use"
+            ],
+            "type": "object"
+          },
+          "coffee": {
+            "properties": {
+              "bag": {
+                "type": "string"
+              },
+              "container": {
+                "type": "string"
+              },
+              "daysFrozen": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "daysSinceRoast": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "fromFrozen": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "roasted": {
+                "format": "date",
+                "type": "string"
+              },
+              "roaster": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "devices": {
+            "items": {
+              "properties": {
+                "firmware": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "model"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dose": {
+            "description": "g",
+            "maximum": 500,
+            "minimum": 0,
+            "type": "number"
+          },
+          "duration": {
+            "description": "s",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "number"
+          },
+          "events": {
+            "items": {
+              "properties": {
+                "at": {
+                  "description": "s",
+                  "maximum": 86400,
+                  "minimum": -10,
+                  "type": "number"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "step",
+                    "tare",
+                    "skipped",
+                    "handsOnStart",
+                    "handsOnEnd",
+                    "lifted",
+                    "returned",
+                    "scaleLost",
+                    "scaleBack",
+                    "pressureLost",
+                    "pressureBack",
+                    "firstDrip",
+                    "drawdownEnd",
+                    "note",
+                    "recovered",
+                    "finished"
+                  ]
+                },
+                "step": {
+                  "description": "counted from 0",
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "at",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "excluded": {
+            "description": "stretches that don't count, because someone was holding the dripper",
+            "items": {
+              "properties": {
+                "from": {
+                  "description": "s",
+                  "maximum": 86400,
+                  "minimum": -10,
+                  "type": "number"
+                },
+                "reason": {
+                  "enum": [
+                    "handsOn",
+                    "settling",
+                    "lifted",
+                    "bump"
+                  ]
+                },
+                "to": {
+                  "description": "s",
+                  "maximum": 86400,
+                  "minimum": -10,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "reason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "finalWeight": {
+            "description": "g. pour-over: water poured. espresso: beverage in the cup",
+            "maximum": 10000,
+            "minimum": -1000,
+            "type": "number"
+          },
+          "grinder": {
+            "properties": {
+              "adjustableSpeed": {
+                "type": "boolean"
+              },
+              "archived": {
+                "description": "only when put away",
+                "format": "date-time",
+                "type": "string"
+              },
+              "burrDiameter": {
+                "description": "mm",
+                "maximum": 300,
+                "minimum": 0,
+                "type": "number"
+              },
+              "burrGeometry": {
+                "type": "string"
+              },
+              "burrs": {
+                "type": "string"
+              },
+              "created": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "settingReference": {
+                "description": "where zero is, and what a step means",
+                "type": "string"
+              },
+              "slowFeeder": {
+                "type": "string"
+              },
+              "speedRange": {
+                "properties": {
+                  "high": {
+                    "description": "rpm",
+                    "maximum": 5000,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "low": {
+                    "description": "rpm",
+                    "maximum": 5000,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "low",
+                  "high"
+                ],
+                "type": "object"
+              },
+              "updated": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "pourOver",
+              "espresso",
+              "lowPressure",
+              "soup",
+              "turbo",
+              "lever",
+              "custom"
+            ]
+          },
+          "methodName": {
+            "description": "the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is",
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "pictures": {
+            "items": {
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "or the jpeg or png itself, as base64",
+                  "type": "string"
+                },
+                "file": {
+                  "description": "name of the picture inside the zip, such as pictures/abc.jpg",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "pours": {
+            "description": "corrected by the person",
+            "items": {
+              "properties": {
+                "from": {
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "to": {
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "recipe": {
+            "description": "the whole recipe as it was that day",
+            "properties": {
+              "archived": {
+                "description": "only when put away",
+                "format": "date-time",
+                "type": "string"
+              },
+              "changes": {
+                "description": "what changed and why",
+                "type": "string"
+              },
+              "coffee": {
+                "description": "only if made for one coffee",
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "created": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "dose": {
+                "description": "g. dry coffee",
+                "maximum": 500,
+                "minimum": 0,
+                "type": "number"
+              },
+              "favorite": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "instructions": {
+                "description": "general guidance, including drawdown",
+                "type": "string"
+              },
+              "intent": {
+                "description": "what it should taste like",
+                "type": "string"
+              },
+              "method": {
+                "enum": [
+                  "pourOver",
+                  "espresso",
+                  "lowPressure",
+                  "soup",
+                  "turbo",
+                  "lever",
+                  "custom"
+                ]
+              },
+              "methodName": {
+                "description": "the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "parent": {
+                "description": "the recipe this one changes",
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "setup": {
+                "description": "equipment and settings, written out in full",
+                "properties": {
+                  "brewer": {
+                    "properties": {
+                      "id": {
+                        "description": "leave out unless you were given it",
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "burrs": {
+                    "description": "the burr set. a grind setting only means something for one grinder with one burr set",
+                    "type": "string"
+                  },
+                  "filter": {
+                    "description": "filter paper",
+                    "type": "string"
+                  },
+                  "grind": {
+                    "description": "the setting on the dial, as text",
+                    "type": "string"
+                  },
+                  "grinder": {
+                    "properties": {
+                      "id": {
+                        "description": "leave out unless you were given it",
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "slowFeeding": {
+                    "description": "leave out for normal feeding",
+                    "properties": {
+                      "feeder": {
+                        "type": "string"
+                      },
+                      "rate": {
+                        "description": "g/s. beans per second",
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "rateIsMeasured": {
+                        "description": "true if measured, false if estimated",
+                        "type": "boolean"
+                      },
+                      "setting": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "speed": {
+                    "description": "rpm",
+                    "maximum": 5000,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "water": {
+                    "description": "the water profile",
+                    "properties": {
+                      "id": {
+                        "description": "leave out unless you were given it",
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "source": {
+                "properties": {
+                  "credit": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "ai when you made it, adaptation when it changes someone else's recipe",
+                    "enum": [
+                      "roaster",
+                      "community",
+                      "personal",
+                      "ai",
+                      "adaptation"
+                    ]
+                  },
+                  "link": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              "steps": {
+                "description": "every step in order",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "description": "for handsOn",
+                      "enum": [
+                        "swirl",
+                        "stir",
+                        "tap",
+                        "other"
+                      ]
+                    },
+                    "advance": {
+                      "description": "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown",
+                      "enum": [
+                        "time",
+                        "weight",
+                        "pressure",
+                        "firstDrip",
+                        "manual"
+                      ]
+                    },
+                    "advancePressure": {
+                      "description": "bar. with advance: pressure",
+                      "maximum": 20,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "duration": {
+                      "description": "s. required for handsOn",
+                      "maximum": 86400,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "flow": {
+                      "properties": {
+                        "range": {
+                          "description": "accepted range. without it, 20% either way",
+                          "properties": {
+                            "high": {
+                              "description": "g/s",
+                              "maximum": 50,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "low": {
+                              "description": "g/s",
+                              "maximum": 50,
+                              "minimum": 0,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ],
+                          "type": "object"
+                        },
+                        "target": {
+                          "description": "g/s",
+                          "maximum": 50,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "target"
+                      ],
+                      "type": "object"
+                    },
+                    "flowCurve": {
+                      "description": "for stage: target beverage flow, never flow into the puck",
+                      "properties": {
+                        "along": {
+                          "description": "time: seconds since the stage began. yield: grams of beverage since the shot began",
+                          "enum": [
+                            "time",
+                            "yield"
+                          ]
+                        },
+                        "points": {
+                          "description": "in order. straight lines between them. one point means a constant",
+                          "items": {
+                            "properties": {
+                              "at": {
+                                "maximum": 100000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "value": {
+                                "description": "g/s",
+                                "maximum": 20,
+                                "minimum": 0,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "at",
+                              "value"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "tolerance": {
+                          "description": "g/s. how far off still counts as right",
+                          "maximum": 10,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "along",
+                        "points"
+                      ],
+                      "type": "object"
+                    },
+                    "height": {
+                      "description": "spout above the slurry",
+                      "properties": {
+                        "high": {
+                          "description": "cm",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "low": {
+                          "description": "cm",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "low",
+                        "high"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "pour, wait, handsOn (swirl or stir: the scale is ignored), drawdown, or stage (part of an espresso shot)",
+                      "enum": [
+                        "pour",
+                        "wait",
+                        "handsOn",
+                        "drawdown",
+                        "stage"
+                      ]
+                    },
+                    "lever": {
+                      "description": "for stage: what to do with the lever",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "short, lowercase",
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "pressure": {
+                      "description": "for stage: target pressure",
+                      "properties": {
+                        "along": {
+                          "description": "time: seconds since the stage began. yield: grams of beverage since the shot began",
+                          "enum": [
+                            "time",
+                            "yield"
+                          ]
+                        },
+                        "points": {
+                          "description": "in order. straight lines between them. one point means a constant",
+                          "items": {
+                            "properties": {
+                              "at": {
+                                "maximum": 100000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "value": {
+                                "description": "bar",
+                                "maximum": 20,
+                                "minimum": 0,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "at",
+                              "value"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "tolerance": {
+                          "description": "bar. how far off still counts as right",
+                          "maximum": 10,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "along",
+                        "points"
+                      ],
+                      "type": "object"
+                    },
+                    "start": {
+                      "description": "s. seconds from the start of the brew. without it, the step begins when the one before ends",
+                      "maximum": 86400,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "strength": {
+                      "description": "for handsOn",
+                      "enum": [
+                        "gentle",
+                        "moderate",
+                        "strong"
+                      ]
+                    },
+                    "style": {
+                      "description": "how to move the kettle, and how much of the bed to cover",
+                      "type": "string"
+                    },
+                    "target": {
+                      "description": "g. TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso",
+                      "maximum": 5000,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "temperature": {
+                "description": "°C",
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              "time": {
+                "description": "expected total time",
+                "properties": {
+                  "high": {
+                    "description": "s",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "low": {
+                    "description": "s",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "low",
+                  "high"
+                ],
+                "type": "object"
+              },
+              "updated": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "validated": {
+                "description": "only the person can say so. always false in what an assistant writes",
+                "type": "boolean"
+              },
+              "validationNote": {
+                "type": "string"
+              },
+              "version": {
+                "description": "goes up by one with each revision",
+                "maximum": 100000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "water": {
+                "description": "g. all water poured. required for pourOver",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "yield": {
+                "description": "g. beverage in the cup. required for espresso methods",
+                "maximum": 2000,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "name",
+              "method",
+              "dose",
+              "steps"
+            ],
+            "type": "object"
+          },
+          "recording": {
+            "properties": {
+              "offsets": {
+                "description": "from time `at`, subtract `value` from the raw grams",
+                "items": {
+                  "properties": {
+                    "at": {
+                      "type": "number"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "pressure": {
+                "items": {
+                  "properties": {
+                    "bar": {
+                      "type": "number"
+                    },
+                    "t": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "t",
+                    "bar"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "weight": {
+                "description": "raw, as the scale sent it",
+                "items": {
+                  "properties": {
+                    "deviceTime": {
+                      "type": "number"
+                    },
+                    "flow": {
+                      "type": "number"
+                    },
+                    "grams": {
+                      "type": "number"
+                    },
+                    "t": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "t",
+                    "grams"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "setup": {
+            "description": "settings really used",
+            "properties": {
+              "brewer": {
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "burrs": {
+                "description": "the burr set. a grind setting only means something for one grinder with one burr set",
+                "type": "string"
+              },
+              "filter": {
+                "description": "filter paper",
+                "type": "string"
+              },
+              "grind": {
+                "description": "the setting on the dial, as text",
+                "type": "string"
+              },
+              "grinder": {
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "slowFeeding": {
+                "description": "leave out for normal feeding",
+                "properties": {
+                  "feeder": {
+                    "type": "string"
+                  },
+                  "rate": {
+                    "description": "g/s. beans per second",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "rateIsMeasured": {
+                    "description": "true if measured, false if estimated",
+                    "type": "boolean"
+                  },
+                  "setting": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "speed": {
+                "description": "rpm",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "water": {
+                "description": "the water profile",
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "simulated": {
+            "description": "true when readings came from the simulator. never treat it as a real brew",
+            "type": "boolean"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tasting": {
+            "properties": {
+              "cool": {
+                "type": "string"
+              },
+              "enjoyment": {
+                "description": "how much it was liked, apart from how well it seems extracted",
+                "maximum": 10,
+                "minimum": 0,
+                "type": "number"
+              },
+              "extractionQuality": {
+                "maximum": 10,
+                "minimum": 0,
+                "type": "number"
+              },
+              "hot": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "ratings": {
+                "description": "0 to 10. leave out what wasn't rated",
+                "items": {
+                  "properties": {
+                    "quality": {
+                      "enum": [
+                        "sweetness",
+                        "acidity",
+                        "clarity",
+                        "body",
+                        "balance",
+                        "floral",
+                        "fruit",
+                        "ripeness",
+                        "finish",
+                        "astringency"
+                      ]
+                    },
+                    "value": {
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "quality",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "warm": {
+                "type": "string"
+              },
+              "words": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "tds": {
+            "description": "%. measured with a refractometer",
+            "maximum": 40,
+            "minimum": 0,
+            "type": "number"
+          },
+          "temperature": {
+            "description": "°C",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "water": {
+            "properties": {
+              "alkalinity": {
+                "maximum": 2000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "archived": {
+                "description": "only when put away",
+                "format": "date-time",
+                "type": "string"
+              },
+              "basis": {
+                "description": "unit of hardness and alkalinity, such as ppm as CaCO3",
+                "type": "string"
+              },
+              "bicarbonate": {
+                "description": "mg/L",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "calcium": {
+                "description": "mg/L",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "chloride": {
+                "description": "mg/L",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "created": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "dissolvedSolids": {
+                "description": "mg/L",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "hardness": {
+                "maximum": 2000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "id": {
+                "type": "string"
+              },
+              "magnesium": {
+                "description": "mg/L",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "potassium": {
+                "description": "mg/L",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "recipe": {
+                "description": "how to mix it",
+                "type": "string"
+              },
+              "sodium": {
+                "description": "mg/L",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "sulfate": {
+                "description": "mg/L",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "updated": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "started",
+          "duration"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "coffees": {
+      "items": {
+        "properties": {
+          "altitude": {
+            "properties": {
+              "high": {
+                "description": "m",
+                "maximum": 9000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "low": {
+                "description": "m",
+                "maximum": 9000,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "low",
+              "high"
+            ],
+            "type": "object"
+          },
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "bags": {
+            "description": "one for each purchase",
+            "items": {
+              "properties": {
+                "containers": {
+                  "description": "coffee taken out of the bag, such as single frozen doses",
+                  "items": {
+                    "properties": {
+                      "archived": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "filled": {
+                        "format": "date",
+                        "type": "string"
+                      },
+                      "frozen": {
+                        "description": "includes time frozen in the bag before",
+                        "items": {
+                          "properties": {
+                            "from": {
+                              "format": "date",
+                              "type": "string"
+                            },
+                            "to": {
+                              "description": "leave out while it is still frozen",
+                              "format": "date",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "from"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "grams": {
+                        "description": "g. put in it",
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "style": {
+                        "enum": [
+                          "dose",
+                          "tube",
+                          "jar",
+                          "bag"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "style",
+                      "grams"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "currency": {
+                  "description": "three letters, such as USD",
+                  "type": "string"
+                },
+                "finished": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "frozen": {
+                  "description": "times the bag itself was in the freezer",
+                  "items": {
+                    "properties": {
+                      "from": {
+                        "format": "date",
+                        "type": "string"
+                      },
+                      "to": {
+                        "description": "leave out while it is still frozen",
+                        "format": "date",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "grams": {
+                  "description": "g. when new",
+                  "maximum": 100000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "notes": {
+                  "type": "string"
+                },
+                "opened": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "price": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "purchased": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "roasted": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "storage": {
+                  "type": "string"
+                },
+                "uses": {
+                  "items": {
+                    "properties": {
+                      "brew": {
+                        "type": "string"
+                      },
+                      "container": {
+                        "type": "string"
+                      },
+                      "day": {
+                        "format": "date",
+                        "type": "string"
+                      },
+                      "grams": {
+                        "description": "g. taken out. negative means put back",
+                        "maximum": 100000,
+                        "minimum": -100000,
+                        "type": "number"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "enum": [
+                          "brew",
+                          "correction",
+                          "gift",
+                          "waste",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "day",
+                      "grams",
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "country": {
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "farm": {
+            "description": "farm or washing station",
+            "type": "string"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "harvest": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "description": "the person's own notes",
+            "type": "string"
+          },
+          "pictures": {
+            "items": {
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "or the jpeg or png itself, as base64",
+                  "type": "string"
+                },
+                "file": {
+                  "description": "name of the picture inside the zip, such as pictures/abc.jpg",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "process": {
+            "type": "string"
+          },
+          "producer": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "roaster": {
+            "type": "string"
+          },
+          "roasterNotes": {
+            "description": "tasting notes on the bag, one each",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "variety": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "collections": {
+      "items": {
+        "properties": {
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "properties": {
+                "coffee": {
+                  "properties": {
+                    "id": {
+                      "description": "leave out unless you were given it",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "number": {
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "opened": {
+                  "format": "date",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "numbered": {
+            "description": "for calendars",
+            "type": "boolean"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "conventions": {
+      "type": "object"
+    },
+    "devices": {
+      "items": {
+        "properties": {
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "firmware": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "model": {
+            "enum": [
+              "timemoreDot",
+              "bookooUltra",
+              "bookooMini",
+              "bookooEspressoMonitor"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "model"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "exported": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "format": {
+      "const": "little-commons-coffee"
+    },
+    "grinders": {
+      "items": {
+        "properties": {
+          "adjustableSpeed": {
+            "type": "boolean"
+          },
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "burrDiameter": {
+            "description": "mm",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "number"
+          },
+          "burrGeometry": {
+            "type": "string"
+          },
+          "burrs": {
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "settingReference": {
+            "description": "where zero is, and what a step means",
+            "type": "string"
+          },
+          "slowFeeder": {
+            "type": "string"
+          },
+          "speedRange": {
+            "properties": {
+              "high": {
+                "description": "rpm",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "low": {
+                "description": "rpm",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "low",
+              "high"
+            ],
+            "type": "object"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "recipes": {
+      "items": {
+        "properties": {
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "changes": {
+            "description": "what changed and why",
+            "type": "string"
+          },
+          "coffee": {
+            "description": "only if made for one coffee",
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dose": {
+            "description": "g. dry coffee",
+            "maximum": 500,
+            "minimum": 0,
+            "type": "number"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "instructions": {
+            "description": "general guidance, including drawdown",
+            "type": "string"
+          },
+          "intent": {
+            "description": "what it should taste like",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "pourOver",
+              "espresso",
+              "lowPressure",
+              "soup",
+              "turbo",
+              "lever",
+              "custom"
+            ]
+          },
+          "methodName": {
+            "description": "the person's own name for the kind of brew. its method is custom when water is weighed, espresso when the cup is",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "description": "the recipe this one changes",
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "setup": {
+            "description": "equipment and settings, written out in full",
+            "properties": {
+              "brewer": {
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "burrs": {
+                "description": "the burr set. a grind setting only means something for one grinder with one burr set",
+                "type": "string"
+              },
+              "filter": {
+                "description": "filter paper",
+                "type": "string"
+              },
+              "grind": {
+                "description": "the setting on the dial, as text",
+                "type": "string"
+              },
+              "grinder": {
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "slowFeeding": {
+                "description": "leave out for normal feeding",
+                "properties": {
+                  "feeder": {
+                    "type": "string"
+                  },
+                  "rate": {
+                    "description": "g/s. beans per second",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "rateIsMeasured": {
+                    "description": "true if measured, false if estimated",
+                    "type": "boolean"
+                  },
+                  "setting": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "speed": {
+                "description": "rpm",
+                "maximum": 5000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "water": {
+                "description": "the water profile",
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "source": {
+            "properties": {
+              "credit": {
+                "type": "string"
+              },
+              "kind": {
+                "description": "ai when you made it, adaptation when it changes someone else's recipe",
+                "enum": [
+                  "roaster",
+                  "community",
+                  "personal",
+                  "ai",
+                  "adaptation"
+                ]
+              },
+              "link": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "steps": {
+            "description": "every step in order",
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "for handsOn",
+                  "enum": [
+                    "swirl",
+                    "stir",
+                    "tap",
+                    "other"
+                  ]
+                },
+                "advance": {
+                  "description": "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown",
+                  "enum": [
+                    "time",
+                    "weight",
+                    "pressure",
+                    "firstDrip",
+                    "manual"
+                  ]
+                },
+                "advancePressure": {
+                  "description": "bar. with advance: pressure",
+                  "maximum": 20,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "duration": {
+                  "description": "s. required for handsOn",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "flow": {
+                  "properties": {
+                    "range": {
+                      "description": "accepted range. without it, 20% either way",
+                      "properties": {
+                        "high": {
+                          "description": "g/s",
+                          "maximum": 50,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "low": {
+                          "description": "g/s",
+                          "maximum": 50,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "low",
+                        "high"
+                      ],
+                      "type": "object"
+                    },
+                    "target": {
+                      "description": "g/s",
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ],
+                  "type": "object"
+                },
+                "flowCurve": {
+                  "description": "for stage: target beverage flow, never flow into the puck",
+                  "properties": {
+                    "along": {
+                      "description": "time: seconds since the stage began. yield: grams of beverage since the shot began",
+                      "enum": [
+                        "time",
+                        "yield"
+                      ]
+                    },
+                    "points": {
+                      "description": "in order. straight lines between them. one point means a constant",
+                      "items": {
+                        "properties": {
+                          "at": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "value": {
+                            "description": "g/s",
+                            "maximum": 20,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tolerance": {
+                      "description": "g/s. how far off still counts as right",
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "along",
+                    "points"
+                  ],
+                  "type": "object"
+                },
+                "height": {
+                  "description": "spout above the slurry",
+                  "properties": {
+                    "high": {
+                      "description": "cm",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "low": {
+                      "description": "cm",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "pour, wait, handsOn (swirl or stir: the scale is ignored), drawdown, or stage (part of an espresso shot)",
+                  "enum": [
+                    "pour",
+                    "wait",
+                    "handsOn",
+                    "drawdown",
+                    "stage"
+                  ]
+                },
+                "lever": {
+                  "description": "for stage: what to do with the lever",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "short, lowercase",
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "pressure": {
+                  "description": "for stage: target pressure",
+                  "properties": {
+                    "along": {
+                      "description": "time: seconds since the stage began. yield: grams of beverage since the shot began",
+                      "enum": [
+                        "time",
+                        "yield"
+                      ]
+                    },
+                    "points": {
+                      "description": "in order. straight lines between them. one point means a constant",
+                      "items": {
+                        "properties": {
+                          "at": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "value": {
+                            "description": "bar",
+                            "maximum": 20,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tolerance": {
+                      "description": "bar. how far off still counts as right",
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "along",
+                    "points"
+                  ],
+                  "type": "object"
+                },
+                "start": {
+                  "description": "s. seconds from the start of the brew. without it, the step begins when the one before ends",
+                  "maximum": 86400,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "strength": {
+                  "description": "for handsOn",
+                  "enum": [
+                    "gentle",
+                    "moderate",
+                    "strong"
+                  ]
+                },
+                "style": {
+                  "description": "how to move the kettle, and how much of the bed to cover",
+                  "type": "string"
+                },
+                "target": {
+                  "description": "g. TOTAL on the scale when the step is done, not what this step adds. water for pour-over, beverage for espresso",
+                  "maximum": 5000,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "temperature": {
+            "description": "°C",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "time": {
+            "description": "expected total time",
+            "properties": {
+              "high": {
+                "description": "s",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "number"
+              },
+              "low": {
+                "description": "s",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "low",
+              "high"
+            ],
+            "type": "object"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validated": {
+            "description": "only the person can say so. always false in what an assistant writes",
+            "type": "boolean"
+          },
+          "validationNote": {
+            "type": "string"
+          },
+          "version": {
+            "description": "goes up by one with each revision",
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "water": {
+            "description": "g. all water poured. required for pourOver",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "yield": {
+            "description": "g. beverage in the cup. required for espresso methods",
+            "maximum": 2000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "method",
+          "dose",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "version": {"const": 1},
+    "waters": {
+      "items": {
+        "properties": {
+          "alkalinity": {
+            "maximum": 2000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "archived": {
+            "description": "only when put away",
+            "format": "date-time",
+            "type": "string"
+          },
+          "basis": {
+            "description": "unit of hardness and alkalinity, such as ppm as CaCO3",
+            "type": "string"
+          },
+          "bicarbonate": {
+            "description": "mg/L",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "calcium": {
+            "description": "mg/L",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "chloride": {
+            "description": "mg/L",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dissolvedSolids": {
+            "description": "mg/L",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "hardness": {
+            "maximum": 2000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "magnesium": {
+            "description": "mg/L",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "potassium": {
+            "description": "mg/L",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "recipe": {
+            "description": "how to mix it",
+            "type": "string"
+          },
+          "sodium": {
+            "description": "mg/L",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "sulfate": {
+            "description": "mg/L",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "version"
+  ],
+  "title": "little commons coffee file, version 1",
+  "type": "object"
+}

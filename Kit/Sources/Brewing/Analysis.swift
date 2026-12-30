@@ -1,0 +1,262 @@
+import Foundation
+import Model
+
+/// One figure about a brew, with where it comes from.
+public struct Metric: Codable, Hashable, Sendable, Identifiable {
+    public enum Nature: String, Codable, Sendable {
+        /// Read from a device or typed in by the person.
+        case measured
+        /// Arithmetic on measurements.
+        case calculated
+        /// Rests on a rule that decides what something was, such as where a pour begins.
+        case interpreted
+    }
+    public var id: String
+    public var name: String
+    public var value: Double
+    public var unit: String
+    public var nature: Nature
+    public var how: String
+    /// The same thing according to the recipe, when it says.
+    public var planned: Double?
+    public init(_ id: String, _ name: String, _ value: Double, _ unit: String, _ nature: Nature, how: String, planned: Double? = nil) {
+        self.id = id; self.name = name; self.value = value; self.unit = unit; self.nature = nature; self.how = how; self.planned = planned
+    }
+}
+
+public struct PourMeasure: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var from, to: Double
+    /// Grams of water added.
+    public var added: Double
+    /// Total when it ended.
+    public var total: Double
+    public var averageFlow, peakFlow: Double
+    /// Standard deviation of the flow within the pour, first and last half second left out.
+    public var flowVariation: Double?
+    public var plannedTotal, plannedStart, plannedEnd, plannedFlow: Double?
+    /// Seconds without pouring since the pour before.
+    public var pause: Double?
+    public var duration: Double { to - from }
+}
+
+/// One stage of a shot as it really went.
+public struct StageMeasure: Codable, Hashable, Sendable, Identifiable {
+    /// Which step of the recipe, counted from zero.
+    public var id: Int
+    public var name: String?
+    public var from, to: Double
+    /// Beverage that reached the cup in it, and what was in the cup when it ended.
+    public var gained, total: Double?
+    public var averagePressure, highestPressure, averageFlow: Double?
+    /// Average gap to the recipe's targets, whichever way it went.
+    public var pressureError, flowError: Double?
+    public var plannedDuration, plannedTotal: Double?
+    public var duration: Double { to - from }
+}
+
+/// A point on the calculated curve. Nil values are gaps, not zeros.
+public struct CurvePoint: Hashable, Sendable {
+    public var t: Double
+    public var grams, flow: Double?
+}
+
+public struct Analysis: Sendable, Hashable {
+    public var curve: [CurvePoint]
+    public var pours: [PourMeasure]
+    public var stages: [StageMeasure]
+    public var metrics: [Metric]
+    public subscript(_ id: String) -> Metric? { metrics.first { $0.id == id } }
+
+    /// Rules used below, also given to anyone who gets an export.
+    public enum Rule {
+        public static let pourFlow = 0.8, pourLength = 0.8, pourGrams = 3.0, joinGap = 1.2, firstDrip = 0.4
+    }
+
+    public init(brew: Brew, recording: Recording) {
+        // Readings after the end are the dripper being carried away.
+        let curve = Self.curve(recording, excluded: brew.excluded, until: brew.duration > 0 ? brew.duration : .infinity)
+        self.curve = curve
+        let beverage = brew.method.weighsBeverage
+        let detected = beverage ? [] : brew.pours ?? Self.detectPours(in: curve)
+        pours = beverage ? [] : Self.measure(detected, on: curve, recipe: brew.recipe)
+        stages = beverage ? Self.stages(brew, recording, curve) : []
+        metrics = beverage ? Self.shot(brew, recording, curve) : Self.pourOver(brew, pours, curve)
+        if let r = brew.ratio { metrics.append(Metric("ratio", "ratio", r, "", .calculated, how: beverage ? "beverage in the cup divided by dry coffee" : "water poured divided by dry coffee", planned: brew.recipe?.ratio)) }
+        if let e = brew.extraction { metrics.append(Metric("extraction", "extraction yield", e, "%", .calculated, how: "measured strength (TDS) times beverage weight, divided by dry coffee")) }
+    }
+
+    /// Grams after taking off the offset, and flow as the slope of one second around each point.
+    /// Excluded stretches and breaks of more than a second have no values.
+    public static func curve(_ recording: Recording, excluded: [Exclusion], until end: Double = .infinity) -> [CurvePoint] {
+        let w = recording.weight.filter { $0.t <= end }
+        guard !w.isEmpty else { return [] }
+        // Each clean stretch is worked out alone, so nothing leaks across a gap.
+        var pieces: [[(t: Double, g: Double)]] = [[]], points: [CurvePoint] = []
+        var o = 0, x = 0
+        let gaps = excluded.sorted { $0.from < $1.from }
+        var offset = recording.offsets.first?.value ?? 0
+        for r in w {
+            while o < recording.offsets.count, recording.offsets[o].at <= r.t { offset = recording.offsets[o].value; o += 1 }
+            while x < gaps.count, gaps[x].to < r.t { x += 1 }
+            let out = gaps[x...].prefix(3).contains { r.t >= $0.from && r.t < $0.to }
+            if out { if !(pieces.last!.isEmpty) { pieces.append([]) }; continue }
+            if let last = pieces.last!.last, r.t - last.t > 1 { pieces.append([]) }
+            pieces[pieces.count - 1].append((r.t, r.grams - offset))
+        }
+        for piece in pieces where !piece.isEmpty {
+            if let last = points.last?.t { points.append(CurvePoint(t: (last + piece[0].t) / 2, grams: nil, flow: nil)) }
+            var low = 0, high = 0
+            for i in piece.indices {
+                let t = piece[i].t
+                while piece[low].t < t - 0.5 { low += 1 }
+                while high + 1 < piece.count, piece[high + 1].t <= t + 0.5 { high += 1 }
+                let f = FlowMeter.slope(Array(piece[low...max(high, low)]))
+                points.append(CurvePoint(t: t, grams: piece[i].g, flow: f))
+            }
+        }
+        return points
+    }
+
+    /// A pour is water arriving at 0.8 g/s or more for at least 0.8 s and 3 g. Pauses under 1.2 s don't split it.
+    public static func detectPours(in curve: [CurvePoint]) -> [Pour] {
+        var found: [Pour] = [], open: Double?, last = 0.0
+        func close(_ to: Double) { if let from = open { found.append(Pour(from: from, to: to)) }; open = nil }
+        for p in curve {
+            guard let f = p.flow else { close(last); continue }
+            if f >= Rule.pourFlow { if open == nil { open = p.t }; last = p.t } else { close(last) }
+        }
+        close(last)
+        var joined: [Pour] = []
+        for p in found {
+            let hasGap = joined.last.map { j in curve.contains { $0.grams == nil && $0.t > j.to && $0.t < p.from } } ?? true
+            if let j = joined.last, p.from - j.to < Rule.joinGap, !hasGap { joined[joined.count - 1].to = p.to } else { joined.append(p) }
+        }
+        return joined.filter { p in
+            guard p.to - p.from >= Rule.pourLength, let a = grams(at: p.from, in: curve), let b = grams(at: p.to, in: curve) else { return false }
+            return b - a >= Rule.pourGrams
+        }
+    }
+
+    public static func grams(at t: Double, in curve: [CurvePoint]) -> Double? {
+        var low = 0, high = curve.count
+        while low < high { let m = (low + high) / 2; if curve[m].t < t { low = m + 1 } else { high = m } }
+        let near = curve[max(low - 2, 0)..<min(low + 2, curve.count)].filter { $0.grams != nil }
+        return near.min { abs($0.t - t) < abs($1.t - t) }?.grams ?? curve[..<min(low, curve.count)].last { $0.grams != nil }?.grams
+    }
+
+    static func measure(_ pours: [Pour], on curve: [CurvePoint], recipe: Recipe?) -> [PourMeasure] {
+        let planned = recipe?.plan().filter { $0.step.kind == .pour } ?? []
+        // Pours are only matched with the recipe when there are as many of them.
+        let matches = planned.count == pours.count
+        var before = 0.0, stopped: Double?
+        return pours.sorted { $0.from < $1.from }.enumerated().map { i, p in
+            let inside = curve.filter { $0.t >= p.from && $0.t <= p.to }, flows = inside.compactMap(\.flow)
+            let end = grams(at: min(p.to + 0.5, curve.last?.t ?? p.to), in: curve) ?? before
+            let added = end - before
+            let middle = curve.filter { $0.t >= p.from + 0.5 && $0.t <= p.to - 0.5 }.compactMap(\.flow)
+            let mean = middle.isEmpty ? 0 : middle.reduce(0, +) / Double(middle.count)
+            let spread = middle.count > 4 ? (middle.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(middle.count)).squareRoot() : nil
+            defer { before = end; stopped = p.to }
+            return PourMeasure(id: p.id, from: p.from, to: p.to, added: added, total: end, averageFlow: p.to > p.from ? added / (p.to - p.from) : 0,
+                               peakFlow: flows.max() ?? 0, flowVariation: spread, plannedTotal: matches ? planned[i].to : nil, plannedStart: matches ? planned[i].start : nil, plannedEnd: matches ? planned[i].end : nil,
+                               plannedFlow: matches ? planned[i].step.flow?.target : nil, pause: stopped.map { max(p.from - $0, 0) })
+        }
+    }
+
+    /// Stages begin where the brew went on to them, not where the recipe planned it.
+    static func stages(_ brew: Brew, _ recording: Recording, _ curve: [CurvePoint]) -> [StageMeasure] {
+        guard let recipe = brew.recipe else { return [] }
+        let plan = recipe.plan(), begun = brew.events.filter { $0.kind == .step && $0.step != nil }.sorted { $0.at < $1.at }
+        return begun.enumerated().compactMap { n, e in
+            guard let i = e.step, plan.indices.contains(i) else { return nil }
+            let end = n + 1 < begun.count ? begun[n + 1].at : brew.duration
+            guard end > e.at else { return nil }
+            var m = StageMeasure(id: i, name: plan[i].step.name, from: e.at, to: end)
+            let bars = recording.pressure.filter { $0.t >= e.at && $0.t <= end }, inside = curve.filter { $0.t >= e.at && $0.t <= end && $0.grams != nil }
+            m.averagePressure = average(bars.map { ($0.t, $0.bar) }); m.highestPressure = bars.map(\.bar).max()
+            if let a = inside.first?.grams, let b = inside.last?.grams { m.gained = max(b - a, 0); m.total = b; m.averageFlow = max(b - a, 0) / (end - e.at) }
+            let misses = bars.compactMap { b in pressureTarget(at: b.t, brew: brew, grams: grams(at: b.t, in: inside)).map { abs($0 - b.bar) } }
+            if !misses.isEmpty { m.pressureError = misses.reduce(0, +) / Double(misses.count) }
+            let off = inside.compactMap { p in p.flow.flatMap { f in flowTarget(at: p.t, brew: brew, grams: p.grams).map { abs($0 - f) } } }
+            if !off.isEmpty { m.flowError = off.reduce(0, +) / Double(off.count) }
+            m.plannedDuration = plan[i].step.duration; m.plannedTotal = plan[i].step.target
+            return m
+        }
+    }
+
+    private static func pourOver(_ brew: Brew, _ pours: [PourMeasure], _ curve: [CurvePoint]) -> [Metric] {
+        var m = [Metric("time", "total time", brew.duration, "s", .measured, how: "from the first water to the end of the brew", planned: brew.recipe?.time?.middle)]
+        if let w = brew.finalWeight { m.append(Metric("water", "water poured", w, "g", .measured, how: "weight added to the scale, without the stretches when the dripper was held", planned: brew.recipe?.water)) }
+        if let first = pours.first {
+            m.append(Metric("bloomWeight", "bloom water", first.total, "g", .interpreted, how: "total when the first pour ended", planned: first.plannedTotal))
+            if pours.count > 1 {
+                let planned = brew.recipe?.plan().filter { $0.step.kind == .pour }.dropFirst().first?.start
+                m.append(Metric("bloomTime", "bloom time", pours[1].from - first.from, "s", .interpreted, how: "from the start of the first pour to the start of the second", planned: planned))
+            }
+        }
+        let flowing = pours.reduce(0) { $0 + $1.duration }
+        if flowing > 0 { m.append(Metric("averageFlow", "average pour flow", pours.reduce(0) { $0 + $1.added } / flowing, "g/s", .calculated, how: "water added in all pours divided by the time spent pouring")) }
+        let asked = pours.compactMap { p in p.plannedFlow.map { abs(p.averageFlow - $0) * p.duration } }
+        if !asked.isEmpty, flowing > 0 { m.append(Metric("flowError", "distance from the target flow", asked.reduce(0, +) / flowing, "g/s", .calculated, how: "average gap between each pour's flow and the recipe's, longer pours counting more")) }
+        if let drip = brew.events.first(where: { $0.kind == .firstDrip })?.at { m.append(Metric("firstDrip", "first drip", drip, "s", .measured, how: "when you marked it. the scale can't see it in a pour-over")) }
+        if let peak = pours.map(\.peakFlow).max() { m.append(Metric("peakFlow", "highest pour flow", peak, "g/s", .calculated, how: "steepest slope of the weight over one second, within pours")) }
+        if let end = brew.events.last(where: { $0.kind == .drawdownEnd })?.at ?? (brew.events.contains { $0.kind == .lifted && abs($0.at - brew.duration) < 1 } ? brew.duration : nil), let last = pours.last, end > last.to {
+            m.append(Metric("drawdown", "drawdown", end - last.to, "s", .interpreted, how: "from the end of the last pour until you marked it drained or lifted the dripper. the scale can't see liquid leave the bed"))
+        }
+        return m
+    }
+
+    private static func shot(_ brew: Brew, _ recording: Recording, _ curve: [CurvePoint]) -> [Metric] {
+        var m = [Metric("time", "total time", brew.duration, "s", .measured, how: "from the first pressure to the end of the shot", planned: brew.recipe?.time?.middle)]
+        if let w = brew.finalWeight { m.append(Metric("yield", "beverage in the cup", w, "g", .measured, how: "weight added to the cup", planned: brew.recipe?.yield)) }
+        let first = curve.first { ($0.grams ?? 0) >= Rule.firstDrip && ($0.flow ?? 0) > 0.05 }?.t
+        if let first { m.append(Metric("firstDrip", "first drip", first, "s", .interpreted, how: "when the cup had gained 0.4 g")) }
+        let p = recording.pressure
+        if let peak = p.map(\.bar).max(), peak > 0 {
+            m.append(Metric("peakPressure", "highest pressure", peak, "bar", .measured, how: "highest single reading of the sensor"))
+            if let mean = average(p.filter { $0.bar >= 0.5 }.map { ($0.t, $0.bar) }) { m.append(Metric("averagePressure", "average pressure", mean, "bar", .calculated, how: "time average while it was 0.5 bar or more")) }
+        }
+        let flows = curve.filter { first != nil && $0.t >= first! && $0.t <= brew.duration }.compactMap(\.flow)
+        if let first, let w = brew.finalWeight, brew.duration > first { m.append(Metric("averageFlow", "average beverage flow", w / (brew.duration - first), "g/s", .calculated, how: "beverage weight divided by the time since the first drip. it is not flow into the puck")) }
+        if let peak = flows.max() { m.append(Metric("peakFlow", "highest beverage flow", peak, "g/s", .calculated, how: "steepest slope of the cup's weight over one second")) }
+        if let recipe = brew.recipe {
+            let off = deviation(brew, recording, recipe)
+            if let off { m.append(Metric("pressureError", "distance from the target pressure", off, "bar", .calculated, how: "average gap between the reading and the recipe's target, whichever way it went")) }
+            let misses = curve.filter { first != nil && $0.t >= first! && $0.t <= brew.duration }.compactMap { p in p.flow.flatMap { f in flowTarget(at: p.t, brew: brew, grams: p.grams).map { abs($0 - f) } } }
+            if !misses.isEmpty { m.append(Metric("flowError", "distance from the target flow", misses.reduce(0, +) / Double(misses.count), "g/s", .calculated, how: "average gap between the beverage flow and the recipe's target since the first drip")) }
+        }
+        return m
+    }
+
+    /// Weighted by time, so a slower stretch of packets counts the same.
+    static func average(_ points: [(t: Double, v: Double)]) -> Double? {
+        guard points.count > 1 else { return points.first?.v }
+        var area = 0.0, time = 0.0
+        for (a, b) in zip(points, points.dropFirst()) where b.t - a.t < 1 { area += (a.v + b.v) / 2 * (b.t - a.t); time += b.t - a.t }
+        return time > 0 ? area / time : nil
+    }
+
+    /// The pressure asked for at a moment of a finished shot, from the stages as they really began.
+    public static func pressureTarget(at t: Double, brew: Brew, grams: Double?) -> Double? {
+        guard let recipe = brew.recipe, let e = brew.events.last(where: { $0.kind == .step && $0.at <= t }), let i = e.step, recipe.steps.indices.contains(i), let c = recipe.steps[i].pressure else { return nil }
+        return c.along == .time ? c.value(at: t - e.at) : grams.flatMap { c.value(at: $0) }
+    }
+
+    /// The beverage flow asked for at a moment of a finished shot.
+    public static func flowTarget(at t: Double, brew: Brew, grams: Double?) -> Double? {
+        guard let recipe = brew.recipe, let e = brew.events.last(where: { $0.kind == .step && $0.at <= t }), let i = e.step, recipe.steps.indices.contains(i) else { return nil }
+        guard let c = recipe.steps[i].flowCurve else { return recipe.steps[i].flow?.target }
+        return c.along == .time ? c.value(at: t - e.at) : grams.flatMap { c.value(at: $0) }
+    }
+
+    private static func deviation(_ brew: Brew, _ recording: Recording, _ recipe: Recipe) -> Double? {
+        var g = 0, sum = 0.0, n = 0.0
+        for p in recording.pressure where p.t <= brew.duration {
+            while g + 1 < recording.weight.count, recording.weight[g + 1].t <= p.t { g += 1 }
+            let grams = recording.weight.indices.contains(g) ? recording.weight[g].grams - recording.offset(at: p.t) : nil
+            if let want = pressureTarget(at: p.t, brew: brew, grams: grams) { sum += abs(want - p.bar); n += 1 }
+        }
+        return n > 0 ? sum / n : nil
+    }
+}

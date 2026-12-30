@@ -1,0 +1,190 @@
+import Foundation
+import Model
+
+/// What an assistant needs to know to write a file this app can read. Made from the same description that checks the files.
+public enum AssistantGuide {
+    public enum Task: String, CaseIterable, Sendable, Identifiable {
+        case anything, recipe, revision, coffee
+        public var id: String { rawValue }
+        var request: String {
+            switch self {
+            case .anything: "Help me with my coffee. When I ask for something the app can store, answer with a file in the format below."
+            case .recipe: "Write a brew recipe for me as a file in the format below. Ask me about my coffee and equipment first if you don't know them."
+            case .revision: "Look at the recipe and brews below. Suggest a better version of the recipe, changing as little as you can, and explain why in “changes”. Send the COMPLETE new recipe, not only what changed. Give it a new “id”, add 1 to “version”, and set “parent” to the id and name of the recipe it comes from."
+            case .coffee: "Turn what I send you about a coffee (text or a picture of the bag) into a file in the format below. Leave out everything the bag doesn't say."
+            }
+        }
+        var kinds: [ItemKind] {
+            switch self { case .anything: ItemKind.allCases.filter { $0 != .brew && $0 != .device }; case .recipe, .revision: [.recipe]; case .coffee: [.coffee] }
+        }
+    }
+
+    static let rules = """
+    ## Rules
+
+    1. Answer with one JSON code block holding one object. No comments inside it, no “...”, nothing left for me to fill in.
+    2. It starts with "format": "\(Format.name)" and "version": \(Format.version). Then come lists: coffees, recipes, grinders, brewers, waters, collections. Use only the ones you need.
+    3. Numbers are plain numbers without units: 15, not "15 g". Units are always grams, seconds, °C, bar, g/s, cm, rpm, mg/L.
+    4. A step's "target" is the TOTAL on the scale when the step is done, not what that step adds. In a 240 g pour-over with three pours it could be 50, 150, 240.
+    5. In pour-over, weight is water poured. In espresso, weight is beverage in the cup.
+    6. Swirls and stirs are steps of their own, kind "handsOn", with a "duration" of 5 to 10 seconds, placed after a pour. Nobody can pour during them.
+    7. Leave out what you don't know. Never invent tasting notes, dates, minerals, grind settings or results.
+    8. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.
+    9. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
+    10. A grind setting only means something for one grinder with one burr set. Always name both.
+    """
+
+    static let example = """
+    ```json
+    {
+      "format": "\(Format.name)",
+      "version": \(Format.version),
+      "recipes": [
+        {
+          "id": "recipe-1",
+          "name": "three pours for a washed Ethiopian",
+          "method": "pourOver",
+          "dose": 15,
+          "water": 240,
+          "temperature": 94,
+          "time": { "low": 150, "high": 190 },
+          "setup": {
+            "brewer": { "name": "Hario V60" },
+            "grinder": { "name": "DF83V, SSP MP" },
+            "burrs": "SSP MP",
+            "grind": "58"
+          },
+          "source": { "kind": "ai", "credit": "the assistant's name" },
+          "intent": "clear and floral, with a light body",
+          "steps": [
+            { "kind": "pour", "name": "bloom", "start": 0, "duration": 10, "target": 50, "flow": { "target": 5 }, "height": { "low": 3, "high": 4 }, "style": "small circles" },
+            { "kind": "handsOn", "action": "swirl", "strength": "gentle", "start": 10, "duration": 5 },
+            { "kind": "wait", "start": 15, "duration": 25 },
+            { "kind": "pour", "name": "second pour", "start": 40, "duration": 20, "target": 150, "flow": { "target": 5, "range": { "low": 4, "high": 6 } } },
+            { "kind": "wait", "start": 60, "duration": 10 },
+            { "kind": "pour", "name": "last pour", "start": 70, "duration": 18, "target": 240, "flow": { "target": 5 } },
+            { "kind": "drawdown", "start": 88 }
+          ]
+        }
+      ]
+    }
+    ```
+    """
+
+    static let espressoExample = """
+    An espresso recipe uses "stage" steps:
+
+    ```json
+    {
+      "name": "slow ramp", "method": "espresso", "dose": 18, "yield": 45, "temperature": 93,
+      "steps": [
+        { "kind": "stage", "name": "fill", "duration": 8, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }] } },
+        { "kind": "stage", "name": "press", "duration": 6, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }, { "at": 6, "value": 8 }], "tolerance": 0.5 } },
+        { "kind": "stage", "name": "ease off", "target": 45, "advance": "weight", "pressure": { "along": "yield", "points": [{ "at": 10, "value": 8 }, { "at": 45, "value": 4 }] } }
+      ]
+    }
+    ```
+    """
+
+    /// Text to paste to any assistant, with the person's own items after it when they chose some.
+    public static func text(for task: Task, about file: Data? = nil) -> String {
+        var t = task.request + "\n\n" + rules + "\n\n## Example\n\n" + example
+        if task != .coffee { t += "\n\n" + espressoExample }
+        t += "\n\n## Fields\n\nA star means it is required.\n"
+        for kind in task.kinds { t += "\n### \(kind.plural)\n\n" + outline(Format.fields(of: kind), 0) }
+        if let file, let text = String(data: file, encoding: .utf8) { t += "\n## What I have\n\n```json\n\(text)\n```\n" }
+        return t
+    }
+
+    static func outline(_ fields: [Field], _ depth: Int) -> String {
+        let pad = String(repeating: "  ", count: depth)
+        return fields.filter { !["created", "updated", "archived", "analysis"].contains($0.key) }.map { f in
+            var line = "\(pad)- `\(f.key)`\(f.required ? "*" : ""): \(name(f.shape))"
+            if !f.note.isEmpty { line += ". \(f.note)" }
+            line += "\n"
+            if let inner = inside(f.shape) {
+                // Links and spans are simple enough for one line.
+                if inner.allSatisfy({ inside($0.shape) == nil && $0.note.count < 40 }), inner.count <= 3 { return line.dropLast() + " { " + inner.map { "\($0.key)\($0.required ? "*" : ""): \(name($0.shape))" }.joined(separator: ", ") + " }\n" }
+                line += outline(inner, depth + 1)
+            }
+            return line
+        }.joined()
+    }
+
+    private static func inside(_ s: Shape) -> [Field]? { switch s { case .group(let f): f; case .list(let i): inside(i); default: nil } }
+
+    static func name(_ s: Shape) -> String {
+        switch s {
+        case .text: "text"
+        case .number(let r, let unit): "number" + (unit.map { " in \($0)" } ?? "") + (r.map { ", \(Checker.tidy($0.lowerBound)) to \(Checker.tidy($0.upperBound))" } ?? "")
+        case .whole: "whole number"
+        case .flag: "true or false"
+        case .day: "day, 2026-12-29"
+        case .moment: "moment, 2026-12-29T18:30:00Z"
+        case .id: "id"
+        case .choice(let all): "one of " + all.map { "`\($0)`" }.joined(separator: ", ")
+        case .list(let inner): "list of " + (inside(inner) != nil ? "groups" : name(inner))
+        case .group: "group"
+        }
+    }
+
+    /// docs/file-format.md. A test keeps the file in step with this.
+    public static var document: String {
+        """
+        # File format, version \(Format.version)
+
+        Everything the app keeps can leave it and come back: coffees, recipes, brews, grinders, brewers, waters, collections and devices, one at a time, several, or all of it. This page is made from the same description the app checks files with (`Kit/Sources/Exchange/Schema.swift`). The JSON Schema is in [`file-format.schema.json`](file-format.schema.json).
+
+        ## The two kinds of file
+
+        - **`.json`**: everything but the pictures. Easy to paste into an assistant. If items had pictures, `picturesLeftOut` says how many.
+        - **`.zip`**: the same JSON as `export.json`, and each picture as `pictures/<id>.jpg`. An item's `pictures` list names its files. Pictures are JPEG, at most 2048 pixels on the long side, and carry no place or camera data.
+
+        When importing, a picture may also be inside the JSON, as base64 in `data`.
+
+        ## The outside
+
+        ```json
+        { "format": "\(Format.name)", "version": \(Format.version), "exported": "2026-12-29T18:30:00Z", "conventions": { }, "recipes": [ ] }
+        ```
+
+        `format` and `version` are required in a file others will read. `conventions` explains the units and how numbers were made, and is ignored when importing.
+
+        ## How the app reads a file
+
+        - Text around the JSON, code fences, curly quotes, comments and commas too many are tolerated, and the app says so.
+        - `"15 g"` is read as 15 when the unit is the right one. `"200 °F"` is refused, never converted in silence.
+        - `roaster_notes` is read as `roasterNotes`. Fields it doesn't know are left out and listed.
+        - A missing or misspelled value is never guessed. An item with a problem isn't imported, and the others still can be.
+        - `id` may be any text. Links between items by `id` or by exact `name` are joined up.
+        - A preview always comes first. An item that is already there and differs is kept twice unless you choose to replace yours or skip it. The whole import can be undone.
+        - A file from a newer version of the format is refused with a message.
+        - `validated` is turned off for recipes written by an assistant.
+
+        ## Brews and measurements
+
+        - `recording.weight` holds grams exactly as the scale sent them. `offsets` turn them into water or beverage: from time `at` on, subtract `value`.
+        - `excluded` are stretches when someone held the dripper. The readings are there, and no calculation uses them.
+        - `analysis` is only for reading. Each figure says whether it is measured, calculated or interpreted, and how.
+        - An export made for an assistant has one point a second in `analysis.curve` instead of `recording`, and says so in `conventions.readings`. Importing it doesn't touch a recording you already have.
+        - `simulated: true` means no coffee was made.
+
+        ## Changes between versions
+
+        Version 1 is the first. A later version will always be able to read files from this one.
+
+        \(rules)
+
+        ## Example
+
+        \(example)
+
+        \(espressoExample)
+
+        ## Fields
+
+        A star means it is required.
+
+        """ + ItemKind.allCases.map { "\n### \($0.plural)\n\n" + outline(Format.fields(of: $0), 0) }.joined()
+    }
+}

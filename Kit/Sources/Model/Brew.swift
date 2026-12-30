@@ -1,0 +1,174 @@
+import Foundation
+
+/// A finished brew. It keeps its own copy of everything it used, so later edits and deletions don't change it.
+public struct Brew: Item {
+    public static let kind = ItemKind.brew
+    public var id = UUID()
+    public var coffee: BrewCoffee?
+    public var method: BrewMethod = .pourOver
+    /// The person's own name for this kind of brew.
+    public var methodName: String?
+    /// The recipe exactly as it was when brewing started.
+    public var recipe: Recipe?
+    public var grinder: Grinder?
+    public var brewer: Brewer?
+    public var water: Water?
+    /// Settings actually used, when they differ from the recipe or there was none.
+    public var setup = Setup()
+    public var dose: Double?
+    public var temperature: Double?
+    public var started = Date.now
+    /// Seconds from start to finish.
+    public var duration: Double = 0
+    /// True when any reading came from the simulator or a replay.
+    public var simulated = false
+    public var devices: [BrewDevice] = []
+    /// Last settled weight on the scale: water poured, or beverage for espresso.
+    public var finalWeight: Double?
+    /// Beverage in the cup, weighed by the person. For pour-over the scale can't know it.
+    public var beverage: Double?
+    /// Measured with a refractometer, percent.
+    public var tds: Double?
+    public var events: [BrewEvent] = []
+    /// Stretches of the recording that don't count.
+    public var excluded: [Exclusion] = []
+    /// Pours as corrected by the person. Nil means detected ones are used.
+    public var pours: [Pour]?
+    public var tasting: Tasting?
+    public var notes: String?
+    public var pictures: [Picture] = []
+    public var favorite = false
+    public var created = Date.now
+    public var updated = Date.now
+    public var archived: Date?
+
+    public init() {}
+    public var title: String { coffee?.name ?? recipe?.name ?? "brew" }
+
+    /// Only with a measured strength and a weighed beverage. For espresso the scale weighs the beverage itself.
+    public var extraction: Double? {
+        guard let tds, let dose, dose > 0, let out = beverage ?? (method.weighsBeverage ? finalWeight : nil) else { return nil }
+        return tds * out / dose
+    }
+    public var ratio: Double? {
+        guard let dose, dose > 0, let w = method.weighsBeverage ? (beverage ?? finalWeight) : finalWeight else { return nil }
+        return w / dose
+    }
+}
+
+public struct BrewCoffee: Codable, Hashable, Sendable {
+    public var id: UUID?
+    public var name: String
+    public var roaster: String?
+    public var bag, container: UUID?
+    public var roasted: Day?
+    public var daysSinceRoast, daysFrozen: Int?
+    public var fromFrozen = false
+
+    public init(name: String) { self.name = name }
+    public init(_ coffee: Coffee, bag: Bag? = nil, container: UUID? = nil, on day: Day = .today) {
+        id = coffee.id; name = coffee.name; roaster = coffee.roaster
+        self.bag = bag?.id; self.container = container; roasted = bag?.roasted
+        let age = bag?.age(of: container, on: day)
+        daysSinceRoast = age?.total; daysFrozen = age?.frozen; fromFrozen = bag?.isFrozen(container) ?? false
+    }
+}
+
+public struct BrewDevice: Codable, Hashable, Sendable {
+    public var name: String
+    public var model: String
+    public var firmware: String?
+    public init(name: String, model: String, firmware: String? = nil) { self.name = name; self.model = model; self.firmware = firmware }
+}
+
+public struct BrewEvent: Codable, Hashable, Identifiable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Sendable {
+        case step, tare, skipped, handsOnStart, handsOnEnd, lifted, returned, scaleLost, scaleBack, pressureLost, pressureBack
+        case firstDrip, drawdownEnd, note, recovered, finished
+    }
+    public var id = UUID()
+    public var at: Double
+    public var kind: Kind
+    /// Which step of the recipe, counted from zero.
+    public var step: Int?
+    public var text: String?
+    /// Grams, for tares and corrections.
+    public var value: Double?
+    public init(_ kind: Kind, at: Double, step: Int? = nil, text: String? = nil, value: Double? = nil) {
+        self.kind = kind; self.at = at; self.step = step; self.text = text; self.value = value
+    }
+}
+
+public struct Exclusion: Codable, Hashable, Sendable {
+    public enum Reason: String, Codable, CaseIterable, Sendable { case handsOn, settling, lifted, bump }
+    public var from, to: Double
+    public var reason: Reason
+    public init(from: Double, to: Double, reason: Reason) { self.from = from; self.to = to; self.reason = reason }
+}
+
+public struct Pour: Codable, Hashable, Identifiable, Sendable {
+    public var id = UUID()
+    public var from, to: Double
+    public init(from: Double, to: Double) { self.from = from; self.to = to }
+}
+
+/// Every reading at full precision, kept apart from the brew because it is large. Times are seconds since the start.
+public struct Recording: Codable, Hashable, Sendable {
+    public struct Weight: Codable, Hashable, Sendable {
+        public var t, grams: Double
+        /// Flow as the scale reports it, grams each second.
+        public var flow: Double?
+        /// The scale's own clock, in seconds.
+        public var deviceTime: Double?
+        public init(t: Double, grams: Double, flow: Double? = nil, deviceTime: Double? = nil) { self.t = t; self.grams = grams; self.flow = flow; self.deviceTime = deviceTime }
+    }
+    public struct Pressure: Codable, Hashable, Sendable {
+        public var t, bar: Double
+        public init(t: Double, bar: Double) { self.t = t; self.bar = bar }
+    }
+    /// Grams exactly as the scale sent them. `offsets` turn them into water or beverage.
+    public var weight: [Weight] = []
+    public var pressure: [Pressure] = []
+    /// From time `at`, subtract `value` from the raw grams.
+    public var offsets: [Curve.Point] = []
+    public init() {}
+
+    public func offset(at t: Double) -> Double { offsets.last { $0.at <= t }?.value ?? offsets.first?.value ?? 0 }
+}
+
+public struct Tasting: Codable, Hashable, Sendable {
+    public enum Quality: String, Codable, CaseIterable, Sendable {
+        case sweetness, acidity, clarity, body, balance, floral, fruit, ripeness, finish, astringency
+    }
+    public struct Rating: Codable, Hashable, Sendable {
+        public var quality: Quality
+        /// 0 to 10. Qualities without a rating are simply absent.
+        public var value: Double
+        public init(_ quality: Quality, _ value: Double) { self.quality = quality; self.value = value }
+    }
+    public var ratings: [Rating] = []
+    /// How much it was enjoyed, 0 to 10. Apart from how well it seems extracted.
+    public var enjoyment: Double?
+    public var extractionQuality: Double?
+    public var words: [String] = []
+    public var hot, warm, cool, notes: String?
+    public init() {}
+    public var isEmpty: Bool { self == Tasting() }
+    public subscript(quality: Quality) -> Double? {
+        get { ratings.first { $0.quality == quality }?.value }
+        set {
+            ratings.removeAll { $0.quality == quality }
+            if let newValue { ratings.append(Rating(quality, newValue)); ratings.sort { Quality.allCases.firstIndex(of: $0.quality)! < Quality.allCases.firstIndex(of: $1.quality)! } }
+        }
+    }
+}
+
+/// One thing that happened during a brew, in the order it happened. The journal is made of these.
+public enum BrewLine: Codable, Sendable, Equatable {
+    case start(Brew)
+    case weight(Recording.Weight)
+    case pressure(Recording.Pressure)
+    case offset(Curve.Point)
+    case event(BrewEvent)
+    case exclusion(Exclusion)
+}

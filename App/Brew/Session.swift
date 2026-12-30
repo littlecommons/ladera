@@ -1,0 +1,288 @@
+import Brewing
+import Devices
+import Model
+import Simulation
+import Storage
+import SwiftUI
+
+/// What a brew is made with: the choices on the prepare screen.
+struct BrewPlan: Hashable {
+    enum Source: Hashable { case devices, clock, simulated, replay(UUID) }
+    var recipe: Recipe?
+    var method: BrewMethod
+    var methodName: String?
+    var kind: BrewKind { get { BrewKind(method, name: methodName) } set { method = newValue.method; methodName = newValue.name } }
+    var coffee: UUID?
+    var bag: UUID?
+    var container: UUID?
+    var grinder: UUID?
+    var brewer: UUID?
+    var water: UUID?
+    var setup = Setup()
+    var dose: Double?
+    var temperature: Double?
+    /// Water to pour or beverage wanted, when it isn't what the recipe says.
+    var amount: Double?
+    var source = Source.devices
+
+    init(recipe: Recipe?, in library: Library) {
+        self.recipe = recipe; method = recipe?.method ?? .pourOver; methodName = recipe?.methodName
+        coffee = library.coffee(recipe?.coffee?.id)?.id
+        setup = recipe?.setup ?? Setup(); dose = recipe?.dose; temperature = recipe?.temperature
+        grinder = library.grinder(setup.grinder?.id)?.id; brewer = library.brewer(setup.brewer?.id)?.id; water = library.water(setup.water?.id)?.id
+        fillEquipment(in: library)
+        chooseBag(in: library)
+    }
+
+    /// Without a recipe. Going from water to a cup or back also brings the equipment that was used last for it.
+    mutating func change(to new: BrewKind, in library: Library) {
+        let isOther = new.method.weighsBeverage != method.weighsBeverage; kind = new
+        guard isOther else { return }
+        let mine = (grinder, setup)
+        grinder = nil; brewer = nil; setup = Setup(); setup.water = mine.1.water; amount = nil; dose = nil; temperature = nil
+        fillEquipment(in: library)
+        if grinder == nil { grinder = mine.0; setup.grinder = mine.1.grinder; setup.burrs = mine.1.burrs }
+    }
+
+    private mutating func fillEquipment(in library: Library) {
+        // A recipe that doesn't name the equipment is most likely made with what was used last.
+        if let last = library.parcel.brews.first(where: { !$0.simulated && $0.method == method }) {
+            if setup.grinder == nil, let g = library.grinder(last.grinder?.id), !g.isArchived { grinder = g.id; setup.grinder = Link(id: g.id, name: g.name); setup.burrs = setup.burrs ?? g.burrs }
+            if setup.brewer == nil, let b = library.brewer(last.brewer?.id), !b.isArchived { brewer = b.id; setup.brewer = Link(id: b.id, name: b.name); setup.filter = setup.filter ?? last.setup.filter }
+            if setup.water == nil, let w = library.water(last.water?.id), !w.isArchived { water = w.id; setup.water = Link(id: w.id, name: w.name) }
+        }
+    }
+
+    /// A coffee as it was made last, or with its newest recipe, or with the recipe used last.
+    init(coffee c: Coffee, in library: Library) {
+        let mine = library.recipes(for: c)
+        if let last = library.lastBrew(coffee: c.id) { self = library.next(after: last) }
+        else { self.init(recipe: mine.first ?? library.usualRecipe, in: library) }
+        coffee = c.id; chooseBag(in: library)
+    }
+
+    /// The recipe with the amount chosen for this brew.
+    var used: Recipe? { amount.flatMap { recipe?.scaled(to: $0) } ?? recipe }
+    var output: Double? {
+        get { amount ?? recipe?.output }
+        set { amount = newValue == recipe?.output ? nil : newValue }
+    }
+
+    /// Takes the settings of an earlier brew. The recipe and the coffee stay.
+    mutating func use(_ b: Brew, in library: Library) {
+        dose = b.dose ?? dose; temperature = b.temperature ?? temperature; output = b.recipe?.output ?? output
+        setup = Setup(filling: b.setup, from: setup)
+        grinder = library.grinder(b.grinder?.id)?.id ?? grinder; brewer = library.brewer(b.brewer?.id)?.id ?? brewer; water = library.water(b.water?.id)?.id ?? water
+    }
+
+    /// The oldest open bag, and a single dose of the right size when there is one.
+    mutating func chooseBag(in library: Library) {
+        bag = nil; container = nil
+        guard let open = library.coffee(coffee)?.openBags.first else { return }
+        bag = open.id
+        if let loose = open.loose, loose >= (dose ?? 1) { return }
+        container = open.containers.first { $0.archived == nil && open.left(in: $0) >= (dose ?? 1) - 0.6 }?.id
+    }
+
+    /// The recipe with the dose, temperature and settings really used. The recipe itself doesn't change.
+    func draft(in library: Library) -> Brew {
+        var b = Brew()
+        b.recipe = recipe; b.method = method; b.methodName = methodName; b.dose = dose; b.temperature = temperature; b.setup = setup
+        b.grinder = library.grinder(grinder); b.brewer = library.brewer(brewer); b.water = library.water(water)
+        // The settings name what was really chosen, so a brew never carries the burrs of another grinder.
+        b.setup.grinder = b.grinder.map { Link(id: $0.id, name: $0.name) } ?? b.setup.grinder
+        b.setup.brewer = b.brewer.map { Link(id: $0.id, name: $0.name) } ?? b.setup.brewer
+        b.setup.water = b.water.map { Link(id: $0.id, name: $0.name) } ?? b.setup.water
+        if let c = library.coffee(coffee) { b.coffee = BrewCoffee(c, bag: c[bag: bag], container: container) }
+        b.simulated = source == .simulated
+        return b
+    }
+}
+
+extension Library {
+    /// The newest real brew with a recipe or a coffee. Versions of one recipe count as different recipes.
+    func lastBrew(recipe: UUID? = nil, coffee: UUID? = nil) -> Brew? {
+        parcel.brews.first { b in !b.simulated && !b.isArchived && (recipe == nil || b.recipe?.id == recipe) && (coffee == nil || b.coffee?.id == coffee) }
+    }
+    /// Recipes written for a coffee, only the newest version of each, the ones brewed last first.
+    func recipes(for c: Coffee) -> [Recipe] {
+        let all = parcel.recipes.filter { $0.coffee?.id == c.id && !$0.isArchived }, parents = Set(all.compactMap { $0.parent?.id })
+        func brewed(_ r: Recipe) -> Date { lastBrew(recipe: r.id)?.started ?? .distantPast }
+        return all.filter { !parents.contains($0.id) }.sorted { (brewed($0), $0.created) > (brewed($1), $1.created) }
+    }
+    /// What was brewed last, or a favorite, or one that was approved.
+    var usualRecipe: Recipe? {
+        let all = parcel.recipes.filter { !$0.isArchived }
+        return parcel.brews.lazy.filter { !$0.simulated }.compactMap { b in all.first { $0.id == b.recipe?.id } }.first ?? all.first(where: \.favorite) ?? all.first(where: \.validated) ?? all.first
+    }
+    func newer(than b: Brew) -> Recipe? { parcel.recipes.filter { $0.parent?.id != nil && $0.parent?.id == b.recipe?.id && !$0.isArchived && $0.created > b.started }.max { $0.created < $1.created } }
+    /// The same again, or the version written since because of it.
+    func next(after b: Brew) -> BrewPlan {
+        guard let newer = newer(than: b) else { return BrewPlan(again: b, in: self) }
+        var p = BrewPlan(recipe: newer, in: self); p.coffee = coffee(b.coffee?.id)?.id ?? p.coffee; p.chooseBag(in: self)
+        return p
+    }
+    /// What the big card on the first page starts: the last brew once more, or a recipe.
+    var usualPlan: BrewPlan? {
+        if let b = parcel.brews.first(where: { !$0.simulated && !$0.isArchived }), let r = b.recipe, let mine = recipe(r.id), !mine.isArchived { return next(after: b) }
+        return usualRecipe.map { BrewPlan(recipe: $0, in: self) }
+    }
+}
+
+/// One brew while it is being made. It feeds readings and time to the brew engine, writes everything down as it
+/// happens, and gives the screen one simple picture of the moment.
+@Observable final class Session: Identifiable {
+    let id = UUID()
+    let plan: BrewPlan
+    private(set) var brew: Brew
+    private(set) var guide = BrewRun.Guide()
+    private(set) var phase = BrewRun.Phase.preparing
+    /// Grams on the scale before the brew, to see that it works.
+    private(set) var idleGrams: Double?
+    let isSimulated: Bool
+    let scale: Connection?, sensor: Connection?
+
+    @ObservationIgnored private(set) var run: BrewRun
+    @ObservationIgnored private var cues: Cues?
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var writer: JournalWriter?
+    @ObservationIgnored private var barista = Barista()
+    @ObservationIgnored private var scaleBytes = BookooScaleAdapter(isUltra: true)
+    @ObservationIgnored private var pressureBytes = BookooPressureAdapter()
+    @ObservationIgnored private var simulatedTime = 0.0
+    @ObservationIgnored private var began = steadyNow()
+    @ObservationIgnored private var lastFlush = 0.0
+    @ObservationIgnored private var replay: (Recording, weight: Int, pressure: Int)?
+    @ObservationIgnored private weak var radio: Radio?
+    /// Faster than real life, for practice and tests.
+    @ObservationIgnored var speed = 1.0
+    @ObservationIgnored var isFrozen = false
+    private let startsTimer: Bool
+
+    init(plan: BrewPlan, library: Library, radio: Radio, preferences: Preferences, replaying recording: Recording? = nil) {
+        self.plan = plan; self.radio = radio
+        isSimulated = plan.source != .devices && plan.source != .clock
+        let live = radio.connections.filter(\.isLive)
+        let scales = live.filter { !$0.model.measuresPressure }
+        scale = plan.source == .devices ? scales.first { $0.id == preferences.activeScale } ?? scales.first : nil
+        sensor = plan.source == .devices && plan.method.weighsBeverage ? live.first { $0.model.measuresPressure } : nil
+        var draft = plan.draft(in: library); draft.simulated = isSimulated
+        draft.devices = isSimulated ? [BrewDevice(name: "simulated scale", model: "simulated")] + (plan.method.weighsBeverage ? [BrewDevice(name: "simulated pressure sensor", model: "simulated")] : [])
+            : [scale, sensor].compactMap { $0 }.map { BrewDevice(name: $0.name, model: $0.model.name, firmware: $0.firmware) }
+        brew = draft
+        run = BrewRun(recipe: plan.recipe, method: plan.method, usesScale: scale != nil || isSimulated, usesPressure: sensor != nil || isSimulated && plan.method.weighsBeverage)
+        if let recording { replay = (recording, 0, 0) }
+        if plan.method.weighsBeverage { barista = Barista(vessel: 186.4) }
+        let id = scale?.id
+        startsTimer = preferences.scaleTimer && library.parcel.devices.contains { $0.peripheral == id && $0.readingChecked != nil }
+        cues = Cues(preferences)
+    }
+
+    var hasScale: Bool { scale != nil || isSimulated }
+    private var now: Double { isSimulated ? 500_000 + simulatedTime : steadyNow() }
+
+    /// Starts watching. The brew itself begins with the first water or pressure.
+    func open() {
+        guard loop == nil else { return }
+        radio?.isBrewing = true
+        radio?.onReading = { [weak self] c, reading, t in self?.receive(reading, from: c, at: t) }
+        UIApplication.shared.isIdleTimerDisabled = true
+        began = steadyNow()
+        run.getReady(at: now); settle()
+        loop = Task { [weak self] in
+            while !Task.isCancelled { self?.beat(); try? await Task.sleep(for: .milliseconds(40)) }
+        }
+    }
+
+    func close() {
+        loop?.cancel(); loop = nil
+        if radio?.isBrewing == true { radio?.isBrewing = false; radio?.onReading = nil }
+        UIApplication.shared.isIdleTimerDisabled = false
+        if let writer { Task { await writer.close() } }
+        cues?.silence()
+    }
+
+    private func receive(_ reading: Reading, from c: Connection, at t: Double) {
+        switch reading {
+        case .weight(let g, let f, let d) where c === scale: idleGrams = g; run.weight(g, flow: f, deviceTime: d, at: t)
+        case .pressure(let bar) where c === sensor: run.pressure(bar, at: t)
+        default: return
+        }
+        // The screen may be off or another app in front: what happened still has to be written down.
+        settle()
+    }
+
+    private func beat() {
+        guard !isFrozen else { return }
+        if isSimulated { simulate(until: (steadyNow() - began) * speed) } else { run.tick(at: now) }
+        settle()
+    }
+
+    /// Runs the pretend brew ahead, for pictures and tests.
+    func skip(to clock: Double) {
+        guard isSimulated else { run.start(at: now - clock); for t in stride(from: 0, through: clock, by: 0.1) { run.tick(at: now - clock + t) }; _ = run.takeCues(); return settle() }
+        while run.clock < clock, run.phase != .finished, simulatedTime < 900 { simulate(until: simulatedTime + 0.1); _ = run.takeCues() }
+        began = steadyNow() - simulatedTime / speed
+        settle()
+    }
+
+    private func simulate(until end: Double) {
+        while simulatedTime < end, run.phase != .finished {
+            simulatedTime += 0.1
+            let t = now
+            if let (recording, _, _) = replay {
+                // The recording starts one second after the screen opens.
+                let clock = simulatedTime - 1
+                if clock >= 0, run.phase == .ready { run.start(at: t - clock) }
+                while let i = replay?.weight, i < recording.weight.count, recording.weight[i].t <= clock { let r = recording.weight[i]; run.weight(r.grams, flow: r.flow, deviceTime: r.deviceTime, at: t - clock + r.t); replay?.weight += 1 }
+                while let i = replay?.pressure, i < recording.pressure.count, recording.pressure[i].t <= clock { let r = recording.pressure[i]; run.pressure(r.bar, at: t - clock + r.t); replay?.pressure += 1 }
+                run.tick(at: t)
+                if clock > max(recording.weight.last?.t ?? 0, recording.pressure.last?.t ?? 0) + 1 { run.finish(at: t) }
+                continue
+            }
+            let world = barista.live(run.guide, method: plan.method, dt: 0.1)
+            // Through the same bytes and the same decoding a real scale uses.
+            for r in scaleBytes.receive(Packets.scale(grams: world.grams, seconds: simulatedTime), at: t) { if case .weight(let g, let f, let d) = r { idleGrams = g; run.weight(g, flow: f, deviceTime: d, at: t) } }
+            if plan.method.weighsBeverage { for r in pressureBytes.receive(Packets.pressure(bar: world.bar), at: t) { if case .pressure(let bar) = r { run.pressure(bar, at: t) } } }
+            run.tick(at: t)
+        }
+    }
+
+    private func settle() {
+        let was = phase
+        guide = run.guide; phase = run.phase
+        for cue in run.takeCues() { cues?.play(cue) }
+        if was != .running, phase == .running { started() }
+        let lines = run.takeLines()
+        if let writer, !lines.isEmpty { Task { await writer.append(lines) } }
+        if phase == .running, let writer, steadyNow() - lastFlush > 1 { lastFlush = steadyNow(); Task { await writer.flush() } }
+        if phase == .finished, was != .finished { brew = result(); if startsTimer, let scale { radio?.send(.pauseTimer, to: scale) } }
+    }
+
+    private func started() {
+        brew.started = Date.now.addingTimeInterval(-run.clock)
+        if replay == nil { writer = try? JournalWriter(Library.journal, brew: brew) }
+        if startsTimer, let scale { radio?.send(.tareAndStart, to: scale) }
+    }
+
+    private func result() -> Brew {
+        var b = run.result(into: brew)
+        if replay != nil { b.simulated = true }
+        return b
+    }
+
+    // MARK: Hands on the phone, all optional
+
+    func start() { run.start(at: now); settle() }
+    func next() { run.next(at: now); settle() }
+    func swirl() { run.beginHandsOn(at: now); settle() }
+    func swirlDone() { run.endHandsOn(at: now); settle() }
+    func markDrained() { run.note(.drawdownEnd, at: now); run.finish(at: now); settle() }
+    func note(_ text: String) { run.note(.note, text, at: now); settle() }
+    func markFirstDrip() { run.note(.firstDrip, at: now); settle() }
+    func finish() { run.finish(at: now); settle() }
+    func keepGoing() { run.keepGoing(); settle() }
+
+    /// Before the dripper is on the scale, the empty weight isn't known yet.
+    func getReadyAgain() { run.getReady(at: now); settle() }
+}

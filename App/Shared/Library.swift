@@ -1,0 +1,200 @@
+import Exchange
+import Model
+import OSLog
+import Storage
+import SwiftUI
+
+/// Everything the person keeps, ready for the screens. Each change goes to the phone's storage first.
+@Observable final class Library {
+    private(set) var parcel = Parcel()
+    private(set) var isLoaded = false
+    /// Why nothing can be saved, when it can't.
+    private(set) var trouble: String?
+    /// Shown for a moment after something that can be undone.
+    var notice: Notice?
+
+    struct Notice: Identifiable { let id = UUID(); var text: String; var undo: [Change] }
+
+    @ObservationIgnored private var store: Store?
+    @ObservationIgnored private let thumbnails = NSCache<NSString, UIImage>()
+    private let log = Logger(subsystem: "coffee", category: "library")
+
+    nonisolated static var folder: URL { URL.applicationSupportDirectory.appending(path: "Coffee") }
+    nonisolated static let journal = Journal(url: Rehearsals.libraryURL.deletingLastPathComponent().appending(path: "brew.journal"))
+
+    func open(at url: URL = Library.folder.appending(path: "library.sqlite")) async {
+        do {
+            let store = try await Task.detached { try Store(url: url) }.value
+            self.store = store
+            if try await store.fact("seeded") == nil {
+                var seeds: [Change] = []
+                // Only recipes. Everything else in Seeds is for tests.
+                for x in Seeds.recipes { seeds.append(try .save(x)) }
+                try await store.apply(seeds)
+                try await store.setFact("seeded", Data("1".utf8))
+            }
+            try await reload()
+        } catch StorageError.madeByNewerVersion {
+            trouble = "your coffees were saved by a newer version of this app. update it to see them. nothing was changed."
+        } catch {
+            log.error("storage: \(error)")
+            trouble = "your coffees couldn't be opened. nothing was deleted. restart the phone and try again."
+        }
+        isLoaded = true
+    }
+
+    private func reload() async throws {
+        guard let store else { return }
+        var p = Parcel(), bad = 0
+        func read<T: Item>(_ type: T.Type) async throws -> [T] { let r = try await store.all(type); bad += r.unreadable; return r.items }
+        p.coffees = try await read(Coffee.self).sorted { $0.created > $1.created }
+        p.recipes = try await read(Recipe.self).sorted { ($0.name.lowercased(), $0.version) < ($1.name.lowercased(), $1.version) }
+        p.brews = try await read(Brew.self).sorted { $0.started > $1.started }
+        p.grinders = try await read(Grinder.self).sorted { $0.name < $1.name }
+        p.brewers = try await read(Brewer.self).sorted { $0.name < $1.name }
+        p.waters = try await read(Water.self).sorted { $0.name < $1.name }
+        p.collections = try await read(Collection.self).sorted { $0.created > $1.created }
+        p.devices = try await read(Device.self).sorted { $0.created < $1.created }
+        parcel = p
+        if bad > 0 { trouble = "\(bad) \(bad == 1 ? "item" : "items") couldn't be read. they are still on your phone." }
+    }
+
+    /// Applies changes, and offers to take them back when there is something to say about them.
+    @discardableResult
+    func apply(_ changes: [Change], saying text: String? = nil) async -> Bool {
+        guard let store, !changes.isEmpty else { return store != nil }
+        do {
+            let undo = try await store.apply(changes)
+            try await reload()
+            if let text { withAnimation { notice = Notice(text: text, undo: undo) } }
+            return true
+        } catch {
+            log.error("saving: \(error)")
+            withAnimation { notice = Notice(text: "that couldn't be saved. is the phone full?", undo: []) }
+            return false
+        }
+    }
+
+    func undo(_ notice: Notice) async { withAnimation { self.notice = nil }; await apply(notice.undo) }
+
+    @discardableResult
+    func save<T: Item>(_ item: T, pictures: [UUID: Data] = [:], saying text: String? = nil) async -> Bool {
+        var item = item; item.updated = .now
+        guard let change = try? Change.save(item) else { return false }
+        let counted = (item as? Brew).map(recounted) ?? []
+        // Pictures the item no longer shows go away with this change, and come back if it is undone.
+        let before = (parcel[T.kind].first { $0.id == item.id }).map(Self.pictureIDs) ?? [], after = Self.pictureIDs(item)
+        let shared = Set(parcel.pictureIDs.filter { !before.contains($0) })
+        let gone = before.filter { !after.contains($0) && !shared.contains($0) }.map { Change.deletePicture($0) }
+        return await apply([change] + counted + pictures.filter { after.contains($0.key) }.map { .putPicture($0, $1) } + gone, saying: text)
+    }
+
+    /// When the coffee, the bag or the dose of a brew was corrected, what is left of the coffee changes with it.
+    private func recounted(_ b: Brew) -> [Change] {
+        guard !b.simulated, let old = brew(b.id), old.coffee?.id != b.coffee?.id || old.coffee?.bag != b.coffee?.bag || old.coffee?.container != b.coffee?.container || old.dose != b.dose else { return [] }
+        var out: [Change] = []
+        if old.coffee?.id != b.coffee?.id, var c = coffee(old.coffee?.id) { c.recordBrew(b.id, grams: nil, bag: nil, container: nil); if let x = try? Change.save(c) { out.append(x) } }
+        if var c = coffee(b.coffee?.id) { c.recordBrew(b.id, grams: b.dose, bag: b.coffee?.bag, container: b.coffee?.container, day: Day(b.started)); if let x = try? Change.save(c) { out.append(x) } }
+        return out
+    }
+
+    private static func pictureIDs(_ item: any Item) -> [UUID] { ((item as? Coffee)?.pictures ?? (item as? Brew)?.pictures ?? []).map(\.id) }
+
+    func archive(_ item: any Item, _ away: Bool = true) async {
+        func put<T: Item>(_ item: T) async { var x = item; x.archived = away ? .now : nil; await save(x, saying: away ? "“\(item.title)” was archived" : "“\(item.title)” is back") }
+        await put(item)
+    }
+
+    func delete(_ items: [any Item]) async {
+        let what = items.count == 1 ? "“\(items[0].title)” was deleted" : "\(items.count) items were deleted"
+        await apply(Removal.changes(deleting: items, in: parcel), saying: what)
+    }
+
+    // MARK: Looking things up
+
+    func coffee(_ id: UUID?) -> Coffee? { id.flatMap { id in parcel.coffees.first { $0.id == id } } }
+    func recipe(_ id: UUID?) -> Recipe? { id.flatMap { id in parcel.recipes.first { $0.id == id } } }
+    func brew(_ id: UUID?) -> Brew? { id.flatMap { id in parcel.brews.first { $0.id == id } } }
+    func grinder(_ id: UUID?) -> Grinder? { id.flatMap { id in parcel.grinders.first { $0.id == id } } }
+    func brewer(_ id: UUID?) -> Brewer? { id.flatMap { id in parcel.brewers.first { $0.id == id } } }
+    func water(_ id: UUID?) -> Water? { id.flatMap { id in parcel.waters.first { $0.id == id } } }
+
+    func recording(_ brew: UUID) async -> Recording? { try? await store?.recording(for: brew) }
+    func pictureData(_ id: UUID) async -> Data? { try? await store?.picture(id) }
+
+    /// A picture no larger than it is shown.
+    func picture(_ id: UUID, side: CGFloat) async -> UIImage? {
+        let key = "\(id)-\(Int(side))" as NSString
+        if let known = thumbnails.object(forKey: key) { return known }
+        guard let data = await pictureData(id) else { return nil }
+        let small = await Task.detached { Pictures.prepare(data, side: Int(side * 3)).flatMap(UIImage.init(data:)) }.value
+        if let small { thumbnails.setObject(small, forKey: key) }
+        return small
+    }
+
+    /// What some brews and recipes were made with: the coffee, the recipe and the equipment, as they are now.
+    func related(to items: [any Item]) -> [any Item] {
+        let brews = items.compactMap { $0 as? Brew }, known = Set(items.map(\.id))
+        let recipes = brews.compactMap { b in recipe(b.recipe?.id) ?? b.recipe }, all = items.compactMap { $0 as? Recipe } + recipes
+        var out: [any Item] = recipes
+        out += (brews.map { $0.coffee?.id } + items.map { ($0 as? Recipe)?.coffee?.id }).compactMap { coffee($0) } as [any Item]
+        out += (brews.map { $0.grinder?.id } + all.map { $0.setup.grinder?.id }).compactMap { grinder($0) } as [any Item]
+        out += (brews.map { $0.brewer?.id } + all.map { $0.setup.brewer?.id }).compactMap { brewer($0) } as [any Item]
+        out += (brews.map { $0.water?.id } + all.map { $0.setup.water?.id }).compactMap { water($0) } as [any Item]
+        var seen = known
+        return out.filter { seen.insert($0.id).inserted }
+    }
+
+    /// The brew it is most useful to compare with: the last one of the same coffee and recipe, or else of one of them.
+    func before(_ b: Brew) -> Brew? {
+        let all = parcel.brews.filter { $0.id != b.id && $0.started < b.started && $0.method == b.method && $0.simulated == b.simulated }.sorted { $0.started > $1.started }
+        func sameCoffee(_ o: Brew) -> Bool { b.coffee?.id != nil && o.coffee?.id == b.coffee?.id }
+        func sameRecipe(_ o: Brew) -> Bool { b.recipe != nil && (o.recipe?.id == b.recipe?.id || o.recipe?.id == b.recipe?.parent?.id) }
+        return all.first { sameCoffee($0) && sameRecipe($0) } ?? all.first(where: sameCoffee) ?? all.first(where: sameRecipe)
+    }
+    /// Up to six earlier brews with the same coffee, or with any version of the same recipe.
+    func earlier(than items: [any Item]) -> [Brew] {
+        let brews = items.compactMap { $0 as? Brew }, known = Set(items.map(\.id))
+        let coffees = Set(brews.compactMap { $0.coffee?.id } + items.compactMap { ($0 as? Coffee)?.id })
+        let all = brews.compactMap(\.recipe) + items.compactMap { $0 as? Recipe }, family = Set(all.map(\.id) + all.compactMap { $0.parent?.id })
+        let last = brews.map(\.started).max() ?? .distantFuture
+        return Array(parcel.brews.filter { b in !known.contains(b.id) && !b.simulated && b.started < last && (b.coffee?.id.map(coffees.contains) ?? false || b.recipe.map { family.contains($0.id) || $0.parent?.id.map(family.contains) ?? false } ?? false) }.prefix(6))
+    }
+
+    /// Some items with everything that goes along: recordings and pictures.
+    func parcel(of items: [any Item], pictures: Bool = true) async -> Parcel {
+        var p = Parcel()
+        for i in items { p.add(i) }
+        for b in p.brews { if let r = await recording(b.id) { p.recordings[b.id] = r } }
+        if pictures { for id in p.pictureIDs { if let d = await pictureData(id) { p.pictures[id] = d } } }
+        return p
+    }
+
+    var everything: [any Item] { ItemKind.allCases.flatMap { parcel[$0] } }
+}
+
+/// Small choices that belong to the phone, not to a brew.
+@Observable final class Preferences {
+    enum Look: String, CaseIterable { case system, light, dark
+        var scheme: ColorScheme? { switch self { case .system: nil; case .light: .light; case .dark: .dark } } }
+
+    var look: Look { didSet { keep(look.rawValue, "look") } }
+    var sounds: Bool { didSet { keep(sounds, "sounds") } }
+    var taps: Bool { didSet { keep(taps, "taps") } }
+    var voice: Bool { didSet { keep(voice, "voice") } }
+    var showsGraph: Bool { didSet { keep(showsGraph, "showsGraph") } }
+    var scaleTimer: Bool { didSet { keep(scaleTimer, "scaleTimer") } }
+    /// The kinds of brew to choose from, in the person's own order.
+    var kinds: [BrewKind] { didSet { keep(try? JSONEncoder().encode(kinds), "kinds") } }
+    var activeScale: UUID? { didSet { keep(activeScale?.uuidString, "activeScale") } }
+
+    init() {
+        let d = UserDefaults.standard
+        look = Look(rawValue: d.string(forKey: "look") ?? "") ?? .system
+        sounds = d.object(forKey: "sounds") as? Bool ?? true; taps = d.object(forKey: "taps") as? Bool ?? true
+        voice = d.bool(forKey: "voice"); showsGraph = d.bool(forKey: "showsGraph"); scaleTimer = d.bool(forKey: "scaleTimer")
+        kinds = d.data(forKey: "kinds").flatMap { try? JSONDecoder().decode([BrewKind].self, from: $0) }.flatMap { $0.isEmpty ? nil : $0 } ?? BrewKind.usual
+        activeScale = d.string(forKey: "activeScale").flatMap(UUID.init(uuidString:))
+    }
+    private func keep(_ value: Any?, _ key: String) { UserDefaults.standard.set(value, forKey: key) }
+}

@@ -1,0 +1,359 @@
+import Exchange
+import Brewing
+import Model
+import SwiftUI
+
+/// Zero to ten as water filling ten small glasses. Touch one to set it, touch the same one again to clear it.
+struct Rating: View {
+    let name: String
+    @Binding var value: Double?
+    /// The question that matters most, with the answer as a large number.
+    var isMain = false
+    @ScaledMetric(relativeTo: .largeTitle) private var size = 60.0
+    var body: some View {
+        VStack(alignment: .leading, spacing: isMain ? 2 : 6) {
+            HStack(alignment: .firstTextBaseline) { Text(name).font(isMain ? .serif(.title3) : .body); Spacer(); if !isMain { number } }
+            HStack(alignment: .bottom, spacing: 14) {
+                if isMain { number.frame(minWidth: 68, alignment: .leading) }
+                glasses
+            }
+        }
+        .sensoryFeedback(.selection, trigger: value)
+        .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityValue(value.map { "\(Say.number($0)) of 10" } ?? "not rated")
+        .accessibilityAdjustableAction { d in switch d { case .increment: value = min((value ?? 0) + 1, 10); case .decrement: value = value.flatMap { $0 <= 1 ? nil : $0 - 1 }; default: break } }
+    }
+    private var number: some View { Text(value.map { Say.number($0) } ?? "–").font(isMain ? .number(min(size, 80)) : .serif(.title3)).foregroundStyle(value == nil ? Theme.quiet : Theme.ink).lineLimit(1).minimumScaleFactor(0.6) }
+    private var glasses: some View {
+        HStack(alignment: .bottom, spacing: 3) {
+            ForEach(1...10, id: \.self) { n in
+                let full = min(max((value ?? 0) - Double(n - 1), 0), 1)
+                GeometryReader { g in ZStack(alignment: .leading) { Theme.paper; Theme.water.frame(width: g.size.width * full) } }
+                    .frame(height: (14 + CGFloat(n) * 2.6) * (isMain ? 1.35 : 1)).clipShape(.rect(cornerRadius: 4))
+                    .frame(maxHeight: .infinity, alignment: .bottom).contentShape(.rect)
+                    .onTapGesture { withAnimation(.snappy(duration: 0.2)) { value = value == Double(n) ? nil : Double(n) } }
+            }
+        }
+        .frame(height: isMain ? 60 : 44)
+    }
+}
+
+struct TastingFields: View {
+    @Binding var tasting: Tasting
+    /// The coffee it was made with, for its roaster's words.
+    var coffee: UUID?
+    @Environment(Library.self) private var library
+    @State private var showsAll = false
+    @State private var offered: [String] = []
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Rating(name: "how much did you like it?", value: $tasting.enjoyment, isMain: true).padding(18).block()
+            Block("it tastes like") {
+                VStack(alignment: .leading, spacing: 10) {
+                    FlowRow { ForEach(offered, id: \.self) { w in let isOn = tasting.words.contains(w); Button(w) { if isOn { tasting.words.removeAll { $0 == w } } else { tasting.words.append(w) } }.buttonStyle(ChipButton(isOn: isOn, rest: Theme.block)).accessibilityAddTraits(isOn ? .isSelected : []) } }
+                    FactFields(fields: [.words("your own words", $tasting.words)])
+                }
+            }
+            .task(id: coffee) { offered = library.tasteWords(for: coffee) }
+            if showsAll || !tasting.ratings.isEmpty || tasting.notes != nil || tasting.hot != nil || tasting.warm != nil || tasting.cool != nil {
+                Block("in detail") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(spacing: 18) { ForEach(Tasting.Quality.allCases, id: \.self) { q in Rating(name: BrewWords.quality(q), value: Binding(get: { tasting[q] }, set: { tasting[q] = $0 })) }; Rating(name: "how well extracted it seems", value: $tasting.extractionQuality) }.padding(18).block()
+                        FactFields(fields: [.long("while hot", $tasting.hot), .long("while warm", $tasting.warm), .long("once cool", $tasting.cool), .long("more about the taste", $tasting.notes)])
+                    }
+                }
+            } else { Button("rate sweetness, clarity and more") { withAnimation { showsAll = true } }.buttonStyle(ChipButton(rest: Theme.block)) }
+        }
+    }
+}
+
+extension Library {
+    /// Words to touch instead of typing: the roaster's for this coffee, then the ones written most often, then a few to begin with.
+    func tasteWords(for id: UUID?) -> [String] {
+        var times: [String: Int] = [:]
+        for w in parcel.brews.flatMap({ $0.tasting?.words ?? [] }) { times[w, default: 0] += 1 }
+        let mine = times.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
+        var seen: Set<String> = []
+        return Array(((coffee(id)?.roasterNotes ?? []).prefix(4) + mine.prefix(8) + ["sweet", "juicy", "floral", "clear", "full", "weak", "muted", "dry finish"]).filter { seen.insert($0).inserted }.prefix(12))
+    }
+}
+
+struct TastingSummary: View {
+    let tasting: Tasting
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                if let e = tasting.enjoyment { Text(Say.number(e)).font(.system(.largeTitle, design: .serif, weight: .medium)).accessibilityLabel("enjoyed \(Say.number(e)) of 10") }
+                if !tasting.words.isEmpty { Text(tasting.words.joined(separator: ", ")).font(.serif(.title3)) }
+            }
+            if !tasting.ratings.isEmpty || tasting.extractionQuality != nil {
+                VStack(spacing: 8) {
+                    ForEach(tasting.ratings, id: \.quality) { r in bar(BrewWords.quality(r.quality), r.value) }
+                    if let x = tasting.extractionQuality { bar("how well extracted", x) }
+                }
+            }
+            ForEach([("while hot", tasting.hot), ("while warm", tasting.warm), ("once cool", tasting.cool), ("notes", tasting.notes)].filter { $0.1 != nil }, id: \.0) { n, t in VStack(alignment: .leading, spacing: 2) { Text(n).font(.footnote).foregroundStyle(.quiet); Text(t!) } }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func bar(_ name: String, _ v: Double) -> some View {
+        HStack(spacing: 12) {
+            Text(name).font(.subheadline).frame(maxWidth: 130, alignment: .leading)
+            GeometryReader { g in ZStack(alignment: .leading) { Theme.field; Theme.water.frame(width: g.size.width * min(max(v / 10, 0), 1)) } }.frame(height: 12).clipShape(.rect(cornerRadius: 4))
+            Text(Say.number(v)).font(.serif(.body)).frame(minWidth: 26, alignment: .trailing)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityValue("\(Say.number(v)) of 10")
+    }
+}
+
+extension Binding<Brew> {
+    /// A tasting nobody wrote anything in is no tasting.
+    var tasted: Binding<Tasting> { Binding<Tasting>(get: { wrappedValue.tasting ?? Tasting() }, set: { wrappedValue.tasting = $0.isEmpty ? nil : $0 }) }
+}
+
+/// What the scale couldn't know, notes and pictures.
+struct BrewFields: View {
+    @Binding var brew: Brew
+    @Binding var added: [UUID: Data]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 10) {
+                FactFields(fields: [.long("notes about the brew", $brew.notes), .number(brew.method.weighsBeverage ? "in the cup, if the scale was wrong" : "coffee in the cup", "g", $brew.beverage), .number("strength (TDS)", "%", $brew.tds)])
+                if let e = brew.extraction { Text("extraction yield \(Say.number(e)) %, calculated").foregroundStyle(.quiet) }
+            }
+            PicturePicker(pictures: $brew.pictures, added: $added)
+        }
+    }
+}
+
+/// What a brew was made with, for when it was written down wrong. The recipe it followed stays as it was.
+struct UsedFields: View {
+    @Binding var brew: Brew
+    @Environment(Library.self) private var library
+    @State private var isChoosing = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PageField("coffee", value: brew.coffee?.name) { isChoosing = true }
+            if let c = library.coffee(brew.coffee?.id), !c.bags.isEmpty, !brew.simulated {
+                HStack(spacing: 10) { Text("taken from").foregroundStyle(.quiet); SourceMenu(coffee: c, bag: brew.coffee?.bag, container: brew.coffee?.container, showsAll: true, isChip: true) { b, k in brew.coffee = BrewCoffee(c, bag: b, container: k?.id, on: Day(brew.started)) } }.font(.subheadline)
+            }
+            DialRow { isLarge in
+                NumberDial(name: "dose", unit: "g", value: $brew.dose, step: 0.1, usual: library.usualDose(brew.coffee?.id), tone: .soft, isWide: isLarge)
+                NumberDial(name: "temperature", unit: "°C", value: $brew.temperature, step: 1, usual: brew.recipe?.temperature ?? 93, isWide: isLarge)
+            }
+            GrindDial(grind: $brew.setup.grind, usual: brew.recipe?.setup.grind)
+            EquipmentBlock(choices: SetupChoices(setup: $brew.setup, grinder: Binding(get: { brew.grinder?.id }, set: { brew.grinder = library.grinder($0) }), brewer: Binding(get: { brew.brewer?.id }, set: { brew.brewer = library.brewer($0) }), water: Binding(get: { brew.water?.id }, set: { brew.water = library.water($0) }), library: library)).padding(.top, 16)
+        }
+        .sheet(isPresented: $isChoosing) {
+            CoffeePicker(selected: brew.coffee?.id) { id in
+                guard id != brew.coffee?.id else { return }
+                let c = library.coffee(id), b = c?.openBags.first
+                brew.coffee = c.map { BrewCoffee($0, bag: brew.simulated ? nil : b, on: Day(brew.started)) }
+            }
+        }
+    }
+}
+
+/// Which bag, tube or dose the beans come from.
+struct SourceMenu: View {
+    let coffee: Coffee
+    let bag: UUID?, container: UUID?
+    /// Also what is empty or finished, for a brew that is over.
+    var showsAll = false
+    var isChip = false
+    let choose: (Bag?, Model.Container?) -> Void
+    var body: some View {
+        Menu {
+            ForEach(showsAll ? coffee.bags : coffee.openBags) { b in
+                Section(b.roasted.map { "roasted \(Say.day($0))" } ?? "bag") {
+                    Button(["the bag\(b.isFrozen() ? ", frozen" : "")", b.loose.map(Say.grams)].compactMap { $0 }.joined(separator: ", ")) { choose(b, nil) }
+                    ForEach(b.containers.filter { showsAll || $0.archived == nil && b.left(in: $0) > 0.05 }) { k in Button("\(BagWords.name(k)), \(Say.grams(b.left(in: k)))\(b.isFrozen(k.id) ? ", frozen" : "")") { choose(b, k) } }
+                }
+            }
+            Button("don't count it") { choose(nil, nil) }
+        } label: {
+            if isChip { HStack(spacing: 7) { Text(words); Image(systemName: "chevron.down").font(.caption.weight(.bold)) }.font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 44).foregroundStyle(.ink).background(Theme.block, in: .rect(cornerRadius: 14)) }
+            else { Text(words).multilineTextAlignment(.trailing).frame(minHeight: 44) }
+        }
+    }
+    private var words: String {
+        guard let b = coffee[bag: bag] else { return "not counted" }
+        guard let k = b[container: container] else { return b.isFrozen() ? "the bag, frozen" : "the bag" }
+        return BagWords.name(k) + (b.isFrozen(k.id) ? ", straight from frozen" : "")
+    }
+}
+
+/// What to do with a brew that is over. The first thing anyone wants is to change one thing and make it again.
+struct NextSteps: View {
+    let brew: Brew
+    var compare: ((UUID) -> Void)?
+    var start: (BrewPlan) -> Void
+    @Environment(Library.self) private var library
+    @State private var version: Recipe?
+    @State private var isSharing = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            FlowRow(spacing: 10) {
+                if let r = library.newer(than: brew) { Button("brew version \(r.version)", systemImage: "drop.fill") { start(library.next(after: brew)) } }
+                Button("brew it again", systemImage: "drop.fill") { start(BrewPlan(again: library.brew(brew.id) ?? brew, in: library)) }
+                if brew.recipe != nil { Button("make a new version", systemImage: "square.and.pencil") { version = library.next(from: brew) } }
+                if let compare, let other = library.before(brew) { Button("compare with \(Say.day(other.started))", systemImage: "square.on.square") { compare(other.id) } }
+                Button("share or ask an assistant", systemImage: "sparkles") { isSharing = true }
+            }
+            .buttonStyle(ChipButton(rest: Theme.block))
+            if let words = changed { Text("this brew used \(words). a new version starts with that filled in.").font(.footnote).foregroundStyle(.quiet) }
+        }
+        .sheet(item: $version) { RecipeEditor(recipe: $0, isNew: true) }
+        .sheet(isPresented: $isSharing) { ShareSheet(items: [library.brew(brew.id) ?? brew]) }
+    }
+    private var changed: String? {
+        guard let r = brew.recipe else { return nil }
+        let rows = Comparison.changes(from: library.recipe(r.id) ?? r, to: r.nextVersion(using: brew)).filter { $0.name != "ratio" }
+        return rows.isEmpty ? nil : rows.map { "\($0.name) \($0.values[1] ?? "not set") instead of \($0.values[0] ?? "nothing")" }.joined(separator: ", ")
+    }
+}
+
+/// Everything the app noticed while brewing, and what was marked. Notes can get better words here.
+struct WhatHappened: View {
+    let brew: Brew
+    let rename: (UUID, String?) -> Void
+    @State private var isOpen = false
+    @State private var editing: BrewEvent?
+    @State private var words = ""
+    private var events: [BrewEvent] { brew.events.sorted { $0.at < $1.at } }
+    var body: some View {
+        let marks = events.filter { $0.kind == .note || $0.kind == .firstDrip }
+        if !events.isEmpty {
+            Block("what happened") {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(isOpen ? events : marks) { e in
+                        Button { words = e.text ?? ""; editing = e } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                                Text(Say.clock(e.at)).monospacedDigit().foregroundStyle(.quiet).frame(width: 52, alignment: .leading)
+                                Text(Self.say(e, brew)).multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                if e.kind == .note { Image(systemName: "pencil").foregroundStyle(.quiet).accessibilityHidden(true) }
+                            }
+                            .frame(minHeight: 44).contentShape(.rect).overlay(alignment: .bottom) { Rectangle().fill(.hair).frame(height: 1) }
+                        }
+                        .buttonStyle(.plain).allowsHitTesting(e.kind == .note).accessibilityHint(e.kind == .note ? "changes the words" : "")
+                    }
+                    Button(isOpen ? "only what you marked" : "show all \(events.count) moments") { withAnimation { isOpen.toggle() } }.buttonStyle(ChipButton(rest: Theme.block)).padding(.top, 10)
+                }
+            }
+            .alert("what happened at \(Say.clock(editing?.at ?? 0))?", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { e in
+                TextField("words", text: $words)
+                Button("save") { rename(e.id, words.isEmpty ? nil : words) }
+                Button("remove", role: .destructive) { rename(e.id, nil) }
+                Button("cancel", role: .cancel) {}
+            }
+        }
+    }
+    static func say(_ e: BrewEvent, _ b: Brew) -> String {
+        switch e.kind {
+        case .step: e.text ?? e.step.flatMap { i in b.recipe.flatMap { $0.steps.indices.contains(i) ? $0.steps[i] : nil } }.map { $0.name ?? ($0.kind == .handsOn ? ($0.action ?? .swirl).rawValue : $0.kind == .drawdown ? "draining" : $0.kind.rawValue) } ?? "next step"
+        case .tare: "set to zero"
+        case .skipped: "went on to the next step early"
+        case .handsOnStart: "hands on the brewer"
+        case .handsOnEnd: "hands off"
+        case .lifted: "lifted off the scale"
+        case .returned: "back on the scale"
+        case .scaleLost: "the scale stopped answering"
+        case .scaleBack: "the scale is back"
+        case .pressureLost: "the pressure sensor stopped answering"
+        case .pressureBack: "the pressure sensor is back"
+        case .firstDrip: "first drip"
+        case .drawdownEnd: "drained"
+        case .note: e.text ?? "a moment you marked"
+        case .recovered: "the app closed and this brew was recovered"
+        case .finished: "finished"
+        }
+    }
+}
+extension Brew {
+    /// New words for a marked moment. Without words it goes away.
+    mutating func rename(_ event: UUID, _ words: String?) {
+        guard let i = events.firstIndex(where: { $0.id == event }) else { return }
+        if let words { events[i].text = words } else { events.remove(at: i) }
+    }
+}
+
+struct BrewEditor: View {
+    @State var brew: Brew
+    @State private var original: Brew?
+    @State private var added: [UUID: Data] = [:]
+    @State private var isLeaving = false
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    TastingFields(tasting: $brew.tasted, coffee: brew.coffee?.id)
+                    BrewFields(brew: $brew, added: $added)
+                    Block("what was used") { UsedFields(brew: $brew) }
+                }
+                .column().padding(.vertical, 16)
+            }
+            .page().navigationTitle("edit brew").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { if brew == original { dismiss() } else { isLeaving = true } } }; ToolbarItem(placement: .confirmationAction) { Button("save") { Task { await library.save(brew, pictures: added); dismiss() } } } }
+            .confirmationDialog("leave without saving?", isPresented: $isLeaving, titleVisibility: .visible) { Button("don't save", role: .destructive) { dismiss() }; Button("keep editing", role: .cancel) {} }
+        }
+        .tint(.ink).interactiveDismissDisabled(brew != original)
+        .onAppear { if original == nil { original = brew } }
+    }
+}
+
+/// Right after a brew. It is already saved, and whatever is written here is saved as it is written.
+struct AfterBrew: View {
+    let brewID: UUID
+    var keepGoing: (() -> Void)?
+    let again: (BrewPlan) -> Void
+    let done: () -> Void
+    @Environment(Library.self) private var library
+    @State private var brew: Brew?
+    @State private var added: [UUID: Data] = [:]
+    @State private var isDeleting = false
+    @State private var showsUsed = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let b = brew {
+                    VStack(alignment: .leading, spacing: 30) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if b.simulated { SimulatedTag() }
+                            Text("done").font(.system(size: 64, weight: .medium, design: .serif)).accessibilityAddTraits(.isHeader)
+                            Text(BrewWords.numbers(b)).font(.serif(.title3))
+                        }
+                        let mine = Binding(get: { brew ?? b }, set: { brew = $0 })
+                        TastingFields(tasting: mine.tasted, coffee: b.coffee?.id)
+                        NextSteps(brew: b) { p in Task { await save(); again(p) } }
+                        BrewResults(brew: library.brew(brewID) ?? b) { EmptyView() }
+                        WhatHappened(brew: b) { brew?.rename($0, $1) }
+                        BrewFields(brew: mine, added: $added)
+                        VStack(alignment: .leading, spacing: 14) {
+                            Button(showsUsed ? "hide what was used" : "correct what was used") { withAnimation { showsUsed.toggle() } }.buttonStyle(ChipButton(rest: Theme.block))
+                            if showsUsed { UsedFields(brew: mine) }
+                        }
+                        FlowRow { if let keepGoing { Button("it isn't over, keep going", action: keepGoing) }; Button("delete this brew", role: .destructive) { isDeleting = true } }.buttonStyle(ChipButton(rest: Theme.block))
+                    }
+                    .column().padding(.vertical, 12)
+                }
+            }
+            .page().scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) { Button("save and close") { Task { await save(); done() } }.buttonStyle(BigButton()).column().padding(.vertical, 10).background(.paper) }
+        }
+        .tint(.ink)
+        .confirmationDialog("delete this brew?", isPresented: $isDeleting, titleVisibility: .visible) {
+            Button("delete", role: .destructive) { let b = library.brew(brewID); brew = nil; done(); if let b { Task { await library.delete([b]) } } }
+            Button("cancel", role: .cancel) {}
+        } message: { if let b = library.brew(brewID) { Text(Removal.effects(of: b, in: library.parcel).joined(separator: "\n")) } }
+        .task { brew = library.brew(brewID) }
+        .task(id: brew) { try? await Task.sleep(for: .seconds(0.8)); if !Task.isCancelled { await save() } }
+    }
+    private func save() async {
+        guard let brew, let stored = library.brew(brewID) else { return }
+        var same = brew; same.updated = stored.updated
+        if same != stored || !added.isEmpty { let pictures = added; added = [:]; await library.save(brew, pictures: pictures) }
+    }
+}

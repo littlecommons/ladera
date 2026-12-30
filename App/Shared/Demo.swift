@@ -1,0 +1,58 @@
+#if DEBUG
+import Brewing
+import Model
+import Simulation
+import Storage
+import SwiftUI
+
+/// Made-up coffees and simulated brews for looking at the screens. Never part of a released app.
+enum Demo {
+    static func fill(_ library: Library) async {
+        var changes: [Change] = []
+        func put<T: Item>(_ i: T) { if let c = try? Change.save(i) { changes.append(c) } }
+        func day(_ ago: Int) -> Day { Day(Date.now.addingTimeInterval(-86_400 * Double(ago))) }
+
+        var coffees: [Coffee] = []
+        let samples: [(String, String, String, String, String, [String], UInt32, UInt32)] = [("Example Lot 12", "Test Roastery", "Colombia", "Chiroso", "washed", ["jasmine", "peach"], 0xC9D3E8, 0x3D4F8A), ("A coffee with quite a long name from a small farm", "Another Test Roastery", "Ethiopia", "74158", "natural", ["strawberry"], 0xF0C4C0, 0xA33A4A), ("Sample Decaf", "Test Roastery", "Colombia", "Caturra", "sugarcane decaf", ["cocoa"], 0xCFE0C6, 0x3F6B45)]
+        for (i, x) in samples.enumerated() {
+            var c = Coffee(name: x.0); c.roaster = x.1; c.country = x.2; c.variety = x.3; c.process = x.4; c.roasterNotes = x.5; c.created = .now.addingTimeInterval(-Double(i) * 1000); c.favorite = i == 0
+            var b = Bag(roasted: day(30 - i * 6), grams: i == 0 ? 250 : 200)
+            if i == 0 { try? b.divide(into: 6, of: 15, style: .dose, on: day(16), freeze: true); try? b.correct(container: nil, to: 92) }
+            if i == 1 { try? b.setFrozen(true, container: nil, on: day(9)) }
+            if i == 2 { try? b.correct(container: nil, to: 34) }
+            c.bags = [b]
+            let p = Picture(); if let d = bagPicture(x.0, x.6, x.7) { c.pictures = [p]; changes.append(.putPicture(p.id, d)) }
+            coffees.append(c); put(c)
+        }
+        var shot = Recipe(name: "Test espresso profile", method: .lowPressure, dose: 18); shot.yield = 40; shot.temperature = 92; shot.time = Span(28, 40)
+        var a = Step(.stage, name: "soak", duration: 8); a.pressure = Curve([.init(0, 2)], tolerance: 0.5); a.advance = .time
+        var b = Step(.stage, name: "rise", duration: 5); b.pressure = Curve([.init(0, 2), .init(5, 6)], tolerance: 0.6); b.advance = .time
+        var c = Step(.stage, name: "let it fall", target: 40); c.pressure = Curve(along: .yield, [.init(4, 6), .init(40, 3)], tolerance: 0.6); c.advance = .weight
+        shot.steps = [a, b, c]; put(shot)
+        let recipes = library.parcel.recipes + [shot], grinder = library.parcel.grinders.first
+        var made: [(Brew, Recording)] = []
+        for n in 0..<6 {
+            let recipe = recipes[n % recipes.count]
+            var habits = Barista.Habits(); habits.hand = [1.0, 1, 1.12, 0.95, 0.9, 1.05][n]; habits.wobble = [0.3, 0.3, 0.8, 0.5, 0.4, 0.3][n]; habits.drains = [62, 60, 75, 60, 50, 66][n]
+            let seed = UInt64(n + 3)
+            var draft = Brew(); draft.recipe = recipe; draft.method = recipe.method; draft.dose = recipe.dose; draft.temperature = recipe.temperature; draft.setup = recipe.setup; draft.grinder = grinder; draft.simulated = true
+            draft.coffee = BrewCoffee(coffees[n % 3], bag: coffees[n % 3].bags.first); draft.started = .now.addingTimeInterval(-Double(n) * 86_400 * 1.7 - 5000)
+            draft.devices = [BrewDevice(name: "simulated scale", model: "simulated")]
+            let empty = draft
+            let (b, r) = await Task.detached { let x = Rehearsal.perform(recipe, habits: habits, seed: seed); return (x.run.result(into: empty), x.run.recording) }.value
+            var brew = b
+            if n < 4 { var t = Tasting(); t.enjoyment = [8, 7, 5, 9][n]; t.words = [["jasmine", "ripe peach"], ["sweet", "heavy"], ["thin", "sharp"], ["floral", "clear"]][n]; t[.sweetness] = [8, 7, 4, 8][n]; t[.acidity] = [6, 5, 8, 6][n]; t[.clarity] = [9, 5, 6, 8][n]; brew.tasting = t }
+            made.append((brew, r))
+        }
+        for (b, r) in made { put(b); if let c = try? Change.save(r, for: b.id) { changes.append(c) } }
+        await library.apply(changes)
+    }
+
+    /// A drawn bag, so the screens show something like a photograph.
+    private static func bagPicture(_ name: String, _ back: UInt32, _ front: UInt32) -> Data? {
+        func color(_ v: UInt32) -> Color { Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
+        let view = ZStack { color(back); RoundedRectangle(cornerRadius: 22).fill(color(front)).frame(width: 400, height: 540).overlay(alignment: .topLeading) { Text(name).font(.system(size: 46, weight: .bold)).foregroundStyle(.white).padding(36) } }.frame(width: 800, height: 800)
+        return ImageRenderer(content: view).uiImage?.jpegData(compressionQuality: 0.85)
+    }
+}
+#endif

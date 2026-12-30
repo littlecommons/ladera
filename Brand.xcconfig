@@ -1,0 +1,11 @@
+// Everything that carries the app's name. The icon is App/Assets.xcassets/AppIcon, drawn by tools/make-icon.swift,
+// and the colours are in App/Shared/Theme.swift. The bundle id is for test builds. The final one can't be changed
+// after the App Store has it.
+BRAND_NAME = ladera
+BRAND_BUNDLE_ID = com.may.coffeelab.dev
+BRAND_ICON = AppIcon
+// Before the @ of the contact address, and the page on the website.
+BRAND_CONTACT = ladera
+BRAND_PAGE = ladera
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1

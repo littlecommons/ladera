@@ -1,0 +1,514 @@
+import Foundation
+import Model
+
+/// Sounds, taps and spoken words are made from these.
+public enum Cue: Equatable, Sendable {
+    case ready
+    case pour(to: Double?)
+    /// Say it a moment early, so the hand can stop in time.
+    case stopPouring
+    case soon(Int)
+    case handsOn(Step.Action, Step.Strength?)
+    case handsOff
+    case wait
+    case drawdown
+    case stage(String?)
+    case tooFast, tooSlow
+    case yieldReached
+    case lifted, returned
+    case scaleLost, scaleBack, pressureLost, pressureBack
+    case finished
+}
+
+/// Follows a recipe, or nothing at all, from readings and a clock. It has no screen, no Bluetooth and no timers of
+/// its own, so a whole brew can be run in a test. Times passed in are seconds on one steady clock.
+public struct BrewRun: Sendable {
+    public enum Phase: Equatable, Sendable { case preparing, ready, running, finished }
+
+    /// Everything a brew screen needs, at one moment.
+    public struct Guide: Equatable, Sendable {
+        public enum Moment: Equatable, Sendable { case ready, pour, wait, handsOn, drawdown, stage, free, stop, finished }
+        public enum Pace: Equatable, Sendable { case right, fast, slow }
+        public var moment = Moment.ready
+        public var index: Int?
+        public var step: Step?
+        /// Seconds since the brew began.
+        public var clock = 0.0
+        /// Seconds until this step is planned to end.
+        public var left: Double?
+        /// How far through the step the clock is, 0 to 1.
+        public var progress: Double?
+        /// Water poured or beverage out, never both. Nil without a scale.
+        public var total: Double?
+        public var from = 0.0
+        public var target: Double?
+        /// Where the total would be if the recipe were followed exactly.
+        public var planned: Double?
+        public var flow: Double?
+        public var flowTarget: FlowTarget?
+        public var pace: Pace?
+        public var pressure: Double?
+        public var pressureTarget: Double?
+        public var pressureTolerance = 0.5
+        public var pressurePace: Pace?
+        public var action: Step.Action?
+        public var strength: Step.Strength?
+        public var next: PlannedStep?
+        /// When the recipe expects the whole brew to be over.
+        public var window: Span?
+        public var weight = WeightTracker.State.waiting
+        public var scaleIsFresh = false
+        public var pressureIsFresh = false
+        /// The dripper is off the scale and should come back.
+        public var isOff = false
+        /// Grams still to come in this step, never less than none.
+        public var remaining: Double? { target.flatMap { t in total.map { max(t - $0, 0) } } }
+        public init() {}
+    }
+
+    public let recipe: Recipe?
+    public let method: BrewMethod
+    public let plan: [PlannedStep]
+    public private(set) var phase = Phase.preparing
+    public private(set) var recording = Recording()
+    public private(set) var events: [BrewEvent] = []
+    public private(set) var tracker = WeightTracker()
+    public private(set) var usesScale: Bool
+    public private(set) var usesPressure: Bool
+    public private(set) var duration = 0.0
+
+    private var zeroTime = 0.0
+    private var now = 0.0
+    private var index = 0
+    private var stepBegan = 0.0
+    private var pressure: (bar: Double, t: Double)?
+    private var pourBegan: Double?
+    private var quietSince: Double?
+    private var stopSaid = false
+    private var soonSaid = 0
+    private var paceSince: (pace: Guide.Pace, t: Double)?
+    private var saidPace: Guide.Pace?
+    private var ownHandsOn: (action: Step.Action, began: Double, until: Double?)?
+    private var liftedSaid = false
+    private var scaleAway = false, pressureAway = false
+    private var sawDrip = false
+    private var stopping: Double?
+    private var stepWeight = 0.0
+    private var exclusionsSent = 0, offsetsSent = 0
+    private var cues: [Cue] = []
+    private var lines: [BrewLine] = []
+    private var before: [(weight: Recording.Weight?, pressure: Recording.Pressure?)] = []
+
+    /// Older than this and a reading is no longer shown as live.
+    public static let stale = 1.5
+
+    public init(recipe: Recipe?, method: BrewMethod? = nil, usesScale: Bool, usesPressure: Bool) {
+        self.recipe = recipe; self.method = method ?? recipe?.method ?? .pourOver
+        var plan = recipe?.plan() ?? []
+        // A pour-over always ends by draining, even when a recipe forgets to say so.
+        if let last = plan.last, !self.method.weighsBeverage, last.step.kind != .drawdown {
+            let end = max(recipe?.time?.middle ?? last.end, last.end)
+            plan.append(PlannedStep(step: Step(.drawdown), start: last.end, end: end, from: last.to, to: last.to))
+        }
+        self.plan = plan; self.usesScale = usesScale; self.usesPressure = usesPressure
+    }
+
+    public mutating func takeCues() -> [Cue] { defer { cues = [] }; return cues }
+    public mutating func takeLines() -> [BrewLine] { defer { lines = [] }; return lines }
+
+    // MARK: - Hands
+
+    /// The dripper and coffee are in place. From here the brew starts by itself at the first water or pressure.
+    public mutating func getReady(at t: Double) {
+        guard phase == .preparing || phase == .ready else { return }
+        now = t; phase = .ready; tracker.zero(at: t); cues.append(.ready)
+    }
+
+    public mutating func start(at t: Double) {
+        guard phase == .preparing || phase == .ready else { return }
+        begin(at: t, offset: nil)
+    }
+
+    /// Skips to the next step.
+    public mutating func next(at t: Double) {
+        guard phase == .running else { return }
+        advance(to: t)
+        if ownHandsOn != nil { return endHandsOn(at: t) }
+        guard index < plan.count else { return }
+        log(.skipped, step: index); goOn()
+    }
+
+    /// Hands on the dripper outside the recipe. Without a length it ends when the weight is back and calm, or by hand.
+    public mutating func beginHandsOn(_ action: Step.Action = .swirl, seconds: Double? = nil, at t: Double) {
+        guard phase == .running, ownHandsOn == nil else { return }
+        advance(to: t)
+        ownHandsOn = (action, clock, seconds.map { clock + $0 })
+        tracker.beginHandsOn(at: clock); log(.handsOnStart, text: action.rawValue); cues.append(.handsOn(action, nil))
+    }
+
+    public mutating func endHandsOn(at t: Double) {
+        guard phase == .running, ownHandsOn != nil else { return }
+        now = max(now, t); ownHandsOn = nil
+        // A step of the recipe that is hands-on goes on being so.
+        if current?.step.kind != .handsOn { tracker.endHandsOn(at: clock) }
+        log(.handsOnEnd); cues.append(.handsOff)
+    }
+
+    public mutating func note(_ kind: BrewEvent.Kind = .note, _ text: String? = nil, at t: Double) {
+        guard phase == .running else { return }
+        now = max(now, t); log(kind, text: text)
+    }
+
+    public mutating func finish(at t: Double) {
+        guard phase == .running else { return }
+        now = max(now, t); end(at: clock)
+    }
+
+    /// The brew ended by itself but wasn't over.
+    public mutating func keepGoing() {
+        guard phase == .finished else { return }
+        phase = .running; stopping = nil
+        events.removeAll { $0.kind == .finished }
+        log(.note, text: "went on after stopping by itself")
+    }
+
+    // MARK: - Readings
+
+    public mutating func weight(_ grams: Double, flow: Double? = nil, deviceTime: Double? = nil, at t: Double) {
+        guard phase != .finished else { return }
+        now = max(now, t)
+        guard tracker.receive(grams, deviceTime: deviceTime, at: phase == .running ? clock(of: t) : t) else { return }
+        usesScale = true
+        let reading = Recording.Weight(t: phase == .running ? clock(of: t) : t, grams: grams, flow: flow, deviceTime: deviceTime)
+        if phase == .running {
+            if scaleAway { scaleAway = false; log(.scaleBack); cues.append(.scaleBack) }
+            recording.weight.append(reading); lines.append(.weight(reading))
+        } else { keepBefore((reading, nil), at: t); lookForStart(at: t) }
+        tick(at: t)
+    }
+
+    public mutating func pressure(_ bar: Double, at t: Double) {
+        guard phase != .finished, bar.isFinite else { return }
+        now = max(now, t); usesPressure = true
+        if let old = pressure, t <= old.t { return }
+        pressure = (bar, t)
+        let reading = Recording.Pressure(t: phase == .running ? clock(of: t) : t, bar: bar)
+        if phase == .running {
+            if pressureAway { pressureAway = false; log(.pressureBack); cues.append(.pressureBack) }
+            recording.pressure.append(reading); lines.append(.pressure(reading))
+        } else { keepBefore((nil, reading), at: t); if phase == .ready, method.weighsBeverage, bar >= 0.4 { begin(at: max(t - 0.2, 0), offset: nil) } }
+        tick(at: t)
+    }
+
+    private mutating func keepBefore(_ reading: (weight: Recording.Weight?, pressure: Recording.Pressure?), at t: Double) {
+        before.append(reading)
+        before.removeAll { t - ($0.weight?.t ?? $0.pressure?.t ?? t) > 3 }
+    }
+
+    /// Water arriving steadily for half a second is a pour. A dripper being put down is a jump, and is not.
+    private mutating func lookForStart(at t: Double) {
+        guard phase == .ready else { return }
+        let recent = before.compactMap(\.weight).filter { t - $0.t <= 1.6 }
+        if method.weighsBeverage {
+            // A shot starts with pressure or by hand. Until then whatever stands still on the scale is the empty cup.
+            return settleNewWeight(at: t)
+        }
+        guard let last = recent.last, let low = recent.last(where: { r in last.grams - r.grams >= 1.8 }), last.t - low.t >= 0.25, last.t - low.t <= 1.6 else {
+            // Until then the empty weight follows small drifts.
+            if let first = recent.first, let last = recent.last, last.t - first.t > 1, let hi = recent.map(\.grams).max(), let lo = recent.map(\.grams).min(), hi - lo < 0.5 { tracker.zero(at: t) }
+            return
+        }
+        let climb = recent.filter { $0.t >= low.t }
+        let smooth = zip(climb, climb.dropFirst()).allSatisfy { b, a in a.grams - b.grams > -0.4 && a.grams - b.grams <= WeightTracker.fastest * 1.6 * max(a.t - b.t, 0.05) + 0.5 }
+        guard smooth, climb.count >= 3 else {
+            if tracker.isMeasuring == false || abs(last.grams - tracker.offset) > 9 { settleNewWeight(at: t) }
+            return
+        }
+        begin(at: max(low.t - 0.15, 0), offset: WeightTracker.middle(recent.filter { $0.t <= low.t }.map(\.grams)))
+        now = t
+    }
+
+    private mutating func settleNewWeight(at t: Double) {
+        let few = before.compactMap(\.weight).filter { t - $0.t <= 0.6 }
+        if few.count >= 3, let hi = few.map(\.grams).max(), let lo = few.map(\.grams).min(), hi - lo < 0.5 { tracker.zero(at: t); before = before.filter { t - ($0.weight?.t ?? $0.pressure?.t ?? 0) <= 0.6 } }
+    }
+
+    private mutating func begin(at t: Double, offset: Double?) {
+        zeroTime = t; phase = .running; now = max(now, t)
+        // With no calm moment before the start, the last weight seen is the best there is.
+        let known = offset ?? (tracker.hasOffset ? tracker.offset : before.last { $0.weight != nil }?.weight?.grams)
+        var fresh = WeightTracker()
+        fresh.begin(offset: known, at: 0)
+        tracker = fresh
+        for r in before where (r.weight?.t ?? r.pressure?.t ?? 0) >= t {
+            if var w = r.weight { w.t -= t; if tracker.receive(w.grams, deviceTime: w.deviceTime, at: w.t) { recording.weight.append(w); lines.append(.weight(w)) } }
+            if var p = r.pressure { p.t -= t; recording.pressure.append(p); lines.append(.pressure(p)) }
+        }
+        before = []
+        if let known { log(.tare, value: known, at: 0) }
+        index = 0; enter(at: 0)
+        if usesPressure, pressure == nil { usesPressure = false }
+    }
+
+    // MARK: - The recipe
+
+    public var clock: Double { phase == .finished ? duration : phase == .running ? max(now - zeroTime, 0) : 0 }
+    private func clock(of t: Double) -> Double { max(t - zeroTime, 0) }
+    private var current: PlannedStep? { index < plan.count ? plan[index] : nil }
+    private var scaleIsFresh: Bool { tracker.lastReading.map { (phase == .running ? clock : now) - $0 <= Self.stale } ?? false }
+    private var pressureIsFresh: Bool { pressure.map { now - $0.t <= Self.stale } ?? false }
+
+    private mutating func log(_ kind: BrewEvent.Kind, step: Int? = nil, text: String? = nil, value: Double? = nil, at: Double? = nil) {
+        let e = BrewEvent(kind, at: at ?? clock, step: step, text: text, value: value)
+        events.append(e); lines.append(.event(e))
+    }
+
+    private mutating func enter(at t: Double? = nil) {
+        stepBegan = t ?? clock; pourBegan = nil; quietSince = nil; stopSaid = false; soonSaid = 0; paceSince = nil; saidPace = nil
+        stepWeight = tracker.total ?? current?.from ?? 0
+        guard let current else { return }
+        log(.step, step: index, text: current.step.name, at: stepBegan)
+        switch current.step.kind {
+        case .pour: cues.append(.pour(to: current.step.target))
+        case .wait: cues.append(.wait)
+        case .handsOn: tracker.beginHandsOn(at: clock); cues.append(.handsOn(current.step.action ?? .swirl, current.step.strength))
+        case .drawdown: cues.append(.drawdown)
+        case .stage: cues.append(.stage(current.step.name))
+        }
+    }
+
+    private mutating func goOn() {
+        if current?.step.kind == .handsOn, ownHandsOn == nil { tracker.endHandsOn(at: clock); cues.append(.handsOff) }
+        index += 1
+        if index < plan.count { enter() } else if method.weighsBeverage { stopping = stopping ?? clock }
+    }
+
+    private mutating func advance(to t: Double) { now = max(now, t) }
+
+    /// Call it often: every reading does, and the app does several times a second in between.
+    public mutating func tick(at t: Double) {
+        now = max(now, t)
+        guard phase == .running else { return }
+        defer { sendTrackerLines() }
+        watchDevices()
+        if let own = ownHandsOn {
+            if let until = own.until, clock >= until { endHandsOn(at: now) }
+            else if own.until == nil, clock - own.began > 2.5, scaleIsFresh, tracker.looksReturned { endHandsOn(at: now) }
+        }
+        watchLifting()
+        guard phase == .running else { return }
+        if method.weighsBeverage { watchShot() }
+        for _ in 0..<max(plan.count, 1) { let was = index; followStep(); if index == was || phase != .running { break } }
+        judgePace()
+    }
+
+    private mutating func watchDevices() {
+        if usesScale, tracker.lastReading != nil, !scaleIsFresh, !scaleAway { scaleAway = true; log(.scaleLost); cues.append(.scaleLost) }
+        if usesPressure, pressure != nil, !pressureIsFresh, !pressureAway { pressureAway = true; log(.pressureLost); cues.append(.pressureLost) }
+    }
+
+    private var isEnding: Bool {
+        if method.weighsBeverage { return stopping != nil || (tracker.total ?? 0) >= 0.6 * (recipe?.yield ?? recipe?.steps.compactMap(\.target).last ?? 20) }
+        return plan.isEmpty ? (tracker.total ?? 0) > 60 : current?.step.kind == .drawdown || index >= plan.count
+    }
+
+    private mutating func watchLifting() {
+        if case .disturbed(lifted: true) = tracker.state {
+            let away = clock - tracker.since
+            if !liftedSaid, away > 0.6 { liftedSaid = true; log(.lifted, at: tracker.since); if !isEnding { cues.append(.lifted) } }
+            // Taking the dripper or cup away at the end is how a brew ends without touching the phone.
+            if isEnding, ownHandsOn == nil, away > (method.weighsBeverage ? 1.5 : 3) { end(at: tracker.since) }
+        } else if liftedSaid, tracker.isMeasuring { liftedSaid = false; log(.returned); cues.append(.returned) }
+    }
+
+    private mutating func watchShot() {
+        guard let total = tracker.total, tracker.isMeasuring else { return }
+        if !sawDrip, total >= 0.4, (tracker.flow ?? 0) > 0.05 { sawDrip = true; log(.firstDrip) }
+        let goal = recipe?.yield ?? plan.compactMap(\.step.target).last
+        if stopping == nil, let goal, total + max(tracker.flow ?? 0, 0) * 0.8 >= goal { stopping = clock; cues.append(.yieldReached) }
+        if let stopping, clock - stopping > 1.5, (tracker.flow ?? 0) < 0.3, !pressureIsFresh || (pressure?.bar ?? 0) < 0.7 {
+            quietSince = quietSince ?? clock
+            if clock - (quietSince ?? clock) > 2 { end(at: clock) }
+        }
+    }
+
+    private mutating func followStep() {
+        guard let current, stopping == nil else { return }
+        let step = current.step, following = index + 1 < plan.count ? plan[index + 1] : nil
+        let elapsed = clock - stepBegan, isTrusted = scaleIsFresh && tracker.isMeasuring
+        let flow = tracker.flow ?? 0
+        if let following, following.step.kind == .pour, [.wait, .handsOn].contains(step.kind) {
+            let left = Int((following.start - clock).rounded(.up))
+            if (1...3).contains(left), soonSaid != left, following.start - stepBegan > 3 { soonSaid = left; cues.append(.soon(left)) }
+        }
+        switch step.kind {
+        case .pour:
+            guard isTrusted, step.ends == .weight || step.ends == .time, let target = step.target else {
+                // Without a scale the clock leads. While the dripper is off, nothing moves.
+                if !scaleIsFresh || step.target == nil, step.ends != .manual, clock >= max(current.end, stepBegan + min(current.end - current.start, 3)) { goOn() }
+                return
+            }
+            let total = tracker.total ?? 0
+            if flow > 0.6 { if pourBegan == nil { pourBegan = clock }; quietSince = nil } else if pourBegan != nil { quietSince = quietSince ?? clock }
+            if !stopSaid, total + max(flow, 0) * 0.45 >= target { stopSaid = true; cues.append(.stopPouring) }
+            let quiet = quietSince.map { clock - $0 } ?? 0
+            let nearlyAll = total >= current.from + 0.9 * (target - current.from)
+            if total >= target - 0.5, flow < 1 || total > target + 4 { goOn() }
+            else if nearlyAll, quiet > 1 { goOn() }
+            // Stopped well short: wait for more, but not past the time of the next pour.
+            else if quiet > 1, let after = plan.dropFirst(index + 1).first(where: { $0.step.kind == .pour }), clock >= after.start { goOn() }
+        case .wait:
+            // Someone who pours early is followed, not corrected.
+            if isTrusted, following?.step.kind == .pour, flow > 1.5, (tracker.total ?? 0) > stepWeight + 2.5, elapsed > 1 { return goOn() }
+            if step.ends != .manual, clock >= current.end { goOn() }
+        case .handsOn:
+            if step.ends != .manual, elapsed >= (step.duration ?? 5) { goOn() }
+        case .drawdown: break
+        case .stage:
+            let length = step.duration ?? (step.pressure?.along == .time ? step.pressure?.points.last?.at : nil)
+            switch step.ends {
+            case .time: if let length, elapsed >= length { goOn() }
+            case .weight:
+                if let target = step.target, isTrusted, (tracker.total ?? 0) >= target { goOn() }
+                else if !scaleIsFresh, let length, elapsed >= length { goOn() }
+            case .pressure: if let goal = step.advancePressure, pressureIsFresh, let bar = pressure?.bar, bar >= goal { goOn() }
+            case .firstDrip: if sawDrip { goOn() }
+            case .manual: break
+            }
+        }
+    }
+
+    private mutating func judgePace() {
+        let judged = paceNow()
+        guard let judged else { paceSince = nil; return }
+        if paceSince?.pace != judged { paceSince = (judged, clock) }
+        // It has to last, so one bad reading says nothing.
+        if judged == .right { saidPace = nil } else if saidPace != judged, let since = paceSince?.t, clock - since > 0.6 { saidPace = judged; cues.append(judged == .fast ? .tooFast : .tooSlow) }
+    }
+
+    private func paceNow() -> Guide.Pace? {
+        guard phase == .running, let current, ownHandsOn == nil else { return nil }
+        if current.step.kind == .pour {
+            guard let wanted = current.step.flow, scaleIsFresh, tracker.isMeasuring, let flow = tracker.flow, let total = tracker.total,
+                  let began = pourBegan, clock - began > 1.2, quietSince == nil else { return nil }
+            if let target = current.step.target, target - total < max(flow, 1) * 1.2 { return nil }
+            return flow > wanted.accepted.high ? .fast : flow < wanted.accepted.low ? .slow : .right
+        }
+        guard current.step.kind == .stage, stopping == nil else { return nil }
+        if current.step.pressure == nil {
+            // A stage led by flow: it is judged once the first drops have come.
+            guard let wanted = stageFlow, scaleIsFresh, tracker.isMeasuring, sawDrip, let flow = tracker.flow else { return nil }
+            return flow > wanted.accepted.high ? .fast : flow < wanted.accepted.low ? .slow : .right
+        }
+        guard pressureIsFresh, let bar = pressure?.bar, let target = pressureTarget(ahead: 0) else { return nil }
+        let slack = current.step.pressure?.tolerance ?? 0.5
+        return bar > target + slack ? .fast : bar < target - slack ? .slow : .right
+    }
+
+    /// The beverage flow this stage asks for now, with how far off still counts as right.
+    private var stageFlow: FlowTarget? {
+        guard let step = current?.step, step.kind == .stage else { return nil }
+        guard let c = step.flowCurve else { return step.flow }
+        guard let v = c.value(at: c.along == .time ? clock - stepBegan : tracker.total ?? 0) else { return nil }
+        return FlowTarget(v, range: c.tolerance.map { Span(max(v - $0, 0), v + $0) })
+    }
+
+    /// The pressure the recipe wants, some seconds from now. Later stages are placed by their planned lengths.
+    public func pressureTarget(ahead: Double) -> Double? { target(ahead: ahead) { $0.pressure } }
+    public func flowTarget(ahead: Double) -> Double? { target(ahead: ahead) { $0.flowCurve ?? $0.flow.map { .constant($0.target) } } }
+
+    private func target(ahead: Double, _ curve: (Step) -> Curve?) -> Double? {
+        guard method.weighsBeverage else { return nil }
+        var i = index, inStage = phase == .running ? clock - stepBegan + ahead : ahead, last: Double?
+        let flow = max(tracker.flow ?? 0, 0), total = tracker.total ?? 0
+        while i < plan.count {
+            let step = plan[i].step, length = max(plan[i].end - plan[i].start, 0)
+            let isLast = i == plan.count - 1
+            if inStage <= length || isLast || length == 0 {
+                guard let c = curve(step) else { return last }
+                return c.value(at: c.along == .time ? inStage : total + flow * ahead)
+            }
+            if let c = curve(step) { last = c.points.last?.value }
+            inStage -= length; i += 1
+        }
+        return last
+    }
+
+    private mutating func end(at t: Double) {
+        guard phase == .running else { return }
+        if let own = ownHandsOn { ownHandsOn = nil; tracker.endHandsOn(at: max(t, own.began)) }
+        duration = t; phase = .finished
+        var copy = tracker; copy.finish(at: t); finalExclusions = copy.excluded
+        sendTrackerLines()
+        let e = BrewEvent(.finished, at: t); events.append(e); lines.append(.event(e)); cues.append(.finished)
+    }
+    private var finalExclusions: [Exclusion]?
+    /// Also what is going on right now, so a graph drawn during a swirl doesn't show the swirl.
+    public var excludedSoFar: [Exclusion] {
+        guard phase == .running else { return excluded }
+        var copy = tracker; copy.finish(at: clock + 0.1); return copy.excluded
+    }
+    public var excluded: [Exclusion] { phase == .finished ? finalExclusions ?? tracker.excluded : tracker.excluded }
+
+    private mutating func sendTrackerLines() {
+        for x in excluded.dropFirst(exclusionsSent) { lines.append(.exclusion(x)) }
+        exclusionsSent = max(exclusionsSent, excluded.count)
+        for o in tracker.offsets.dropFirst(offsetsSent) { recording.offsets.append(o); lines.append(.offset(o)) }
+        offsetsSent = tracker.offsets.count
+    }
+
+    // MARK: - What to show
+
+    public var guide: Guide {
+        var g = Guide()
+        g.clock = clock; g.weight = tracker.state; g.scaleIsFresh = scaleIsFresh; g.pressureIsFresh = pressureIsFresh
+        g.total = tracker.lastReading == nil ? nil : tracker.total.map { phase == .running || phase == .finished ? $0 : 0 }
+        // Before the start a dripper being put down looks like a flood, so there is no flow yet.
+        g.flow = scaleIsFresh && phase != .ready && phase != .preparing ? tracker.flow : nil
+        g.pressure = pressureIsFresh ? pressure?.bar : nil
+        if phase == .finished { g.moment = .finished; return g }
+        let shown = current
+        g.index = shown == nil ? nil : index; g.step = shown?.step
+        g.from = shown?.from ?? 0; g.target = shown?.step.target ?? (method.weighsBeverage ? recipe?.yield : nil)
+        g.flowTarget = shown?.step.kind == .stage ? stageFlow : shown?.step.flow
+        g.next = phase == .running ? (index + 1 < plan.count ? plan[index + 1] : nil) : nil
+        g.window = recipe?.time
+        g.pressureTarget = pressureTarget(ahead: 0); g.pressureTolerance = shown?.step.pressure?.tolerance ?? 0.5
+        guard phase == .running else { g.moment = .ready; return g }
+        if case .disturbed(lifted: true) = tracker.state { g.isOff = clock - tracker.since > 0.6 }
+        if tracker.state == .settling { g.isOff = clock - tracker.since > 3 }
+        if let own = ownHandsOn {
+            g.moment = .handsOn; g.action = own.action; g.left = own.until.map { max($0 - clock, 0) }; return g
+        }
+        if stopping != nil { g.moment = .stop; return g }
+        guard let shown else { g.moment = .free; return g }
+        let elapsed = clock - stepBegan
+        switch shown.step.kind {
+        case .pour:
+            g.moment = .pour
+            if shown.end > shown.start { let u = min(max((clock - shown.start) / (shown.end - shown.start), 0), 1); g.progress = u; g.planned = shown.from + u * (shown.to - shown.from); g.left = max(shown.end - clock, 0) }
+        case .wait:
+            g.moment = .wait; g.left = max(shown.end - clock, 0)
+            let whole = shown.end - stepBegan; g.progress = whole > 0 ? min(elapsed / whole, 1) : 1
+        case .handsOn:
+            g.moment = .handsOn; g.action = shown.step.action ?? .swirl; g.strength = shown.step.strength
+            let length = shown.step.duration ?? 5; g.left = max(length - elapsed, 0); g.progress = min(elapsed / max(length, 0.1), 1)
+        case .drawdown: g.moment = .drawdown; g.progress = recipe?.time.map { min(clock / $0.low, 1) }
+        case .stage:
+            g.moment = .stage
+            if let d = shown.step.duration { g.left = max(d - elapsed, 0); g.progress = min(elapsed / max(d, 0.1), 1) }
+        }
+        let pace = paceNow()
+        let settled = pace != .right && (paceSince.map { clock - $0.t < 0.4 } ?? true) ? (pace == nil ? nil : .right) : pace
+        if shown.step.kind == .stage, shown.step.pressure != nil { g.pressurePace = settled } else { g.pace = settled }
+        return g
+    }
+
+    /// The finished brew. The caller adds what only it knows: coffee, equipment and devices.
+    public func result(into brew: Brew) -> Brew {
+        var b = brew
+        b.method = method; b.duration = clock; b.events = events; b.excluded = excluded
+        b.finalWeight = recording.weight.isEmpty ? nil : tracker.total.map { ($0 * 100).rounded() / 100 }
+        return b
+    }
+}

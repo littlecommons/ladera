@@ -1,0 +1,177 @@
+import Exchange
+import Model
+import SwiftUI
+
+struct SettingsScreen: View {
+    enum Place: Hashable { case devices, device(UUID), equipment(ItemKind), kinds, assistants, files, help, privacy }
+    @Environment(Library.self) private var library
+    @Environment(Preferences.self) private var preferences
+    @Environment(Navigator.self) private var navigator
+
+    @ViewBuilder static func page(_ p: Place) -> some View {
+        switch p { case .devices: DevicesScreen(); case .device(let id): DevicePage(id: id); case .equipment(let k): EquipmentScreen(kind: k); case .kinds: KindsScreen(); case .assistants: AssistantsScreen(); case .files: FilesScreen(); case .help: HelpScreen(); case .privacy: PrivacyScreen() }
+    }
+
+    var body: some View {
+        @Bindable var preferences = preferences
+        ScrollView {
+            VStack(alignment: .leading, spacing: 34) {
+                VStack(spacing: 0) {
+                    link("scales and sensors", "\(library.parcel.devices.filter { !$0.isArchived }.count)", .devices)
+                    link("grinders", count(.grinder), .equipment(.grinder)); link("brewers", count(.brewer), .equipment(.brewer)); link("water", count(.water), .equipment(.water))
+                    link("kinds of brew", "\(preferences.kinds.count)", .kinds)
+                }
+                Block("while brewing") {
+                    VStack(spacing: 0) {
+                        toggle("sounds", $preferences.sounds); toggle("vibration", $preferences.taps); toggle("say the next step out loud", $preferences.voice); toggle("show the graph", $preferences.showsGraph); toggle("start the scale's own timer too", $preferences.scaleTimer)
+                    }
+                }
+                Block("share and import") {
+                    VStack(spacing: 0) { link("your data", "", .files); link("use it with an assistant", "", .assistants) }
+                }
+                Block("look") { Picker("look", selection: $preferences.look) { ForEach(Preferences.Look.allCases, id: \.self) { Text($0 == .system ? "like the phone" : $0.rawValue).tag($0) } }.pickerStyle(.segmented) }
+                VStack(spacing: 0) { link("help", "", .help); link("privacy", "", .privacy) }
+                LittleCommonsSection()
+            }
+            .column().padding(.vertical, 8)
+        }
+        .page().navigationTitle("settings")
+    }
+    private func count(_ k: ItemKind) -> String { "\(library.parcel[k].filter { !$0.isArchived }.count)" }
+    private func toggle(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).frame(minHeight: 52).tint(.water).overlay(alignment: .bottom) { Rectangle().fill(.hair).frame(height: 1) } }
+    private func link(_ name: String, _ value: String, _ place: Place) -> some View {
+        NavigationLink(value: place) {
+            HStack { Text(name); Spacer(); Text(value).foregroundStyle(.quiet); Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.quiet).accessibilityHidden(true) }
+                .frame(minHeight: 52).contentShape(.rect).overlay(alignment: .bottom) { Rectangle().fill(.hair).frame(height: 1) }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The people behind it, and the other apps. The links go to the website, so new App Store pages need no update here.
+private struct LittleCommonsSection: View {
+    private static let apps: [(name: String, line: String, page: String, logo: ImageResource, isRounded: Bool)] = [
+        ("demora", "makes changes to your screen-time rules wait", "demora", .demoraLogo, true), ("dian", "a paper-like journal for your days", "dian", .dianLogo, true),
+        ("dot remote", "your coffee scale on one calm screen", "dot-remote", .dotRemoteLogo, false), ("so la", "learn to read sheet music", "so-la", .soLaLogo, false),
+        ("abcdash", "how fast can you type the alphabet?", "abcdash", .abcdashLogo, false), ("roce", "a racing game where the walls make you faster", "roce", .roceLogo, false),
+    ]
+    @ScaledMetric(relativeTo: .headline) private var bird = 17.0
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Link(destination: Brand.site) {
+                HStack(spacing: 9) {
+                    LittleCommonsBird().stroke(style: StrokeStyle(lineWidth: bird * LittleCommonsBird.line, lineCap: .round, lineJoin: .round)).frame(width: bird * LittleCommonsBird.aspect, height: bird).environment(\.layoutDirection, .leftToRight).accessibilityHidden(true)
+                    Text("by little commons").font(.serif(.title3))
+                }
+                .frame(minHeight: 44)
+            }
+            Text("free apps without ads, accounts or tracking. the code is open.").foregroundStyle(.quiet)
+            Text("also by little commons").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
+            ForEach(Self.apps, id: \.page) { a in
+                Link(destination: Brand.site.appending(path: a.page + "/")) {
+                    HStack(spacing: 14) {
+                        Image(a.logo).resizable().interpolation(.high).frame(width: 48, height: 48).clipShape(.rect(cornerRadius: a.isRounded ? 0 : 11)).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) { Text(a.name).font(.headline); Text(a.line).font(.footnote).foregroundStyle(.quiet) }.multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 56).contentShape(.rect)
+                }
+                .accessibilityHint("opens the browser")
+            }
+            FlowRow(spacing: 10) {
+                Link("littlecommons.org", destination: Brand.site); Link("write to us", destination: URL(string: "mailto:\(Brand.contact)")!)
+            }
+            .buttonStyle(ChipButton()).padding(.top, 6)
+            Text("\(Brand.name) \(Brand.version)").font(.footnote).foregroundStyle(.quiet)
+        }
+        .foregroundStyle(.ink)
+    }
+}
+
+struct FilesScreen: View {
+    @Environment(Library.self) private var library
+    @Environment(Navigator.self) private var navigator
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 30) {
+                Block("take it with you") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("everything you keep, in one file that you can open without this app. it's also a good backup.").foregroundStyle(.quiet)
+                        Button("share everything") { navigator.sharing = .init(items: library.everything) }.buttonStyle(BigButton())
+                        FlowRow { ForEach(ItemKind.allCases.filter { $0 != .device && !library.parcel[$0].isEmpty }, id: \.self) { k in Button("\(library.parcel[k].count) \(library.parcel[k].count == 1 ? k.rawValue : k.plural)") { navigator.sharing = .init(items: library.parcel[k]) }.buttonStyle(ChipButton()) } }
+                    }
+                }
+                Block("bring something in") { VStack(alignment: .leading, spacing: 12) { Text("a file from this app, or what an assistant wrote. you'll see what's in it first.").foregroundStyle(.quiet); FlowRow { ImportButtons() }.buttonStyle(ChipButton()) } }
+            }
+            .column().padding(.vertical, 8)
+        }
+        .page().navigationTitle("your data")
+    }
+}
+
+struct AssistantsScreen: View {
+    @Environment(AssistantSettings.self) private var settings
+    @State private var asking: AssistantGuide.Task?
+    @State private var copied: AssistantGuide.Task?
+    @State private var file: URL?
+    private func words(_ t: AssistantGuide.Task) -> (String, String) {
+        switch t { case .recipe: ("write a recipe", "it asks about your coffee first."); case .coffee: ("read a coffee bag", "paste this, then send a picture of the bag."); case .revision: ("improve a recipe", "copy this from a brew or recipe instead, so your data goes along."); case .anything: ("anything else", "all the rules of the file format.") }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                Text("works with any assistant you already use. copy the instructions, paste them there, then copy its answer and import it. this way the app itself sends nothing.").foregroundStyle(.quiet)
+                VStack(spacing: 8) { ForEach([AssistantGuide.Task.recipe, .coffee, .anything]) { t in
+                    VStack(alignment: .leading, spacing: 8) { Text(words(t).0).font(.serif(.title3)); Text(words(t).1).foregroundStyle(.quiet); FlowRow { Button(copied == t ? "copied" : "copy instructions") { UIPasteboard.general.string = AssistantGuide.text(for: t); copied = t }.buttonStyle(ChipButton(isOn: copied == t, rest: Theme.paper)); if settings.isReady { Button("ask here") { asking = t }.buttonStyle(ChipButton(rest: Theme.paper)) } } }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
+                } }
+                Text("to improve a recipe, open it or one of its brews and choose share.").foregroundStyle(.quiet)
+                Block("then") { FlowRow { ImportButtons() }.buttonStyle(ChipButton()) }
+                AssistantSetup()
+                if let file { Block("the whole guide") { ShareLink("share it as a file", item: file).buttonStyle(ChipButton()) } }
+            }
+            .column().padding(.vertical, 8)
+        }
+        .page().navigationTitle("assistants")
+        .sheet(item: $asking) { AskScreen(task: $0) }
+        .task { let u = URL.temporaryDirectory.appending(path: "coffee-file-format.md"); if (try? Data(AssistantGuide.document.utf8).write(to: u)) != nil { file = u } }
+    }
+}
+
+private struct HelpScreen: View {
+    private static let parts: [(String, String)] = [
+        ("brewing", "choose a recipe, put the brewer on the scale and start pouring. the brew starts with your first water and goes on by itself. you never have to touch the phone."),
+        ("reading the screen", "the water climbs to the line where you stop. the stream is as wide as you pour: keep it between the two posts. if it spills over in red, pour slower. the small mark on the left shows where the water should be by now."),
+        ("waiting", "the next line comes down to the surface. when it arrives, pour."),
+        ("swirling and stirring", "when you hold the brewer, the scale's numbers mean nothing, so they aren't counted. the graph has a gap there. you can start a swirl yourself whenever you want."),
+        ("the end", "lift the brewer when it's empty. the scale notices and the brew ends."),
+        ("lifting by accident", "the brew pauses its judging and goes on when the brewer is back."),
+        ("espresso", "the block is your pressure. meet the line that comes from the right. the bar at the bottom is the cup."),
+        ("without a scale", "the app counts the time and shows where the water should be, as an outline. you tap next if you're faster."),
+        ("freezing", "open a coffee and its bag. freeze the whole bag, or divide it into doses first. the days in the freezer are counted apart. the app never says how fresh a coffee is."),
+        ("numbers", "tap any number of a brew to see how it's known: measured by a device, calculated from that, or interpreted. for pour-over the scale sees water going in, never coffee coming out."),
+        ("adding a coffee", "take a picture of the bag and check what was filled in. or let an assistant write it: copy its answer, touch + and import, then paste."),
+        ("changing one thing", "a brew keeps what you really used, so the next one starts from there. on a finished brew, make a new version and the change is already in it. the old version stays."),
+        ("notes while brewing", "touch note to mark a first drip, a spill or a clog. you can give it better words afterwards, and correct what you used."),
+        ("simulated brews", "nobody pours and no coffee is used. they are marked everywhere."),
+    ]
+    var body: some View {
+        ScrollView { VStack(alignment: .leading, spacing: 8) { ForEach(Self.parts, id: \.0) { p in VStack(alignment: .leading, spacing: 6) { Text(p.0).font(.serif(.title3)).accessibilityAddTraits(.isHeader); Text(p.1) }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block() }; Link("ask us", destination: URL(string: "mailto:\(Brand.contact)")!).buttonStyle(ChipButton()) }.column().padding(.vertical, 8) }
+            .page().navigationTitle("help")
+    }
+}
+
+private struct PrivacyScreen: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("your coffee stays on your phone.").font(.serif(.title))
+                Text("there's no account, no ads and no tracking. the app never sends anything to us. if you turn on asking an assistant with your own key, what you choose goes to that provider when you press send, and nowhere else. it's off until you turn it on, and it asks you before the first question to each provider.")
+                Text("bluetooth is only used to find, read and control the scales and sensors you add. the camera is only used when you take a picture, and pictures lose their location when you add them.")
+                Text("a file leaves the app only when you share it. your phone's own backup may include the app's data, as with any app.")
+                Text("deleting the app deletes your coffees, recipes and brews, so share a copy first if you want to keep them. if you saved a key for an assistant, delete it in settings before that, because iOS may keep it.")
+            }
+            .column().padding(.vertical, 8)
+        }
+        .page().navigationTitle("privacy")
+    }
+}

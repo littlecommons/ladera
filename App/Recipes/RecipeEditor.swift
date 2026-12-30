@@ -1,0 +1,300 @@
+import Brewing
+import Model
+import SwiftUI
+
+struct RecipeEditor: View {
+    @State var recipe: Recipe
+    let isNew: Bool
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var original: Recipe?
+    @State private var step: Step?
+    @State private var isLeaving = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 30) {
+                    top
+                    if recipe.parent != nil { Block("what changes") { VStack(alignment: .leading, spacing: 10) { FactFields(fields: [.long("why", $recipe.changes)]); if let old = library.recipe(recipe.parent?.id) { Differences(rows: Comparison.changes(from: old, to: recipe), names: ["before", "now"]) } } } }
+                    amounts
+                    steps
+                    EquipmentBlock(choices: SetupChoices(setup: $recipe.setup, grinder: part(\.grinder), brewer: part(\.brewer), water: part(\.water), library: library))
+                    about
+                }
+                .column().padding(.vertical, 12)
+            }
+            .page().navigationTitle(isNew ? (recipe.parent == nil ? "new recipe" : "version \(recipe.version)") : "correct recipe").navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("cancel") { if recipe == original { dismiss() } else { isLeaving = true } } }
+                ToolbarItem(placement: .confirmationAction) { Button("save") { save() }.disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty || recipe.dose <= 0) }
+            }
+            .confirmationDialog("leave without saving?", isPresented: $isLeaving, titleVisibility: .visible) { Button("don't save", role: .destructive) { dismiss() }; Button("keep editing", role: .cancel) {} }
+            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s)) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
+        }
+        .tint(.ink)
+        .interactiveDismissDisabled(recipe != original)
+        .onAppear { if original == nil { original = recipe } }
+    }
+
+    private func save() {
+        recipe.name = recipe.name.trimmingCharacters(in: .whitespaces)
+        Task { if await library.save(recipe, saying: isNew ? "“\(recipe.name)”\(recipe.version > 1 ? ", version \(recipe.version)," : "") is in your recipes" : nil) { dismiss() } }
+    }
+
+    /// The name over the recipe's own hill, with the kind on the water.
+    private var top: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HeadlineField("name", text: $recipe.name, style: .title).padding(.horizontal, 18).padding(.top, 12)
+            RecipeShape(recipe: recipe).fill(.water).frame(height: 92).padding(.top, 12).animation(.snappy, value: recipe.steps).accessibilityHidden(true)
+            KindBand(kind: recipe.brewKind) { recipe.become($0) }
+        }
+        .block()
+    }
+
+    private var amounts: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DialRow { isLarge in
+                NumberDial(name: "coffee", unit: "g", value: Binding(get: { recipe.dose }, set: { recipe.dose = $0 ?? 0 }), step: 0.5, tone: .soft, isWide: isLarge)
+                if recipe.method.weighsBeverage { NumberDial(name: "cup", unit: "g", value: $recipe.yield, step: 1, usual: Recipe.starter(recipe.method).yield, tone: .water, isWide: isLarge) }
+                else { NumberDial(name: "water", unit: "g", value: $recipe.water, step: 5, usual: Recipe.starter(recipe.method).water, tone: .water, isWide: isLarge) }
+            }
+            if let out = recipe.output, recipe.stepsFitKind, let poured = recipe.steps.compactMap(\.target).last, poured > 0, abs(poured - out) > 1 {
+                Button("fit the steps to \(Say.number(out)) g") { withAnimation { var x = recipe; if x.method.weighsBeverage { x.yield = poured } else { x.water = poured }; recipe = x.scaled(to: out) } }.buttonStyle(ChipButton(isOn: true)).padding(.vertical, 4)
+            }
+            DialRow { isLarge in
+                NumberDial(name: "ratio, 1 to", unit: "", value: Binding(get: { recipe.ratio.map { ($0 * 100).rounded() / 100 } }, set: { if let r = $0, r >= 1, r <= 40 { recipe = recipe.scaled(to: (recipe.dose * r).rounded()) } }), step: 0.5, isWide: isLarge)
+                NumberDial(name: "temperature", unit: "°C", value: $recipe.temperature, step: 1, usual: Recipe.starter(recipe.method).temperature, isWide: isLarge)
+            }
+            GrindDial(grind: $recipe.setup.grind, note: recipe.setup.grinder.map { "on \($0.name)" })
+        }
+    }
+
+    /// Grams poured when this step begins. A new one comes last.
+    private func before(_ s: Step) -> Double { recipe.plan().first { $0.step.id == s.id }?.from ?? recipe.steps.compactMap(\.target).last ?? 0 }
+
+    private var steps: some View {
+        Block("steps") {
+            VStack(spacing: 8) {
+                if !recipe.stepsFitKind {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("these steps are for another kind of brew.").font(.serif(.headline))
+                        Button("start with plain \(recipe.brewKind.words) steps") { withAnimation(.snappy) { recipe.startOver() } }.buttonStyle(ChipButton(isOn: true))
+                    }
+                    .padding(18).frame(maxWidth: .infinity, alignment: .leading).block(.soft)
+                }
+                let plan = recipe.plan(), whole = max(plan.map(\.to).max() ?? 0, 1)
+                ForEach(plan, id: \.step.id) { p in
+                    HStack(spacing: 0) {
+                        Button { step = p.step } label: { StepLine(planned: p, whole: whole).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("opens the step")
+                        Menu("move or remove", systemImage: "line.3.horizontal") {
+                            Button("move up", systemImage: "arrow.up") { move(p.step.id, -1) }.disabled(p.step.id == recipe.steps.first?.id)
+                            Button("move down", systemImage: "arrow.down") { move(p.step.id, 1) }.disabled(p.step.id == recipe.steps.last?.id)
+                            Button("remove", systemImage: "trash", role: .destructive) { withAnimation { recipe.steps.removeAll { $0.id == p.step.id } } }
+                        }
+                        .labelStyle(.iconOnly).foregroundStyle(.quiet).frame(width: 44, height: 44)
+                    }
+                    .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 10).block()
+                }
+                ForEach(recipe.problems().filter { !$0.contains("name") }, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.alert).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8) }
+            }
+        } trailing: {
+            Menu("add", systemImage: "plus") {
+                if recipe.method.weighsBeverage { Button("a stage") { var s = Step(.stage, name: "", duration: 8); s.pressure = .constant(6); step = s } }
+                else {
+                    Button("pour") { var s = Step(.pour); s.target = recipe.water; s.flow = FlowTarget(5); step = s }
+                    Button("wait") { step = Step(.wait, duration: 10) }
+                    Button("swirl or stir") { var s = Step(.handsOn, duration: 5); s.action = .swirl; s.strength = .gentle; step = s }
+                    Button("let it drain") { step = Step(.drawdown) }
+                }
+            }
+            .frame(minHeight: 44)
+        }
+    }
+    private func move(_ id: UUID, _ by: Int) {
+        guard let i = recipe.steps.firstIndex(where: { $0.id == id }), recipe.steps.indices.contains(i + by) else { return }
+        withAnimation { recipe.steps.swapAt(i, i + by) }
+    }
+
+    /// The link holds the choice. The fields write it together with its name.
+    private func part(_ key: WritableKeyPath<Setup, Model.Link?>) -> Binding<UUID?> { Binding(get: { recipe.setup[keyPath: key]?.id }, set: { if $0 == nil { recipe.setup[keyPath: key] = nil } }) }
+
+    private var about: some View {
+        Block("about it") {
+            VStack(alignment: .leading, spacing: 10) {
+                MenuField("for the coffee", value: recipe.coffee?.name ?? "any coffee") {
+                    Button("any coffee") { recipe.coffee = nil }
+                    ForEach(library.parcel.coffees.filter { !$0.isArchived }) { c in Button(c.name) { recipe.coffee = Link(id: c.id, name: c.name) } }
+                }
+                FactFields(fields: [.long("what it should taste like", $recipe.intent), .long("notes", $recipe.instructions), .span("total time", "s", $recipe.time), .text("credit", $recipe.source.credit), .text("link", $recipe.source.link), .words("tags", $recipe.tags)])
+                ChipChoice("from", selection: $recipe.source.kind, options: [(.personal, "you"), (.roaster, "the roaster"), (.community, "someone else"), (.ai, "an assistant"), (.adaptation, "adapted")]).padding(.vertical, 6)
+                SwitchBlock("i brewed it and approve it", isOn: $recipe.validated) {
+                    TextField("", text: Binding(get: { recipe.validationNote ?? "" }, set: { recipe.validationNote = $0.isEmpty ? nil : $0 }), prompt: Text("why it's good").foregroundStyle(.quiet), axis: .vertical).lineLimit(1...8).accessibilityLabel("why it's good").padding(.bottom, 8)
+                }
+            }
+        }
+    }
+}
+
+/// One step: how full it is afterwards, what happens, and when.
+struct StepLine: View {
+    let planned: PlannedStep
+    /// Grams when everything is done.
+    let whole: Double
+    /// In the editor long instructions are cut, because touching a step shows them.
+    var isShort = true
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let more = RecipeWords.details(planned)
+        HStack(spacing: 14) {
+            if !type.isAccessibilitySize { StepGlass(step: planned.step, level: planned.step.kind == .drawdown ? 0 : planned.to / whole) }
+            VStack(alignment: .leading, spacing: 2) {
+                if type.isAccessibilitySize { Text(Say.clock(planned.start)).font(.serif(.body)).foregroundStyle(.quiet) }
+                Text(RecipeWords.step(planned.step)).font(.serif(.headline))
+                if !more.isEmpty { Text(more).font(.footnote).foregroundStyle(.quiet).lineLimit(isShort ? 3 : nil) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 4)
+            if !type.isAccessibilitySize { Text(Say.clock(planned.start)).font(.serif(.title3)) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A glass seen from the side, as full as it is after the step.
+struct StepGlass: View {
+    let step: Step
+    let level: Double
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Theme.paper
+            Rectangle().fill(.water).frame(height: 46 * min(max(level, 0), 1))
+        }
+        .frame(width: 38, height: 46)
+        .overlay {
+            switch step.kind {
+            case .handsOn: Swirl(loops: 2, isStir: step.action == .stir).stroke(Theme.block, style: StrokeStyle(lineWidth: 5, lineCap: .round)).overlay { Swirl(loops: 2, isStir: step.action == .stir).stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round)) }.padding(7)
+            case .drawdown: Image(systemName: "arrow.down").font(.body.weight(.semibold)).foregroundStyle(.water)
+            default: EmptyView()
+            }
+        }
+        .clipShape(.rect(topLeadingRadius: 6, bottomLeadingRadius: 13, bottomTrailingRadius: 13, topTrailingRadius: 6))
+        .accessibilityHidden(true)
+    }
+}
+
+/// One step. Only the fields that kind of step has are there.
+struct StepEditor: View {
+    @State var step: Step
+    let method: BrewMethod
+    /// Grams poured before this step.
+    var before = 0.0
+    let done: (Step?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    ChipChoice("what happens", selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, "stage")] : []) + [(.pour, "pour"), (.wait, "wait"), (.handsOn, "swirl or stir"), (.drawdown, "let it drain")])
+                    if step.kind != .drawdown { dials }
+                    if step.kind == .handsOn { hands }
+                    if step.kind == .stage { CurveEditor(title: "pressure", unit: "bar", curve: $step.pressure); CurveEditor(title: "flow in the cup", unit: "g/s", curve: $step.flowCurve) }
+                    if step.kind != .drawdown { goesOn }
+                    Block("more") { FactFields(fields: more) }
+                    Button("remove this step", role: .destructive) { done(nil); dismiss() }.foregroundStyle(.alert).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .column().padding(.vertical, 12)
+            }
+            .page().navigationTitle("step").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("done") { if step.name?.isEmpty == true { step.name = nil }; done(step); dismiss() } } }
+        }
+        .tint(.ink)
+    }
+
+    private var flow: Binding<Double?> { Binding(get: { step.flow?.target }, set: { v in step.flow = v.map { FlowTarget($0, range: step.flow?.range) } }) }
+
+    /// The number this kind of step is about comes first and largest.
+    private var dials: some View {
+        VStack(spacing: 8) {
+            if step.kind == .pour || step.kind == .stage { NumberDial(name: step.kind == .pour ? "pour to a total of" : "until the cup has", unit: "g", value: $step.target, step: step.kind == .pour ? 5 : 1, usual: before + 50, tone: .water, isMain: true) }
+            else { NumberDial(name: "lasts", unit: "s", value: $step.duration, step: 1, usual: 10, isMain: true) }
+            if step.kind == .pour {
+                DialRow { isLarge in
+                    NumberDial(name: "which adds", unit: "g", value: Binding(get: { step.target.map { $0 - before } }, set: { step.target = $0.map { $0 + before } }), step: 5, usual: 50, isWide: isLarge)
+                    NumberDial(name: "flow", unit: "g/s", value: flow, step: 0.5, usual: 5, isWide: isLarge)
+                }
+            }
+            if step.kind == .stage { NumberDial(name: "or for", unit: "s", value: $step.duration, step: 1, usual: 8, isWide: true) }
+        }
+    }
+
+    private var hands: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ChipChoice("what", selection: Binding(get: { step.action ?? .swirl }, set: { step.action = $0 }), options: Step.Action.allCases.map { ($0, $0.rawValue) })
+            ChipChoice("how strong", selection: $step.strength, options: Step.Strength.allCases.map { (Step.Strength?.some($0), $0.rawValue) } + [(nil, "not set")])
+            Text("the scale is ignored during this step, because someone is holding the dripper.").font(.footnote).foregroundStyle(.quiet)
+        }
+    }
+
+    private var goesOn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ChipChoice("goes on", selection: $step.advance, options: [(nil, "by itself"), (.time, "after its time"), (.weight, "at its weight")] + (step.kind == .stage ? [(.pressure, "at a pressure"), (.firstDrip, "at the first drip")] : []) + [(.manual, "when i tap")])
+            if step.advance == .pressure { NumberDial(name: "that pressure", unit: "bar", value: $step.advancePressure, step: 0.5, usual: 3, isWide: true) }
+        }
+    }
+
+    private var more: [FactFields.Field] {
+        var f: [FactFields.Field] = [.text("name", $step.name), .number("starts at", "s", $step.start)]
+        if step.kind == .pour {
+            f += [.number("lasts", "s", $step.duration), .span("height", "cm", $step.height)]
+            if step.flow != nil { f.append(.span("flow that's still right", "g/s", Binding(get: { step.flow?.range }, set: { step.flow?.range = $0 }))) }
+            f.append(.long("how to pour", $step.style))
+        }
+        if step.kind == .stage { f.append(.long("what to do with the lever", $step.lever)) }
+        return f + [.long("note", $step.note)]
+    }
+}
+
+/// A target that changes: points, with straight lines between them.
+struct CurveEditor: View {
+    let title: String, unit: String
+    @Binding var curve: Curve?
+    var body: some View {
+        Block(title) {
+            if let c = curve {
+                VStack(alignment: .leading, spacing: 14) {
+                    CurveLine(points: c.points).stroke(.water, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)).frame(height: 70).padding(.horizontal, 4).animation(.snappy, value: c.points).accessibilityHidden(true)
+                    ForEach(c.points.indices, id: \.self) { i in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            NumberField(name: "\(title), point \(i + 1)", unit: unit, value: Binding(get: { curve?.points.indices.contains(i) == true ? curve?.points[i].value : nil }, set: { if curve?.points.indices.contains(i) == true { curve?.points[i].value = $0 ?? 0 } })).font(.serif(.title2))
+                            Text("at").foregroundStyle(.quiet)
+                            NumberField(name: "point \(i + 1), at", unit: c.along == .time ? "s" : "g", value: Binding(get: { curve?.points.indices.contains(i) == true ? curve?.points[i].at : nil }, set: { if curve?.points.indices.contains(i) == true { curve?.points[i].at = $0 ?? 0 } })).font(.serif(.title3))
+                            Spacer(minLength: 0)
+                            Button("remove point", systemImage: "minus.circle") { withAnimation(.snappy) { curve?.points.remove(at: i); if curve?.points.isEmpty == true { curve = nil } } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(width: 44, height: 44)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    Button("add a point") { withAnimation(.snappy) { let last = c.points.last; curve?.points.append(.init((last?.at ?? 0) + (c.along == .time ? 5 : 10), last?.value ?? 6)) } }.buttonStyle(KeyButton())
+                    ChipChoice("follows", selection: Binding(get: { c.along }, set: { curve?.along = $0 }), options: [(.time, "the time in this stage"), (.yield, "the weight in the cup")], rest: Theme.paper)
+                    HStack(alignment: .firstTextBaseline) { Text("still right within").font(.subheadline).foregroundStyle(.quiet); NumberField(name: "still right within", unit: unit, value: Binding(get: { curve?.tolerance }, set: { curve?.tolerance = $0 })).font(.serif(.headline)) }
+                }
+                .padding(18).block()
+            } else { Button { withAnimation(.snappy) { curve = .constant(unit == "bar" ? 6 : 2) } } label: { Label("set a target", systemImage: "plus") }.buttonStyle(WaitingChip()) }
+        }
+    }
+}
+
+/// The target as a line. One point is a level line.
+private struct CurveLine: Shape {
+    let points: [Curve.Point]
+    nonisolated func path(in r: CGRect) -> Path {
+        guard let first = points.first, let last = points.last else { return Path() }
+        let top = max(points.map(\.value).max() ?? 1, 0.1) * 1.1, wide = max(last.at - first.at, 0.1)
+        func at(_ p: Curve.Point) -> CGPoint { CGPoint(x: r.minX + r.width * (p.at - first.at) / wide, y: r.maxY - r.height * p.value / top) }
+        return Path { p in
+            p.move(to: at(first))
+            if points.count == 1 { p.addLine(to: CGPoint(x: r.maxX, y: at(first).y)) } else { for q in points.dropFirst() { p.addLine(to: at(q)) } }
+        }
+    }
+}

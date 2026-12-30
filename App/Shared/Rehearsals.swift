@@ -1,0 +1,105 @@
+import Exchange
+import Model
+import SwiftUI
+
+/// Opens the app in a chosen state for pictures and checks, by launch arguments. It only runs in debug builds
+/// and keeps its own storage, so nobody's coffees are touched.
+///   -library name        separate storage; add -fresh to empty it first
+///   -demo                adds made-up coffees and simulated brews
+///   -import path         opens a file
+///   -brew n              starts a simulated brew with recipe n; -at 42 skips to that second, -freeze stops there, -speed 4
+///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection
+///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test
+///   -tab name            coffees, recipes, brews, settings
+nonisolated enum Rehearsals {
+    private static let arguments = ProcessInfo.processInfo.arguments
+    static func value(_ name: String) -> String? { arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
+    static func has(_ name: String) -> Bool { arguments.contains(name) }
+
+    static var libraryURL: URL {
+        #if DEBUG
+        if let name = value("-library") {
+            let folder = Library.folder.appending(path: "rehearsal-\(name)")
+            return folder.appending(path: "library.sqlite")
+        }
+        #endif
+        return Library.folder.appending(path: "library.sqlite")
+    }
+
+    #if DEBUG
+    /// What a provider would say to a key that works in several workspaces, with the words of its documentation.
+    static func answer(to r: URLRequest) -> (Data, Int)? {
+        guard has("-pretend-provider") else { return nil }
+        func error(_ status: Int, _ type: String, _ words: String) -> (Data, Int) { (Data(#"{"type":"error","error":{"type":"\#(type)","message":"\#(words)"}}"#.utf8), status) }
+        return switch r.value(forHTTPHeaderField: "anthropic-workspace-id") {
+        case nil: error(400, "invalid_request_error", "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use.")
+        case "wrkspc_test": (Data(#"{"content":[{"type":"text","text":"grind a little finer."}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5}}"#.utf8), 200)
+        case let w? where w.hasPrefix("wrkspc_"): error(404, "not_found_error", "Workspace `0f8fad5b-d9cb-469f-a165-70867728950e` not found.")
+        default: error(400, "invalid_request_error", "anthropic-workspace-id header must be a valid workspace ID.")
+        }
+    }
+
+    /// The editors, straight away.
+    @MainActor @ViewBuilder static func sheet(_ name: String, _ library: Library) -> some View {
+        let p = library.parcel, n = value("-n").flatMap(Int.init) ?? 0
+        switch name {
+        case "coffee": if let c = p.coffees.first { CoffeeEditor(coffee: c, isNew: false) }
+        case "new-coffee": CoffeeEditor(coffee: Coffee(name: ""), isNew: true)
+        case "bag": if let b = p.coffees.first(where: { !$0.bags.isEmpty })?.bags.first { BagEditor(bag: b, isNew: false) { _ in } }
+        case "divide": if let b = p.coffees.flatMap(\.bags).first(where: { ($0.loose ?? 0) > 60 }) { DivideSheet(bag: b) { _ in } }
+        case "new-recipe": RecipeEditor(recipe: .starter(BrewMethod.allCases[min(n, BrewMethod.allCases.count - 1)]), isNew: true)
+        case "recipe": if p.recipes.indices.contains(n) { RecipeEditor(recipe: p.recipes[n], isNew: false) }
+        case "step": if p.recipes.indices.contains(n), let s = p.recipes[n].steps.first { StepEditor(step: s, method: p.recipes[n].method) { _ in } }
+        case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
+        case "pours": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { PourCorrection(brew: b) }
+        case "ask": AskScreen(task: .revision, items: Array(p.brews.prefix(1)) + Array(p.recipes.prefix(1)))
+        case "collection": if let c = p.collections.first { CollectionEditor(collection: c) }
+        default: EmptyView()
+        }
+    }
+    #endif
+
+    static func prepare() {
+        #if DEBUG
+        if value("-library") != nil, has("-fresh") { try? FileManager.default.removeItem(at: libraryURL.deletingLastPathComponent()) }
+        #endif
+    }
+
+    @MainActor static func run(library: Library, navigator: Navigator, preferences: Preferences) async {
+        #if DEBUG
+        if has("-demo"), library.parcel.brews.isEmpty { await Demo.fill(library) }
+        if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
+        if has("-brew") { preferences.showsGraph = has("-graph") }
+        if let s = value("-sheet") { navigator.rehearsed = .init(id: s) }
+        if let p = value("-import"), let d = FileManager.default.contents(atPath: p) { navigator.importing = .init(data: d) }
+        if let n = value("-brew").flatMap(Int.init) {
+            let all = library.parcel.recipes
+            var plan = BrewPlan(recipe: all.indices.contains(n) ? all[n] : nil, in: library); plan.source = has("-clock") ? .clock : .simulated
+            navigator.brew(plan)
+        }
+        if let place = value("-open") {
+            switch place {
+            case "coffee": if let c = library.parcel.coffees.first { navigator.open(CoffeesScreen.Place.coffee(c.id)) }
+            case "bag": if let c = library.parcel.coffees.first(where: { !$0.bags.isEmpty }) { navigator.open(BagPlace(coffee: c.id, bag: c.bags[0].id)) }
+            case "kinds": navigator.open(SettingsScreen.Place.kinds)
+            case "recipe": if let r = library.parcel.recipes.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(RecipesScreen.Place.recipe(r.id)) }
+            case "brew": if let b = library.parcel.brews.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(BrewsScreen.Place.brew(b.id)) }
+            case "share-brew": if let b = library.parcel.brews.first { navigator.sharing = .init(items: [b]) }
+            case "share-all": navigator.sharing = .init(items: library.everything)
+            case "compare": navigator.open(BrewsScreen.Place.compare(library.parcel.brews.filter { !$0.method.weighsBeverage }.prefix(2).map(\.id)))
+            case "devices": navigator.open(SettingsScreen.Place.devices)
+            case "device":
+                let d = Device(name: "Timemore Dot", model: .timemoreDot)
+                Task { await library.save(d); navigator.open(SettingsScreen.Place.device(d.id)) }
+            case "grinders": navigator.open(SettingsScreen.Place.equipment(.grinder))
+            case "assistants": navigator.open(SettingsScreen.Place.assistants)
+            case "files": navigator.open(SettingsScreen.Place.files)
+            case "help": navigator.open(SettingsScreen.Place.help)
+            default: break
+            }
+        }
+        // Tells the script that takes the picture that everything is on the screen.
+        if let p = value("-ready") { try? await Task.sleep(for: .seconds(1.6)); try? Data().write(to: URL(filePath: p)) }
+        #endif
+    }
+}

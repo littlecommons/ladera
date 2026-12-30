@@ -1,0 +1,192 @@
+import Foundation
+import Model
+
+/// Turns raw grams into a total that can be trusted, and says when it can't.
+///
+/// While someone swirls, lifts the dripper or knocks the scale, the total stays where it was and the stretch is
+/// marked as excluded. When the weight is back and calm, counting goes on from the same total.
+public struct WeightTracker: Sendable {
+    public enum State: Equatable, Sendable {
+        case waiting
+        case measuring
+        case handsOn
+        /// After a swirl, until the weight is calm.
+        case settling
+        /// The weight fell or jumped in a way no pour can.
+        case disturbed(lifted: Bool)
+    }
+
+    public private(set) var state = State.waiting
+    /// Grams of water or beverage. It keeps its last good value while the scale can't be trusted.
+    public private(set) var total: Double?
+    public private(set) var flow: Double?
+    public private(set) var offset = 0.0
+    /// Whether anything was weighed yet, so that `offset` means something.
+    public var hasOffset: Bool { !offsets.isEmpty }
+    public private(set) var excluded: [Exclusion] = []
+    public private(set) var offsets: [Curve.Point] = []
+    public private(set) var lastReading: Double?
+    public private(set) var duplicates = 0
+    /// When the weight stopped making sense.
+    public private(set) var since = 0.0
+
+    private var meter = FlowMeter()
+    private var recent: [(t: Double, g: Double)] = []
+    private var before = 0.0
+    private var reason = Exclusion.Reason.lifted
+    private var calmSince: Double?
+    private var zeroNext = false
+    private var lastDevice: (time: Double, grams: Double)?
+
+    /// Faster than any hand pours, grams each second.
+    static let fastest = 16.0
+    static let calm = 0.5
+
+    public init() {}
+
+    public var isMeasuring: Bool { state == .measuring }
+
+    /// Takes the current weight as nothing.
+    public mutating func zero(at t: Double) {
+        guard let last = recent.last else { return }
+        setOffset(Self.middle(recent.filter { last.t - $0.t <= 0.5 }.map(\.g)), at: t)
+        total = 0; flow = 0; before = 0; meter.reset(); state = .measuring
+    }
+
+    /// Starts at a known offset, for a start that was only noticed a moment later.
+    /// Without one, the first reading that comes counts as empty.
+    public mutating func begin(offset: Double?, at t: Double) {
+        guard let offset else { zeroNext = true; state = .measuring; total = 0; before = 0; return }
+        setOffset(offset, at: t); meter.reset(); state = .measuring; total = recent.last.map { $0.g - offset } ?? 0; before = 0
+    }
+
+    private mutating func setOffset(_ value: Double, at t: Double) { offset = value; offsets.append(.init(t, value)) }
+
+    /// Moves every stored time, once the real start of the brew is known.
+    public mutating func forgetHistory() { excluded = []; offsets = [] }
+
+    /// Returns false for a reading that was seen already.
+    @discardableResult
+    public mutating func receive(_ grams: Double, deviceTime: Double? = nil, at t: Double) -> Bool {
+        guard grams.isFinite else { return false }
+        if let last = recent.last {
+            // The same packet delivered twice arrives almost at once with the same clock and weight.
+            if t <= last.t || (t - last.t < 0.02 && grams == last.g && lastDevice?.time == deviceTime) { duplicates += 1; return false }
+        }
+        lastDevice = deviceTime.map { ($0, grams) }
+        let gap = lastReading.map { t - $0 > 2 } ?? false
+        lastReading = t
+        recent.append((t, grams))
+        if zeroNext { zeroNext = false; setOffset(grams, at: t) }
+        while recent.count > 2, t - recent[0].t > 1.2 { recent.removeFirst() }
+        let net = grams - offset
+
+        switch state {
+        case .waiting:
+            total = net; flow = meter.add(net, at: t)
+        case .measuring:
+            if gap {
+                // Water poured while the scale was away is still on it. A scale that restarted is not.
+                if net < before - 4 { disturb(lifted: true, from: t, keeping: total ?? 0) } else { accept(net, at: t) }
+            } else if let jump = suddenChange(at: t) {
+                disturb(lifted: jump.fell, from: jump.since, keeping: jump.level)
+            } else { accept(net, at: t) }
+        case .handsOn: break
+        case .settling, .disturbed: tryToReturn(net, at: t)
+        }
+        return true
+    }
+
+    private mutating func accept(_ net: Double, at t: Double) {
+        total = net; before = max(net, 0)
+        flow = meter.add(net, at: t).map { abs($0) < 0.15 ? 0 : $0 }
+    }
+
+    /// Compares with the reading about a third of a second ago.
+    private func suddenChange(at t: Double) -> (fell: Bool, since: Double, level: Double)? {
+        guard let now = recent.last, let old = recent.last(where: { t - $0.t >= 0.25 }) ?? recent.first, now.t > old.t else { return nil }
+        let change = now.g - old.g, span = max(now.t - old.t, 0.1)
+        let level = old.g - offset
+        if change < -7 { return (true, old.t, level) }
+        if change > max(9, Self.fastest * span * 1.6) { return (false, old.t, level) }
+        return nil
+    }
+
+    private mutating func disturb(lifted: Bool, from t: Double, keeping level: Double) {
+        state = .disturbed(lifted: lifted); reason = lifted ? .lifted : .bump
+        since = t; before = max(level, 0); total = before; flow = nil; calmSince = nil; meter.reset()
+    }
+
+    public mutating func beginHandsOn(at t: Double) {
+        if state == .measuring || state == .waiting { before = max(total ?? 0, 0); since = t }
+        state = .handsOn; reason = .handsOn; total = before; flow = nil; calmSince = nil; meter.reset()
+    }
+
+    public mutating func endHandsOn(at t: Double) {
+        guard state == .handsOn else { return }
+        excluded.append(Exclusion(from: since, to: t, reason: .handsOn))
+        state = .settling; reason = .settling; since = t; calmSince = nil
+    }
+
+    private var spread: Double? {
+        guard let last = recent.last else { return nil }
+        let few = recent.filter { last.t - $0.t <= 0.7 }
+        guard few.count >= 3, let low = few.map(\.g).min(), let high = few.map(\.g).max(), last.t - few[0].t >= 0.45 else { return nil }
+        return high - low
+    }
+
+    /// True while hands are on the brew but the weight is back and calm.
+    public var looksReturned: Bool {
+        guard let spread, let last = recent.last else { return false }
+        return spread <= Self.calm && abs(last.g - offset - before) <= 8
+    }
+
+    private mutating func tryToReturn(_ net: Double, at t: Double) {
+        let isCalm = (spread ?? .infinity) <= Self.calm
+        calmSince = isCalm ? (calmSince ?? t) : (calmSince.map { t - $0 > 1 ? $0 : nil } ?? nil)
+        let away = t - since, change = net - before
+        if state == .settling {
+            // After a swirl a few grams either way are drips and nudges, not water.
+            if isCalm, abs(change) <= 8 { return resume(at: t, movingOffsetBy: abs(change) > 0.3 ? change : 0) }
+            // Already pouring again on a dripper that is back.
+            if away > 0.5, change > -8, change < 40, let slope = slope, slope > 1.5, slope < Self.fastest, steady { return resume(at: t, movingOffsetBy: change - slope * 0.4) }
+        } else {
+            // A knock while pouring: the weight is back on the path it was on.
+            if away > 0.3, change > -3, change < Self.fastest * away + 3, let slope = slope, slope > -3, slope < Self.fastest, steady { return resume(at: t, movingOffsetBy: 0) }
+        }
+        // Something was added to or taken off the scale for good, and pouring starts from the new weight.
+        if let calmSince, !isCalm, t - calmSince > 1, let slope, slope > 1, slope < Self.fastest, steady, let first = recent.first {
+            return resume(at: t, movingOffsetBy: first.g - offset - before)
+        }
+        if case .disturbed(lifted: false) = state, let calmSince, t - calmSince > 2 { resume(at: t, movingOffsetBy: change) }
+    }
+
+    private var slope: Double? { recent.last.flatMap { last in FlowMeter.slope(recent.filter { last.t - $0.t <= 0.5 }) } }
+    /// No jumps within the last half second.
+    private var steady: Bool {
+        guard let last = recent.last else { return false }
+        let few = recent.filter { last.t - $0.t <= 0.5 }
+        return few.count >= 3 && zip(few, few.dropFirst()).allSatisfy { abs($1.g - $0.g) <= max(Self.fastest * 1.6 * ($1.t - $0.t), 1.2) }
+    }
+
+    private mutating func resume(at t: Double, movingOffsetBy change: Double) {
+        excluded.append(Exclusion(from: since, to: t, reason: reason))
+        if change != 0 { setOffset(offset + change, at: t) }
+        state = .measuring; meter.reset(); calmSince = nil
+        if let last = recent.last { recent = [last]; accept(last.g - offset, at: t) }
+        flow = 0
+    }
+
+    /// Closes whatever is open, for the end of the brew.
+    public mutating func finish(at t: Double) {
+        switch state {
+        case .handsOn, .settling, .disturbed: if t > since { excluded.append(Exclusion(from: since, to: t, reason: reason)) }
+        case .waiting, .measuring: break
+        }
+    }
+
+    static func middle(_ values: [Double]) -> Double {
+        let s = values.sorted()
+        return s.isEmpty ? 0 : s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
+    }
+}
