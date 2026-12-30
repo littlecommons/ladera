@@ -19,6 +19,10 @@ public struct Abilities: Codable, Hashable, Sendable {
     public var hasGauge = false
     /// Millilitres: the most it can make in one shot.
     public var most: Double?
+    /// The only steps its heat has, when it can't be set to a number. Nil until somebody said so.
+    public var levels: [HeatLevel]?
+    /// The water comes from a kettle. The machine's own heat only keeps it warm.
+    public var takesKettle: Bool?
     public init() {}
     /// A machine nobody has described yet may be able to do anything.
     public static let unknown: Abilities = { var a = Abilities(); a.setsTemperature = true; a.setsPressure = true; a.setsFlow = true; a.setsPreinfusion = true; a.takesSensor = true; return a }()
@@ -57,7 +61,7 @@ public extension Brewer {
             else if a.setsPressure, let most = a.pressure?.high, high > most + 0.5 { out.append("it wants \(Words.number(high)) bar, and this machine goes to \(Words.number(most))") }
         }
         if let y = r.yield, let most = a.most, y > most { out.append("it makes \(Words.number(y)) g, and this machine makes \(Words.number(most)) ml at most") }
-        if a.setsTemperature, let t = r.temperature, let range = a.temperature, !range.contains(t) { out.append("it wants \(Words.number(t)) °C, and this machine goes from \(Words.number(range.low)) to \(Words.number(range.high))") }
+        if a.setsTemperature, !takesKettle, let t = r.temperature, let range = a.temperature, !range.contains(t) { out.append("it wants \(Words.number(t)) °C, and this machine goes from \(Words.number(range.low)) to \(Words.number(range.high))") }
         return out
     }
 }
@@ -65,7 +69,8 @@ public extension Brewer {
 /// Something used beside the grinder and the brewer.
 public struct Accessory: Item {
     public static let kind = ItemKind.accessory
-    public enum Use: String, Codable, CaseIterable, Sendable { case slowFeeder, tdsMeter, colorMeter, puckScreen, distributor, tamper, kettle, other }
+    public enum Use: String, Codable, CaseIterable, Sendable { case slowFeeder, basket, paperFilter, puckScreen, distributor, tamper, kettle, tdsMeter, colorMeter, other }
+    public enum Place: String, Codable, CaseIterable, Sendable { case under, top }
     public var id = UUID()
     public var name: String
     public var use: Use = .other
@@ -77,6 +82,12 @@ public struct Accessory: Item {
     public var rateIsMeasured = false
     /// What a color meter's numbers mean, such as "Agtron Gourmet".
     public var scale: String?
+    /// Millimetres, for a basket and what goes into one. The inner one is the narrower lower part of a step-down basket.
+    public var diameter, innerDiameter: Double?
+    /// Grams of coffee a basket is made for.
+    public var doses: Span?
+    /// Under the coffee or on top, for a paper or a screen.
+    public var place: Place?
     /// The grinder or brewer it belongs to.
     public var goesWith: [Link] = []
     /// It is used for every brew with those.
@@ -97,15 +108,20 @@ public struct UsedAccessory: Codable, Hashable, Sendable {
     public var name: String
     public var use: Accessory.Use = .other
     public var setting: String?
+    public var diameter, innerDiameter: Double?
+    public var doses: Span?
+    public var place: Accessory.Place?
     public init(id: UUID? = nil, name: String, use: Accessory.Use = .other, setting: String? = nil) { self.id = id; self.name = name; self.use = use; self.setting = setting }
-    public init(_ a: Accessory) { self.init(id: a.id, name: a.name, use: a.use, setting: a.setting) }
+    public init(_ a: Accessory) { self.init(id: a.id, name: a.name, use: a.use, setting: a.setting); diameter = a.diameter; innerDiameter = a.innerDiameter; doses = a.doses; place = a.place }
     public var words: String { setting.map { "\(name), \($0)" } ?? name }
 }
 
 public extension Setup {
     /// Adds what is always used with these grinders and brewers. What was chosen by hand stays.
     mutating func addUsual(_ things: [UUID], from all: [Accessory]) {
-        for a in all where a.isUsual && !a.isArchived && a.goesWith.contains(where: { l in l.id.map(things.contains) ?? false }) {
+        // A recipe that says what is in the basket is believed.
+        let filled = PuckPart.allCases.filter { !parts($0).isEmpty }
+        for a in all where a.isUsual && !a.isArchived && !(a.part.map(filled.contains) ?? false) && a.goesWith.contains(where: { l in l.id.map(things.contains) ?? false }) {
             if a.use == .slowFeeder { slowFeeding = slowFeeding ?? SlowFeeding(a) } else if a.isForBrewing, !uses(a) { accessories.append(UsedAccessory(a)) }
         }
     }
@@ -114,7 +130,7 @@ public extension Setup {
         for a in all where a.isUsual && a.goesWith.contains(where: { $0.id == thing }) { remove(a) }
     }
     func uses(_ a: Accessory) -> Bool { a.use == .slowFeeder ? slowFeeding?.feeder == a.name : accessories.contains { $0.id == a.id } }
-    mutating func add(_ a: Accessory) { if a.use == .slowFeeder { slowFeeding = SlowFeeding(a) } else if !uses(a) { accessories.append(UsedAccessory(a)) } }
+    mutating func add(_ a: Accessory) { if a.use == .slowFeeder { slowFeeding = SlowFeeding(a) } else if let p = a.part { put(a, p) } else if !uses(a) { accessories.append(UsedAccessory(a)) } }
     mutating func remove(_ a: Accessory) { if a.use == .slowFeeder { if uses(a) { slowFeeding = nil } } else { accessories.removeAll { $0.id == a.id } } }
 }
 

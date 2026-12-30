@@ -35,6 +35,7 @@ public enum AssistantGuide {
     10. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
     11. A grind setting only means something for one grinder with one burr set. Always name both.
     12. When I want one of my recipes with small changes, for a coffee or a day of a calendar, write a variation and not another recipe. “base” names my recipe. Everything you leave out stays as the recipe has it. If you aren't sure which recipe I mean, ask.
+    13. What only makes sense on one machine, such as "turn it up to three lights", goes in “machineNotes”, or in the “machineNote” of the step it belongs to. The app hides both on any other machine. “instructions” and “note” are for what holds everywhere. Always write the real temperature in “temperature” too. The basket, a paper under or on top of the coffee and a screen on top go in “setup.accessories”, with their size in mm. Most recipes need none of this.
     """
 
     static let example = """
@@ -80,6 +81,15 @@ public enum AssistantGuide {
     ```json
     {
       "name": "slow ramp", "method": "espresso", "dose": 18, "yield": 45, "temperature": 93,
+      "setup": {
+        "brewer": { "name": "Flair 58 Plus 2" },
+        "accessories": [
+          { "name": "step-down basket", "use": "basket", "diameter": 58, "innerDiameter": 49 },
+          { "name": "49 mm paper filter", "use": "paperFilter", "diameter": 49, "place": "under" },
+          { "name": "honeycomb screen", "use": "puckScreen", "diameter": 58, "place": "top" }
+        ]
+      },
+      "machineNotes": ["turn it up to three lights"],
       "steps": [
         { "kind": "stage", "name": "fill", "duration": 8, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }] } },
         { "kind": "stage", "name": "press", "duration": 6, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }, { "at": 6, "value": 8 }], "tolerance": 0.5 } },
@@ -132,12 +142,13 @@ public enum AssistantGuide {
         func machine(_ b: Brewer) -> String {
             guard let a = b.abilities else { return "espresso machine" }
             func span(_ s: Span?, _ unit: String) -> String { s.map { $0.low == $0.high ? " \(Checker.tidy($0.low)) \(unit)" : " \(Checker.tidy($0.low)) to \(Checker.tidy($0.high)) \(unit)" } ?? "" }
-            let can = [a.setsTemperature ? "temperature" + span(a.temperature, "°C") : nil, a.setsPressure ? "pressure" + span(a.pressure, "bar") : nil, a.setsFlow ? "flow" : nil, a.setsPreinfusion ? "pre-infusion" + span(a.preinfusion, "s") : nil].compactMap(\.self)
+            let can = [a.setsTemperature && !b.takesKettle ? "temperature" + span(a.temperature, "°C") : nil, a.setsPressure ? "pressure" + span(a.pressure, "bar") : nil, a.setsFlow ? "flow" : nil, a.setsPreinfusion ? "pre-infusion" + span(a.preinfusion, "s") : nil].compactMap(\.self)
             return "espresso machine" + (a.isLever ? ", lever" : "") + (can.isEmpty ? ", nothing can be set" : ", can set " + can.joined(separator: ", ")) + (a.most.map { ", at most \(Checker.tidy($0)) ml in a shot" } ?? "")
+                + (b.heatLevels.isEmpty ? "" : ", heats in steps: " + b.heatLevels.map { "\($0.name) about \(Checker.tidy($0.celsius)) °C" }.joined(separator: ", ")) + (b.takesKettle ? ", its water comes from a kettle" : "")
         }
         return p.brewers.filter { !$0.isArchived }.map { "\($0.name) (\($0.isMachine ? machine($0) : "brewer" + ($0.drains.flatMap { [.valve: ", opens and closes", .onCup: ", holds water until it stands on a cup", .plunger: ", pressed with a plunger"][$0] } ?? "") + ($0.room.map { ", holds \(Words.number($0, 0)) g while closed" } ?? "")))" }
             + p.grinders.filter { !$0.isArchived }.map { "\($0.name) (grinder\($0.burrs.map { ", burrs \($0)" } ?? ""))" }
-            + p.accessories.filter { !$0.isArchived && $0.isForBrewing }.map { a in "\(a.name) (\(a.use == .slowFeeder ? "slow feeder" : a.use == .puckScreen ? "puck screen" : a.use.rawValue)\(a.setting.map { ", usually at \($0)" } ?? ""))" }
+            + p.accessories.filter { !$0.isArchived && $0.isForBrewing }.map { a in "\(a.name) (\([.slowFeeder: "slow feeder", .puckScreen: "puck screen", .paperFilter: "paper filter"][a.use] ?? a.use.rawValue)\(a.sizeWords.map { ", \($0)" } ?? "")\(a.doses.map { ", for \(Checker.tidy($0.low)) to \(Checker.tidy($0.high)) g" } ?? "")\(a.setting.map { ", usually at \($0)" } ?? ""))" }
     }
 
     static func outline(_ fields: [Field], _ depth: Int) -> String {

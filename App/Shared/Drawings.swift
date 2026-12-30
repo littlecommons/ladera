@@ -180,6 +180,26 @@ nonisolated extension Drawing {
         d.oval(.light, 32, 37, 27, 11); d.oval(.light, 32, 32, 27, 11)
         for (n, a, b) in [(5, 9, 3.6), (10, 19, 7.4)] as [(Int, CGFloat, CGFloat)] { for i in 0..<n { let t = (Double(i) + 0.5) / Double(n) * 2 * .pi; d.oval(.dark, 32 + a * cos(t), 32 + b * sin(t), 0.9, 0.5) } }
     }
+    /// The rim, the wall and the holes at the bottom, a little from above.
+    static let basket = Drawing { d in
+        d.tub(.light, 32, 22, 23, to: 49, 20, inside: .dark); d.oval(nil, 32, 22, 26, 7.4)
+        for x in [22, 28.5, 35.5, 42] as [CGFloat] { d.line((x, 45), (x, 47)) }
+    }
+    static let stepBasket = Drawing { d in
+        d.tub(.light, 32, 34, 14.5, to: 53, 13); d.tub(.light, 32, 17, 23, to: 31, 21, inside: .dark); d.oval(nil, 32, 17, 26, 7.4)
+        for x in [26, 32, 38] as [CGFloat] { d.line((x, 49), (x, 51)) }
+    }
+    static let paper = Drawing { d in d.oval(.light, 32, 40, 26, 10.5); d.oval(.light, 32, 35, 26, 10.5); d.shape(.warm) { $0.move(to: CGPoint(x: 45, y: 25.9)); $0.addQuadCurve(to: CGPoint(x: 57.6, y: 33), control: CGPoint(x: 55.5, y: 28)); $0.addQuadCurve(to: CGPoint(x: 45, y: 25.9), control: CGPoint(x: 46.5, y: 32.5)); $0.closeSubpath() } }
+    /// Six-sided holes, flattened like the disc they are in.
+    static let honeycomb = Drawing { d in
+        d.oval(.light, 32, 38, 27, 12); d.oval(.light, 32, 33, 27, 12)
+        for (row, count) in [(-1, 4), (0, 5), (1, 4)] as [(Int, Int)] {
+            for i in 0..<count {
+                let x = 32 + (CGFloat(i) - CGFloat(count - 1) / 2) * 9.4, y = 33 + CGFloat(row) * 5.6
+                d.shape(.dark) { p in p.addLines((0..<6).map { k in let a = (Double(k) + 0.5) / 6 * 2 * .pi; return CGPoint(x: x + 3.7 * cos(a), y: y + 2.3 * sin(a)) }); p.closeSubpath() }
+            }
+        }
+    }
     static let distributor = Drawing { d in d.tub(.light, 32, 43, 22, to: 52, 22); d.tub(.dark, 32, 24, 22, to: 42, 22, inside: .dark); for a in [0.5, 1.1667, 1.8333] as [Double] { d.pale((32, 24), (32 + 14 * cos(a * .pi), 24 + 3.6 * sin(a * .pi))) } }
     static let tamper = Drawing { d in d.tub(.light, 32, 48, 19, to: 55, 19, inside: .light); d.bar(.light, 5, (32, 46), (32, 36)); d.shape(.warm) { $0.move(to: CGPoint(x: 27, y: 38)); $0.addCurve(to: CGPoint(x: 32, y: 8), control1: CGPoint(x: 25, y: 26), control2: CGPoint(x: 15, y: 8)); $0.addCurve(to: CGPoint(x: 37, y: 38), control1: CGPoint(x: 49, y: 8), control2: CGPoint(x: 39, y: 26)); $0.closeSubpath() } }
     static let carton = Drawing { d in d.poly(.warm, (8, 26), (32, 34), (32, 59), (8, 50)); d.poly(.warm, (56, 26), (32, 34), (32, 59), (56, 50)); d.poly(.dark, (8, 26), (32, 18), (56, 26), (32, 34)); d.poly(.light, (8, 26), (32, 34), (26, 42), (3, 33)); d.poly(.light, (56, 26), (32, 34), (38, 42), (61, 33)) }
@@ -218,7 +238,7 @@ nonisolated extension Drawing {
             if let d = known(brewers, b.model, b.name) { return d }
             return switch b.drains { case .valve: valve; case .onCup: soaker; case .plunger: plunger; default: dripper }
         case let g as Grinder: return known(grinders, g.model, g.name) ?? funnel
-        case let a as Accessory: return switch a.use { case .slowFeeder: feeder; case .tdsMeter: meter; case .colorMeter: colorMeter; case .puckScreen: mesh; case .distributor: distributor; case .tamper: tamper; case .kettle: kettle; case .other: carton }
+        case let a as Accessory: return switch a.use { case .slowFeeder: feeder; case .tdsMeter: meter; case .colorMeter: colorMeter; case .puckScreen: "\(a.name) \(a.model ?? "") \(a.notes ?? "")".lowercased().contains("honeycomb") ? honeycomb : mesh; case .basket: a.innerDiameter == nil ? basket : stepBasket; case .paperFilter: paper; case .distributor: distributor; case .tamper: tamper; case .kettle: kettle; case .other: carton }
         case let v as Vessel: return switch v.use { case .server: server; case .cup: mug; case .brewer: dripper; case .portafilter: portafilter; case .other: bowl }
         case let d as Device: return d.model.weighs ? scale : d.model.measuresPressure ? pressure : meter
         default: return water
@@ -234,7 +254,7 @@ struct DrawingSheet: View {
         ("v60", .v60), ("dripper", .dripper), ("switch", .valve), ("wave", .wave), ("chemex", .hourglass), ("origami", .folded), ("melitta", .wedge), ("clever", .soaker), ("aeropress", .plunger), ("orea", .flatCup),
         ("flair 58", .bigLever), ("flair", .archLever), ("robot", .robot), ("bambino", .slimBox), ("plain", .plainBox), ("express", .gaugeBox), ("pro", .screenBox), ("dual boiler", .wideBox), ("gaggia", .rockerBox), ("silvia", .knobBox), ("bianca", .paddle), ("decent", .tablet),
         ("df83", .drum), ("sculptor", .dialDrum), ("df64", .leaningTube), ("df64v", .leaningBellows), ("niche", .egg), ("encore", .funnel), ("ode", .block), ("eureka", .slimHopper), ("k-ultra", .handTube), ("j-ultra", .handRing), ("zp6", .handBand), ("comandante", .handJar),
-        ("kettle", .kettle), ("feeder", .feeder), ("meter", .meter), ("color", .colorMeter), ("screen", .mesh), ("distributor", .distributor), ("tamper", .tamper), ("other", .carton), ("server", .server), ("cup", .mug), ("portafilter", .portafilter), ("bowl", .bowl), ("water", .water), ("scale", .scale), ("pressure", .pressure),
+        ("kettle", .kettle), ("feeder", .feeder), ("meter", .meter), ("color", .colorMeter), ("screen", .mesh), ("honeycomb", .honeycomb), ("basket", .basket), ("step-down", .stepBasket), ("paper", .paper), ("distributor", .distributor), ("tamper", .tamper), ("other", .carton), ("server", .server), ("cup", .mug), ("portafilter", .portafilter), ("bowl", .bowl), ("water", .water), ("scale", .scale), ("pressure", .pressure),
     ]
     var body: some View {
         let some = Array(Self.all.dropFirst(part * 20).prefix(20))

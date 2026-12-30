@@ -22,6 +22,8 @@ public struct Variation: Item {
     public var steps: [StepChange] = []
     /// All the steps, when they differ by more than their values. They replace the recipe's.
     public var ownSteps: [Step] = []
+    /// What to do on its machine before the brew. An empty list means nothing, where the recipe has some.
+    public var machineNotes: [String]?
     public var source: Source?
     public var notes: String?
     public var created = Date.now
@@ -32,7 +34,7 @@ public struct Variation: Item {
     public init(base: Link) { self.base = base }
     public var title: String { name.isEmpty ? number.map { "day \($0)" } ?? coffee?.name ?? "variation" : name }
     /// It says the same as its recipe.
-    public var isPlain: Bool { dose == nil && water == nil && yield == nil && temperature == nil && ice == nil && addedWater == nil && time == nil && setup == Setup() && steps.isEmpty && ownSteps.isEmpty }
+    public var isPlain: Bool { dose == nil && water == nil && yield == nil && temperature == nil && ice == nil && addedWater == nil && time == nil && setup == Setup() && steps.isEmpty && ownSteps.isEmpty && machineNotes == nil }
 }
 
 /// What is different about one step of the recipe.
@@ -53,7 +55,7 @@ public struct StepChange: Codable, Hashable, Sendable {
     public var lever: String?
     public var advance: Step.Advance?
     public var advancePressure: Double?
-    public var note: String?
+    public var note, machineNote: String?
     public init(_ step: UUID) { self.step = step }
     var isEmpty: Bool { self == StepChange(step) }
 
@@ -61,7 +63,7 @@ public struct StepChange: Codable, Hashable, Sendable {
     func apply(to s: inout Step) {
         s.name = name ?? s.name; s.target = target ?? s.target; s.flow = flow ?? s.flow; s.temperature = temperature ?? s.temperature; s.style = style ?? s.style; s.height = height ?? s.height
         s.action = action ?? s.action; s.strength = strength ?? s.strength; s.pressure = pressure ?? s.pressure; s.flowCurve = flowCurve ?? s.flowCurve
-        s.lever = lever ?? s.lever; s.advance = advance ?? s.advance; s.advancePressure = advancePressure ?? s.advancePressure; s.note = note ?? s.note
+        s.lever = lever ?? s.lever; s.advance = advance ?? s.advance; s.advancePressure = advancePressure ?? s.advancePressure; s.note = note ?? s.note; s.machineNote = machineNote ?? s.machineNote
     }
 }
 
@@ -78,6 +80,8 @@ public extension Recipe {
         if let i = v.ice { r.ice = i > 0 ? i : nil }
         if let a = v.addedWater { r.addedWater = a > 0 ? a : nil }
         r.setup = Setup(filling: v.setup, from: r.setup)
+        if let own = v.machineNotes { r.machineNotes = own; if v.setup.brewer != nil { r.madeFor = nil; for i in r.steps.indices { r.steps[i].machineNote = nil } } }
+        if v.machineNotes == nil || v.setup.brewer == nil { r.keepNotes(on: madeOn) }
         var late = 0.0
         if !v.ownSteps.isEmpty { r.steps = v.ownSteps }
         else if !v.steps.isEmpty {
@@ -120,6 +124,7 @@ public extension Variation {
         setup = new.setup.different(from: base.setup)
         if new.coffee != base.coffee { coffee = new.coffee }
         time = nil; steps = []; ownSteps = []; ice = nil; addedWater = nil
+        machineNotes = new.machineNotes == base.machineNotes ? nil : new.machineNotes
         let plain = base.with(self)
         if plain.ice != new.ice { ice = new.ice ?? 0 }
         if plain.addedWater != new.addedWater { addedWater = new.addedWater ?? 0 }
@@ -131,7 +136,7 @@ public extension Variation {
                     func own<T: Equatable>(_ a: T?, _ b: T?) -> T? { a == b ? nil : b }
                     c.name = own(old.name, s.name); c.target = own(old.target, s.target); c.flow = own(old.flow, s.flow); c.temperature = own(old.temperature, s.temperature); c.style = own(old.style, s.style); c.height = own(old.height, s.height)
                     c.action = own(old.action, s.action); c.strength = own(old.strength, s.strength); c.pressure = own(old.pressure, s.pressure); c.flowCurve = own(old.flowCurve, s.flowCurve)
-                    c.lever = own(old.lever, s.lever); c.advance = own(old.advance, s.advance); c.advancePressure = own(old.advancePressure, s.advancePressure); c.note = own(old.note, s.note)
+                    c.lever = own(old.lever, s.lever); c.advance = own(old.advance, s.advance); c.advancePressure = own(old.advancePressure, s.advancePressure); c.note = own(old.note, s.note); c.machineNote = own(old.machineNote, s.machineNote)
                     if old.start.map({ tenth($0 + late) }) != s.start { c.start = s.start; if let was = old.start, let now = s.start { late = now - was } }
                     if old.duration != s.duration { c.duration = s.duration; if let was = old.duration, let now = s.duration { late += now - was } }
                     if !c.isEmpty { steps.append(c) }
@@ -186,6 +191,7 @@ public extension Recipe {
         for (name, a, b) in [("ice", ice, new.ice), ("water added after", addedWater, new.addedWater)] where a.map({ ($0 * part).rounded() }) != b { add(name, n(a, "g"), n(b, "g")) }
         add("temperature", n(temperature, "°C"), n(new.temperature, "°C"))
         out += setup.changes(to: new.setup)
+        add("on the machine", machineNotes.isEmpty ? nil : machineNotes.joined(separator: ", "), new.machineNotes.isEmpty ? nil : new.machineNotes.joined(separator: ", "))
         guard steps.map(\.kind) == new.steps.map(\.kind) else { add("steps", "\(steps.count)", "\(new.steps.count), changed"); return out }
         var late = 0.0, pours = 0
         // With another amount every pour changes along. That is one change, not five.
@@ -211,7 +217,7 @@ public extension Recipe {
             func curve(_ c: Curve?, _ unit: String) -> String? { c.map { $0.points.map { n($0.value, "")! }.joined(separator: " to ") + " " + unit } }
             step(curve(a.pressure, "bar"), curve(b.pressure, "bar"), "pressure"); step(curve(a.flowCurve, "g/s"), curve(b.flowCurve, "g/s"), "flow in the cup")
             step(a.handsWords, b.handsWords, "how")
-            step(a.style, b.style, "style"); step(a.lever, b.lever, "lever"); step(a.advance?.rawValue, b.advance?.rawValue, "ends"); step(a.note, b.note, "note")
+            step(a.style, b.style, "style"); step(a.lever, b.lever, "lever"); step(a.advance?.rawValue, b.advance?.rawValue, "ends"); step(a.note, b.note, "note"); step(a.machineNote, b.machineNote, "on the machine")
         }
         return out
     }
@@ -225,7 +231,7 @@ public extension Setup {
         s.brewer = own(brewer, other.brewer); s.filter = own(filter, other.filter); s.grinder = own(grinder, other.grinder); s.burrs = own(burrs, other.burrs)
         s.grind = own(grind, other.grind); s.speed = own(speed, other.speed); s.slowFeeding = own(slowFeeding, other.slowFeeding); s.water = own(water, other.water)
         s.preinfusion = own(preinfusion, other.preinfusion); s.pressure = own(pressure, other.pressure)
-        s.accessories = accessories == other.accessories ? [] : accessories
+        s.accessories = accessories == other.accessories ? [] : accessories; s.heatLevel = own(heatLevel, other.heatLevel)
         return s
     }
 
@@ -234,10 +240,10 @@ public extension Setup {
         let rows: [(String, String?, String?)] = [
             ("grind", grind, new.grind), ("grinder", grinder?.name, new.grinder?.name), ("burrs", burrs, new.burrs), ("speed", n(speed, "rpm", 0), n(new.speed, "rpm", 0)),
             ("slow feeding", slowFeeding?.words, new.slowFeeding?.words), ("pre-infusion", n(preinfusion, "s"), n(new.preinfusion, "s")), ("pressure", n(pressure, "bar"), n(new.pressure, "bar")),
-            ("brewer", brewer?.name, new.brewer?.name), ("filter", filter, new.filter), ("water profile", water?.name, new.water?.name),
-            ("also used", accessories.isEmpty ? nil : accessories.map(\.words).joined(separator: ", "), new.accessories.isEmpty ? nil : new.accessories.map(\.words).joined(separator: ", ")),
+            ("brewer", brewer?.name, new.brewer?.name), ("heat", heatLevel, new.heatLevel),
+            ("filter", filter, new.filter), ("water profile", water?.name, new.water?.name),
         ]
-        return rows.filter { $0.1 != $0.2 }.map { FieldChange($0.0, from: $0.1, to: $0.2) }
+        return (rows + zip(accessoryRows, new.accessoryRows).map { ($0.name, $0.value, $1.value) }).filter { $0.1 != $0.2 }.map { FieldChange($0.0, from: $0.1, to: $0.2) }
     }
 }
 
@@ -291,10 +297,12 @@ public extension Variation {
         let before = Set(base.changes(to: base.with(self)).map(\.name))
         var tries: [(inout Variation) -> Void] = [{ $0.dose = nil }, { $0.water = nil }, { $0.yield = nil }, { $0.temperature = nil }, { $0.ice = nil }, { $0.addedWater = nil }, { $0.time = nil }]
         tries += [{ $0.setup.brewer = nil }, { $0.setup.filter = nil }, { $0.setup.grinder = nil }, { $0.setup.burrs = nil }, { $0.setup.grind = nil }, { $0.setup.speed = nil }, { $0.setup.slowFeeding = nil },
-                  { $0.setup.water = nil }, { $0.setup.preinfusion = nil }, { $0.setup.pressure = nil }, { $0.setup.accessories = [] }]
+                  { $0.setup.water = nil }, { $0.setup.preinfusion = nil }, { $0.setup.pressure = nil }, { $0.setup.heatLevel = nil }, { $0.machineNotes = nil }]
+        for p in [PuckPart.basket, .under, .top, nil] { tries.append { if !$0.setup.accessories.isEmpty { $0.setup.accessories = $0.setup.accessories.filter { $0.part != p } + base.setup.accessories.filter { $0.part == p } } } }
+        tries.append { $0.setup.accessories = [] }
         for i in steps.indices {
             tries += [{ $0.steps[i].name = nil }, { $0.steps[i].start = nil }, { $0.steps[i].duration = nil }, { $0.steps[i].target = nil }, { $0.steps[i].flow = nil }, { $0.steps[i].temperature = nil }, { $0.steps[i].style = nil }, { $0.steps[i].height = nil },
-                      { $0.steps[i].action = nil; $0.steps[i].strength = nil }, { $0.steps[i].pressure = nil }, { $0.steps[i].flowCurve = nil }, { $0.steps[i].lever = nil }, { $0.steps[i].advance = nil }, { $0.steps[i].note = nil }, { $0.steps[i].skip = false }]
+                      { $0.steps[i].action = nil; $0.steps[i].strength = nil }, { $0.steps[i].pressure = nil }, { $0.steps[i].flowCurve = nil }, { $0.steps[i].lever = nil }, { $0.steps[i].advance = nil }, { $0.steps[i].note = nil }, { $0.steps[i].machineNote = nil }, { $0.steps[i].skip = false }]
         }
         tries += [{ $0.steps = [] }, { $0.ownSteps = [] }, { $0.steps = []; $0.ownSteps = [] }]
         // The try that takes away this change and the fewest others.

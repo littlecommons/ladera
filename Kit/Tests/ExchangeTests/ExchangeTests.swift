@@ -169,7 +169,7 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         p.accessories = [Accessory(name: "roast meter", use: .colorMeter), Accessory(name: "my feeder", use: .slowFeeder)]
         #expect(p.brewers.count >= 2)
         let words = AssistantGuide.text(for: .recipe, with: p)
-        #expect(words.contains("Flair 58 Plus 2 (espresso machine, lever, can set temperature") && words.contains("at most 120 ml") && words.contains("my feeder (slow feeder)"))
+        #expect(words.contains("Flair 58 Plus 2 (espresso machine, lever, can set pressure") && words.contains("at most 120 ml") && words.contains("three lights about 95 °C") && words.contains("its water comes from a kettle") && words.contains("my feeder (slow feeder)"))
         #expect(!words.contains("roast meter") && !AssistantGuide.text(for: .coffee, with: p).contains("My equipment") && !AssistantGuide.text(for: .recipe, with: Parcel()).contains("My equipment"))
         // What is archived stays out.
         p.brewers[0].archived = .now

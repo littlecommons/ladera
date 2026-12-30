@@ -82,6 +82,12 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - A person's own photo takes the place of the drawing: one for each grinder, brewer, machine, accessory and vessel, without place or camera data. Water and devices have none. The photo stays with the real thing: the copy in a finished brew never has one (`Brew.grinder` and `Brew.brewer` drop it). It isn't shown while brewing. It leaves the phone only in a zip with pictures, and never goes to the assistant by itself.
 - Every picture someone adds can be framed: moved, zoomed and turned behind a square window (the owner, 30 December 2026). One screen does it everywhere, `App/Shared/Framing.swift`. The picture is kept whole, at most 2048 pixels long (4096 for a panorama), and the frame is only numbers beside it (`Picture.Frame`), so it can be changed any time. A place of another shape shows more or less around the frame and never an empty edge. Photos of equipment from build 4 were cut for good and can only be framed inside what is left.
 - The words of a bag are read from the whole picture, not from the frame. A file with pictures holds them whole, and the share page says so. A picture added to a question isn't framed first; if someone frames it, only what is in the frame is sent.
+- A picture with a see-through background keeps it. It is kept as a PNG, everything else as a JPEG. Pictures added before build 6 lost it for good and have to be added again. An older ladera opens a new backup and shows them on a solid color.
+- A recipe can be made for a machine (the owner, 30 December 2026): basket, what goes under and on top of the coffee, and things to do there. It stays folded away until someone wants it (`Kit/Sources/Model/Machine.swift`, `App/Recipes/Machine.swift`). Baskets, papers and screens are accessories with a size, and only one basket is in at a time.
+- What to do on a machine holds only there. On another machine it isn't shown while brewing, but it can still be read. A change of machine in the recipe keeps it with the old one (`Recipe.madeFor`) until someone says it holds on the new one.
+- A machine with fixed steps is told the nearest one in its own words, and that it's the nearest. A machine that can't set its temperature is never asked to. With a kettle, the kettle's water has the recipe's temperature and the machine's steps are only its own heat. The Flair 58 Plus 2 lights are from Flair's manual: about 85, 90 and 95 °C.
+- Fitting a recipe to another machine makes a variation, and the recipe stays as it is. Every line says whether it is known, calculated or a guess. A smaller basket makes the coffee deeper by the area alone; what that does to grind and flow is called a guess.
+- ladera before build 6 doesn't know baskets and papers. It leaves out a recipe or accessory that has one and says why.
 - The DiFluid R2 is only listened to. Writing to it is the owner's decision. No code comes from GPL projects.
 - Coffee in the cup is the full server less its saved empty weight. A weight that can't be right is refused with a reason, an unlikely one is asked about.
 - The assistant is optional and off. Its answers go through the same checks and preview as an imported file.
@@ -110,6 +116,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | --- | --- |
 | All fields: origin, variety, process, altitude, harvest, dates, amounts, price, notes, link, storage, tags, favorite | Done |
 | Pictures of coffees and brews, also in the coffees tab | Done. The camera is untried |
+| Pictures with a see-through background, everywhere and in files | Done, tested |
 | Framing a picture: zoom, move, turn, start over, also later and without gestures | Done, tested. Untried on a phone, and with VoiceOver by ear |
 | Adding a coffee from a picture of its bag, read on the device | Done with a made-up bag. Real, crumpled bags are untried |
 | Several bags of one coffee, coffee taken off after a brew, correcting it | Done |
@@ -129,6 +136,8 @@ Every item of the original request. "Done" means built and seen working in the s
 | A list of common machines, brewers and grinders to pick from, all editable | Done, tested |
 | A drawing for each thing, in lists, on its page and where it is chosen for a brew | Done. The owner has not judged them yet |
 | An own photo instead of the drawing, and back again | Done in the simulator with the photo library. The camera is untried |
+| Baskets (also step-down), paper filters and top screens, with sizes, doses, common ones to pick, drawings and own photos | Done, tested |
+| A machine's own steps of heat, and whether its water comes from a kettle | Done, tested. Other machines than the Flair 58 Plus 2 have none yet |
 | Empty weights of servers and cups, and the coffee in the cup from them | Done in the simulator. Untried with a real scale |
 | Strength from a DiFluid R2 | Untried. Tested with the published bytes |
 | Roast color, with the meter and scale it was measured on | Done |
@@ -145,6 +154,9 @@ Every item of the original request. "Done" means built and seen working in the s
 | Pours: total or added water, flow and range, style, height, swirl or stir and how strong, waits, how a step ends, notes | Done |
 | Espresso stages: pressure and flow, ranges, curves over time or weight, how a stage ends, lever words | Done |
 | Fitting a recipe to another dose | Done |
+| Made for a machine: basket, paper, screen, things to do there, also at one step | Done, tested. Untried on a real machine |
+| "get ready" before the brew, in the machine's own words | Done, tested |
+| Another machine: what differs, a version that fits, the recipe unchanged | Done, tested. Nobody has brewed a fitted version yet |
 | A new version from what a brew really used | Done |
 | Variations of a recipe, for a coffee or a day, listed under it, made by hand, from a brew or by an assistant | Done, tested |
 | A recipe lists the coffees made with it and what was changed. A coffee says what its recipe is based on | Done |
@@ -237,6 +249,8 @@ Done by hand in the simulator: adding a coffee from an assistant's text and from
 The new pages of 30 December (equipment, variations, classic recipes, coffee in the cup, switches, target ratio, ice, valve, water added after) were looked at on an iPhone in light and dark, sideways and with very large text, and on an iPad. Not on the iPhone Duo.
 
 Drawings and photos were looked at in light and dark, sideways, with very large text and on an iPad. A photo was chosen, moved, enlarged, saved and still there after a restart. Framing was tried with a tall, a wide, a very large, a tiny and a sideways picture and two panoramas, in the same ways, with one and with several pictures at once. A library filled by build 3 was opened with this version: every coffee, brew, graph and picture was still there.
+
+Recipes made for a machine were tried on 30 December: the Flair recipe made by hand in an empty app, the page before a brew on the Flair and on a Bambino Plus, fitting and saving, and the brew screen both ways up. The new pages were looked at in light and dark, with very large text and on an iPad.
 
 Looked at in the simulator on iOS 27.2: whole simulated brews from start to saved result (pour-over at three times the speed, espresso at normal speed), saving an interrupted brew, deleting with undo, light and dark, very large text, iPhone 18 Pro both ways up, iPhone 18 Pro Max, iPhone Duo closed and open, iPad Pro 13-inch both ways up. VoiceOver labels were read on the live screen, today, brews and one brew.
 

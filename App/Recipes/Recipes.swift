@@ -19,11 +19,11 @@ enum RecipeWords {
         case .stage: s.name ?? "stage"
         }
     }
-    static func details(_ p: PlannedStep) -> String {
+    static func details(_ p: PlannedStep, on machine: String? = nil) -> String {
         let s = p.step
         return Say.kept([s.kind == .pour || s.kind == .wait ? s.name : nil, s.temperature.map { "water at \(Say.number($0)) °C" }, s.kind == .pour && p.from > 0 && p.to > p.from ? "\(Say.number(p.to - p.from)) g more" : nil, s.flow.map { f in "\(Say.flow(f.target)) g/s" + (f.range.map { " (\(Say.flow($0.low))–\(Say.flow($0.high)))" } ?? "") },
                 s.pressure.map { c in c.points.map { Say.number($0.value) }.joined(separator: " to ") + " bar" + (c.along == .yield ? ", by weight" : "") }, s.flowCurve.map { c in c.points.map { Say.flow($0.value) }.joined(separator: " to ") + " g/s in the cup" },
-                s.kind != .pour ? s.duration.map { "\(Say.number($0)) s" } : nil, s.kind == .stage ? s.target.map { "until \(Say.number($0)) g" } : nil, s.style, s.height.map { "\(Say.number($0.low))–\(Say.number($0.high)) cm high" }, s.lever, s.note].compactMap { $0 }.joined(separator: ", "))
+                s.kind != .pour ? s.duration.map { "\(Say.number($0)) s" } : nil, s.kind == .stage ? s.target.map { "until \(Say.number($0)) g" } : nil, s.style, s.height.map { "\(Say.number($0.low))–\(Say.number($0.high)) cm high" }, s.lever, s.note, s.machineNote.map { (machine.map { "on the \($0): " } ?? "") + $0 }].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
@@ -131,6 +131,7 @@ struct RecipePage: View {
     @State private var editing: Recipe?
     @State private var isNew = false
     @State private var varying: Variation?
+    @State private var isFitting = false
 
     var body: some View {
         if let r = library.recipe(id) {
@@ -138,6 +139,7 @@ struct RecipePage: View {
                 VStack(alignment: .leading, spacing: 30) {
                     header(r)
                     Button("brew this") { navigator.brew(BrewPlan(recipe: r, in: library)) }.buttonStyle(BigButton())
+                    MadeForBlock(recipe: r) { isFitting = true }
                     lastTime(r)
                     VariationsBlock(recipe: r) { varying = library.newVariation(of: r) }
                     if let intent = r.intent { Text(intent).font(.serif(.title3)) }
@@ -155,6 +157,7 @@ struct RecipePage: View {
                 ToolbarItem(placement: .topBarTrailing) { Button(r.favorite ? "not a favorite" : "favorite", systemImage: r.favorite ? "star.fill" : "star") { var x = r; x.favorite.toggle(); Task { await library.save(x) } } }
                 ToolbarItem(placement: .topBarTrailing) { Menu("change", systemImage: "square.and.pencil") {
                     Button("make a variation", systemImage: "arrow.triangle.branch") { varying = library.newVariation(of: r) }
+                    if r.method.weighsBeverage, r.madeOn != nil { Button("fit it to another machine", systemImage: "arrow.left.arrow.right") { isFitting = true } }
                     Button("make a new version", systemImage: "plus.square.on.square") { isNew = true; editing = r.nextVersion() }
                     Button("correct this one", systemImage: "pencil") { isNew = false; editing = r }
                     Button("copy as another recipe", systemImage: "doc.on.doc") { var c = r.nextVersion(); c.version = 1; c.parent = nil; c.name += ", copy"; isNew = true; editing = c }
@@ -162,6 +165,7 @@ struct RecipePage: View {
             }
             .sheet(item: $editing) { RecipeEditor(recipe: $0, isNew: isNew) }
             .sheet(item: $varying) { VariationEditor(variation: $0, base: r, isNew: true) }
+            .sheet(isPresented: $isFitting) { FitScreen(base: r, whole: r) { navigator.open(RecipesScreen.Place.variation($0.id)) } }
         } else { EmptyState(title: "this recipe is gone", text: "brews made with it keep their own copy.").column().page() }
     }
 
@@ -187,7 +191,7 @@ struct RecipePage: View {
         Block("steps") {
             VStack(alignment: .leading, spacing: 8) {
                 let plan = r.plan(), whole = max(plan.map(\.to).max() ?? 1, 1)
-                ForEach(plan, id: \.step.id) { p in StepLine(planned: p, whole: whole, isShort: false).environment(\.brewerDrain, library.drain(for: r.setup.brewer)).padding(14).frame(maxWidth: .infinity, alignment: .leading).block() }
+                ForEach(plan, id: \.step.id) { p in StepLine(planned: p, whole: whole, isShort: false).environment(\.brewerDrain, library.drain(for: r.setup.brewer)).environment(\.machineName, r.madeOn?.name).padding(14).frame(maxWidth: .infinity, alignment: .leading).block() }
                 if let t = r.time { Text("expect \(Say.clock(t.low)) to \(Say.clock(t.high))").foregroundStyle(.quiet).padding(.top, 6) }
                 ForEach(r.problems(), id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(.alert).padding(.top, 6) }
             }
@@ -200,7 +204,7 @@ struct RecipePage: View {
                 let s = r.setup
                 let rows: [(String, String?)] = [("coffee", r.coffee?.name), ("brewer", s.brewer?.name), ("filter", s.filter), ("grinder", s.grinder?.name), ("burrs", s.burrs), ("grind", s.grind), ("speed", s.speed.map { "\(Say.number($0, 0)) rpm" }),
                     ("slow feeding", s.slowFeeding.map { f in [f.feeder, f.setting, f.rate.map { "\(Say.number($0, 2)) g/s, \(f.rateIsMeasured ? "measured" : "estimated")" }].compactMap { $0 }.joined(separator: ", ") }), ("water", s.water?.name), ("kind", r.brewKind.words), ("from", RecipeWords.source(r.source)), ("link", r.source.link), ("approval", r.validationNote), ("tags", r.tags.isEmpty ? nil : r.tags.joined(separator: ", "))]
-                FactSheet(rows)
+                FactSheet(rows + s.accessoryRows.map { ($0.name, $0.value) })
             }
         }
     }

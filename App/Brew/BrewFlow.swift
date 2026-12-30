@@ -103,9 +103,10 @@ struct PrepareScreen: View {
                     amounts
                     EquipmentBlock(choices: SetupChoices(setup: $plan.setup, grinder: $plan.grinder, brewer: $plan.brewer, water: $plan.water, library: library, isForBrew: true, isShot: plan.method.weighsBeverage))
                     AlsoUsed(setup: $plan.setup)
+                    GetReady(plan: $plan)
                     source
                     automatic
-                    if let problems = plan.used.map({ r in r.problems() + (library.brewer(plan.brewer).map { $0.fitting(r) == nil ? $0.misfits(r) : [] } ?? []) }), !problems.isEmpty {
+                    if let problems = plan.used.map({ r in r.problems() + (library.brewer(plan.brewer).map { $0.fitting(r) == nil && GetReady.differences(plan, in: library).isEmpty ? $0.misfits(r) : [] } ?? []) }), !problems.isEmpty {
                         VStack(alignment: .leading, spacing: 4) { ForEach(problems, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.subheadline) } }.foregroundStyle(.alert)
                     }
                 }
@@ -141,6 +142,7 @@ struct PrepareScreen: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(r?.name ?? "no recipe").font(.serif(.title2)).multilineTextAlignment(.leading)
                         Text(plan.variation.map { "\($0.title), a variation" } ?? r.map { $0.version > 1 ? "version \($0.version)" : $0.brewKind.words } ?? "the app only watches and writes down").foregroundStyle(.ink)
+                        if let r, r.isParticular, let m = r.madeOn { Text("made for the \(m.name)").font(.subheadline).foregroundStyle(.quiet) }
                         if let v = plan.variation, let base = plan.recipe { let c = base.changes(to: base.with(v)); if !c.isEmpty { Text(c.map(\.short).joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) } }
                     }
                     .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, r == nil ? 16 : 10).padding(.trailing, 20)

@@ -64,6 +64,9 @@ nonisolated enum Rehearsals {
         case "brewer": if let b = p.brewers.first(where: { !$0.isMachine }) { ThingEditor(item: b) }
         case "recipe": if p.recipes.indices.contains(n) { RecipeEditor(recipe: p.recipes[n], isNew: false) }
         case "step": if p.recipes.indices.contains(n), let s = p.recipes[n].steps.first { StepEditor(step: s, method: p.recipes[n].method) { _ in } }
+        case "made-for": if let r = p.recipes.first(where: \.isParticular) { RecipeEditor(recipe: r, isNew: false) }
+        case "fit": if let r = p.recipes.first(where: \.isParticular) { FitScreen(base: r, whole: r, machine: p.brewers.first { $0.isMachine && !$0.isSame(as: r.madeOn) }?.id) { _ in } }
+        case "basket": if let a = p.accessories.first(where: { $0.use == .basket }) { ThingEditor(item: a) }
         case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
         case "pours": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { PourCorrection(brew: b) }
         case "add": AddEquipment()
@@ -99,6 +102,8 @@ nonisolated enum Rehearsals {
             if let b = value("-brewer").flatMap({ name in Preset.brewers.first { $0.name == name.replacing("_", with: " ") } }) { await library.save(b.item as! Brewer); r.setup.brewer = Link(id: b.id, name: b.name) }
             await library.save(r)
         }
+        // The example the owner gave: a recipe made for one machine, with what goes into its basket.
+        if has("-made-for"), !library.parcel.recipes.contains(where: { $0.name == "deep and narrow" }) { await Demo.madeFor(library) }
         if has("-drawings") {
             for name in ["Hario V60 02", "Hario Switch 03", "Flair 58 Plus 2", "DF83V"] { if let i = (Preset.brewers + Preset.machines + Preset.grinders).first(where: { $0.name == name })?.item { if let b = i as? Brewer { await library.save(b) } else if let g = i as? Grinder { await library.save(g) } } }
             await library.save(Accessory(name: "kettle", use: .kettle)); await library.save(Device(name: "Timemore Dot", model: .timemoreDot))
@@ -126,6 +131,10 @@ nonisolated enum Rehearsals {
                 if library.brewer(i.id) == nil { await library.save(i) }
                 plan.brewer = i.id; plan.grinder = library.parcel.grinders.first?.id
             }
+            if has("-made-for"), let r = library.parcel.recipes.first(where: \.isParticular) {
+                let how = plan.source, other = plan.brewer; plan = BrewPlan(recipe: r, in: library); plan.source = how
+                if has("-with") { plan.brewer = other; plan.setup.brewer = library.brewer(other).map { Link(id: $0.id, name: $0.name) } }
+            }
             if let r = value("-ratio").flatMap(Double.init) { plan.recipe = nil; plan.variation = nil; plan.ratio = r; plan.dose = plan.dose ?? 15 }
             if has("-variation"), let v = library.parcel.variations.first, let base = library.recipe(v.base.id) { let how = plan.source; plan = BrewPlan(recipe: base, variation: v, in: library); plan.source = how; plan.coffee = library.coffee(v.coffee?.id)?.id }
             navigator.brew(plan)
@@ -136,6 +145,7 @@ nonisolated enum Rehearsals {
             case "bag": if let c = library.parcel.coffees.first(where: { !$0.bags.isEmpty }) { navigator.open(BagPlace(coffee: c.id, bag: c.bags[0].id)) }
             case "kinds": navigator.open(SettingsScreen.Place.kinds)
             case "recipe" where classic(library) != nil: navigator.open(RecipesScreen.Place.recipe(classic(library)!.id))
+            case "made-for": if let r = library.parcel.recipes.first(where: \.isParticular) { navigator.open(RecipesScreen.Place.recipe(r.id)) }
             case "recipe": if let r = library.parcel.recipes.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(RecipesScreen.Place.recipe(r.id)) }
             case "variation": if let v = library.parcel.variations.first { navigator.open(RecipesScreen.Place.variation(v.id)) }
             case "brew": if let b = library.parcel.brews.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(BrewsScreen.Place.brew(b.id)) }

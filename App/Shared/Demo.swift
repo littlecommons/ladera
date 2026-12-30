@@ -97,3 +97,17 @@ enum Demo {
     }
 }
 #endif
+
+#if DEBUG
+extension Demo {
+    static func madeFor(_ library: Library) async {
+        func preset<T: Item>(_ all: [Preset], _ name: String) -> T? { all.first { $0.name == name }?.item as? T }
+        guard let flair: Brewer = preset(Preset.machines, "Flair 58 Plus 2"), let box: Brewer = preset(Preset.machines, "Breville Bambino Plus") else { return }
+        await library.save(flair); await library.save(box)
+        var r = Recipe.starter(.espresso); r.name = "deep and narrow"; r = r.scaled(to: 45); r.dose = 18; r.temperature = 93; let on = Rehearsals.has("-box") ? box : flair; r.setup.brewer = Link(id: on.id, name: on.name)
+        for (name, p) in [("step-down basket", PuckPart.basket), ("49 mm paper filter", .under), ("honeycomb screen", .top)] { if let a: Accessory = preset(Preset.accessories, name) { await library.save(a); r.setup.put(a, p) } }
+        r.machineNotes = ["turn it up to three lights"]; if !r.steps.isEmpty { r.steps[0].machineNote = "lift the lever slowly until water shows" }
+        await library.save(r)
+    }
+}
+#endif

@@ -74,18 +74,18 @@ struct ThingRow: View {
 
 enum ThingWords {
     static func use(_ u: Accessory.Use) -> String {
-        switch u { case .slowFeeder: "slow feeder"; case .tdsMeter: "strength (TDS) meter"; case .colorMeter: "roast color meter"; case .puckScreen: "puck screen"; case .distributor: "distributor"; case .tamper: "tamper"; case .kettle: "kettle"; case .other: "something else" }
+        switch u { case .slowFeeder: "slow feeder"; case .basket: "basket"; case .paperFilter: "paper filter"; case .tdsMeter: "strength (TDS) meter"; case .colorMeter: "roast color meter"; case .puckScreen: "puck screen"; case .distributor: "distributor"; case .tamper: "tamper"; case .kettle: "kettle"; case .other: "something else" }
     }
     static func use(_ u: Vessel.Use) -> String { switch u { case .server: "server"; case .cup: "cup"; case .brewer: "brewer"; case .portafilter: "portafilter"; case .other: "something else" } }
     /// What a machine can do, in a few words.
     static func line(_ a: Abilities) -> String {
-        let set = [a.setsTemperature ? "temperature" : nil, a.setsPressure ? "pressure" : nil, a.setsFlow ? "flow" : nil, a.setsPreinfusion ? "pre-infusion" : nil].compactMap { $0 }
+        let set = [a.setsTemperature && (a.takesKettle != true || a.levels?.isEmpty == false) ? "temperature" : nil, a.setsPressure ? "pressure" : nil, a.setsFlow ? "flow" : nil, a.setsPreinfusion ? "pre-infusion" : nil].compactMap { $0 }
         return [set.isEmpty ? "nothing to set" : "sets \(set.formatted(.list(type: .and).locale(Locale(identifier: "en"))))", a.takesSensor ? "a sensor fits" : nil].compactMap { $0 }.joined(separator: ", ")
     }
     static func line(_ i: any Item) -> String {
         if let g = i as? Grinder { return [g.burrs, g.burrDiameter.map { "\(Say.number($0)) mm" }, g.adjustableSpeed ? "speed can change" : nil].compactMap { $0 }.joined(separator: ", ") }
         if let b = i as? Brewer { return b.isMachine ? b.abilities.map { line($0) } ?? "not said yet what it can do" : [b.material, b.size, b.filter].compactMap { $0 }.joined(separator: ", ") }
-        if let a = i as? Accessory { return [use(a.use), a.setting.map { a.use == .slowFeeder ? "speed \($0)" : $0 }, a.scale, a.isUsual ? "always with \(a.goesWith.map(\.name).joined(separator: ", "))" : nil].compactMap { $0 }.joined(separator: ", ") }
+        if let a = i as? Accessory { return [use(a.use), a.sizeWords, a.doses.map { "\(Say.number($0.low))–\(Say.number($0.high)) g" }, a.setting.map { a.use == .slowFeeder ? "speed \($0)" : $0 }, a.scale, a.isUsual ? "always with \(a.goesWith.map(\.name).joined(separator: ", "))" : nil].compactMap { $0 }.joined(separator: ", ") }
         if let v = i as? Vessel { return "\(Say.weight(v.grams)) g empty" }
         if let w = i as? Water { return [w.hardness.map { "hardness \(Say.number($0))" }, w.alkalinity.map { "alkalinity \(Say.number($0))" }, w.basis].compactMap { $0 }.joined(separator: ", ") }
         return ""
@@ -97,6 +97,8 @@ struct AddEquipment: View {
     /// Only one kind of thing, when it was missed somewhere.
     var only: EquipmentSection?
     var made: (UUID) -> Void = { _ in }
+    /// Only what can go where it was missed, such as baskets.
+    var fits: ((any Item) -> Bool)?
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
@@ -110,7 +112,7 @@ struct AddEquipment: View {
                 VStack(alignment: .leading, spacing: 26) {
                     if search.isEmpty { other(sections, "something of your own") }
                     ForEach(sections) { s in
-                        let found = s.presets.filter { search.isEmpty || $0.matches(search) }
+                        let found = s.presets.filter { (fits?($0.item) ?? true) && (search.isEmpty || $0.matches(search)) }
                         if !found.isEmpty { Block(s.rawValue) { VStack(spacing: 8) { ForEach(found) { row($0) } } } }
                     }
                     if !search.isEmpty { other(sections, "not in the list?") }
@@ -251,7 +253,7 @@ private struct MachineEditor: View {
             VStack(alignment: .leading, spacing: 10) {
                 Block("what you can set") {
                     SwitchList {
-                        ability("temperature", can.setsTemperature) { range("temperature", "°C", can.temperature) }
+                        ability("temperature", can.setsTemperature) { range("temperature", "°C", can.temperature); heat }
                         ability("pressure", can.setsPressure) { Toggle("by hand, with a lever", isOn: can.isLever).frame(minHeight: 44); range("pressure", "bar", can.pressure) }
                         ability("flow", can.setsFlow) { EmptyView() }
                         ability("pre-infusion", can.setsPreinfusion) { range("pre-infusion", "s", can.preinfusion) }
@@ -268,6 +270,22 @@ private struct MachineEditor: View {
             Block("about it") { FactFields(fields: [.text("basket", $item.basket), .number("most in the cup", "ml", can.most), .text("model", $item.model), .long("notes", $item.notes)]) }
         }
     }
+    /// Some machines only know a few steps of heat, and some only keep the water of a kettle warm.
+    private var heat: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("the water comes from a kettle", isOn: Binding(get: { item.takesKettle }, set: { can.wrappedValue.takesKettle = $0 })).frame(minHeight: 44)
+            Toggle("it only has a few steps", isOn: Binding(get: { !item.heatLevels.isEmpty }, set: { can.wrappedValue.levels = $0 ? [HeatLevel("low", 85), HeatLevel("high", 95)] : [] }).animation(.snappy)).frame(minHeight: 44)
+            let levels = item.heatLevels
+            ForEach(levels.indices, id: \.self) { i in
+                HStack(spacing: 10) {
+                    TextField("", text: Binding(get: { levels[i].name }, set: { var l = levels; l[i].name = $0; can.wrappedValue.levels = l }), prompt: Text("its name").foregroundStyle(.quiet)).font(.serif(.headline)).accessibilityLabel("name of step \(i + 1)")
+                    LevelHeat(celsius: levels[i].celsius) { c in var l = levels; l[i].celsius = c; can.wrappedValue.levels = l }
+                    Button("remove", systemImage: "minus.circle") { withAnimation(.snappy) { var l = levels; l.remove(at: i); can.wrappedValue.levels = l } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(minWidth: 44, minHeight: 44)
+                }
+            }
+            if !levels.isEmpty { Button("another step", systemImage: "plus") { withAnimation(.snappy) { can.wrappedValue.levels = levels + [HeatLevel("", min((levels.last?.celsius ?? 85) + 5, 150))] } }.buttonStyle(ChipButton()).padding(.bottom, 8) }
+        }
+    }
     @ViewBuilder private func ability<V: View>(_ name: String, _ on: Binding<Bool>, @ViewBuilder _ more: () -> V) -> some View {
         Toggle(name, isOn: on.animation(.snappy)).frame(minHeight: 48)
         if on.wrappedValue { more().padding(.leading, 14) }
@@ -277,18 +295,36 @@ private struct MachineEditor: View {
     }
 }
 
+/// Degrees of one step. Taken when the field is left, so the steps don't change places while someone types.
+private struct LevelHeat: View {
+    let celsius: Double, take: (Double) -> Void
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+    var body: some View {
+        HStack(spacing: 3) {
+            Text("about").font(.footnote).foregroundStyle(.quiet)
+            TextField("", text: $text).keyboardType(.decimalPad).focused($isFocused).multilineTextAlignment(.trailing).font(.serif(.headline)).frame(width: 48).accessibilityLabel("degrees")
+            Text("°C").font(.footnote).foregroundStyle(.quiet)
+        }
+        .onAppear { text = Say.number(celsius) }
+        .onChange(of: isFocused) { if !isFocused { if let v = Typed.number(text), (0...150).contains(v) { take(v) } else { text = Say.number(celsius) } } }
+        .onDisappear { if isFocused, let v = Typed.number(text), (0...150).contains(v) { take(v) } }
+    }
+}
+
 private struct AccessoryEditor: View {
     @State var item: Accessory
     var made: (UUID) -> Void = { _ in }
     @Environment(Library.self) private var library
     var body: some View {
-        let isMeter = !item.isForBrewing, things: [any Item] = (item.use == .slowFeeder ? [] : library.parcel.brewers.filter { !$0.isArchived }) + library.parcel.grinders.filter { !$0.isArchived }
+        let isMeter = !item.isForBrewing, isPuck = item.part != nil, things: [any Item] = (item.use == .slowFeeder ? [] : library.parcel.brewers.filter { !$0.isArchived && (!isPuck || $0.isMachine) }) + (isPuck ? [] : library.parcel.grinders.filter { !$0.isArchived })
         EditSheet(title: "accessory", item: item, name: $item.name, pictures: $item.pictures) { photo in
             if isMeter { item.isUsual = false; item.goesWith = [] }
             if item.goesWith.isEmpty { item.isUsual = false }
             if await library.save(item, pictures: photo) { made(item.id) }
         } fields: {
             ChipChoice("it is a", selection: $item.use, options: Accessory.Use.allCases.map { ($0, ThingWords.use($0)) })
+            if isPuck { puck }
             if item.use == .slowFeeder {
                 VStack(alignment: .leading, spacing: 10) {
                     DialRow { l in
@@ -315,7 +351,23 @@ private struct AccessoryEditor: View {
                     Text("each brew writes down what was used and how it was set. you can change it for one brew.").font(.footnote).foregroundStyle(.quiet)
                 }
             }
-            FactFields(fields: (item.use == .slowFeeder || isMeter ? [] : [.text("usual setting", $item.setting)]) + [.text("model", $item.model), .long("notes", $item.notes)])
+            FactFields(fields: (item.use == .slowFeeder || isMeter || isPuck ? [] : [.text("usual setting", $item.setting)]) + [.text("model", $item.model), .long("notes", $item.notes)])
+        }
+    }
+}
+
+private extension AccessoryEditor {
+    /// The size of what goes into a portafilter, and where it sits.
+    var puck: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DialRow { l in
+                NumberDial(name: item.innerDiameter == nil ? "size" : "size at the top", unit: "mm", value: $item.diameter, step: 1, usual: item.innerDiameter.map { $0 + 9 } ?? 58, tone: .soft, isWide: l)
+                if item.use == .basket, item.innerDiameter != nil { NumberDial(name: "size at the bottom", unit: "mm", value: $item.innerDiameter, step: 1, usual: 49, tone: .soft, isWide: l) }
+            }
+            if item.use == .basket {
+                SwitchBlock("it steps down to a smaller size", isOn: Binding(get: { item.innerDiameter != nil }, set: { item.innerDiameter = $0 ? 49 : nil }))
+                FactFields(fields: [.span("for how much coffee", "g", $item.doses)])
+            } else { ChipChoice("where it goes", selection: Binding(get: { item.part }, set: { item.place = $0 == .top ? .top : .under }), options: [(.under, "under the coffee"), (.top, "on top of the coffee")]) }
         }
     }
 }

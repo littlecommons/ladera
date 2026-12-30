@@ -146,9 +146,10 @@ public enum Exporter {
         line("coffee", r.coffee?.name); line("dose", "\(short(r.dose)) g"); line("water", r.water.map { "\(short($0)) g" }); line("ice in the server", r.ice.map { "\(short($0)) g" }); line("water to add afterwards", r.addedWater.map { "\(short($0)) g" }); line("in the cup", r.yield.map { "\(short($0)) g" }); line("ratio", r.ratio.map { "1:\(short($0))" + (r.besides > 0 ? r.pouredRatio.map { " with all the water, 1:\(short($0)) through the coffee" } ?? "" : "") })
         line("temperature", r.temperature.map { "\(short($0)) °C" }); line("time", r.time.map { "\(clock($0.low)) to \(clock($0.high))" }); line("brewer", r.setup.brewer?.name); line("filter", r.setup.filter); line("grinder", r.setup.grinder?.name); line("burrs", r.setup.burrs)
         line("grind", r.setup.grind); line("speed", r.setup.speed.map { "\(short($0)) rpm" }); line("slow feeding", feeding(r.setup.slowFeeding)); line("water profile", r.setup.water?.name)
-        line("pre-infusion", r.setup.preinfusion.map { "\(short($0)) s" }); line("pressure", r.setup.pressure.map { "\(short($0)) bar" }); line("also used", r.setup.accessories.map(\.words).joined(separator: ", "))
+        line("pre-infusion", r.setup.preinfusion.map { "\(short($0)) s" }); line("pressure", r.setup.pressure.map { "\(short($0)) bar" }); line("heat", r.setup.heatLevel); for row in r.setup.accessoryRows { line(row.name, row.value) }
         line("source", [r.source.kind.rawValue, r.source.credit, r.source.link].compactMap { $0 }.joined(separator: ", ")); line("version", "\(r.version)" + (r.parent.map { ", from \($0.name)" } ?? "")); line("what changed", r.changes)
         if let i = r.intent { t += "\n\(i)\n" }
+        if !r.machineNotes.isEmpty { t += "\n## get ready\(r.madeOn.map { ", on the \($0.name)" } ?? "")\n\n" + r.machineNotes.map { "- \($0)\n" }.joined() }
         if !r.steps.isEmpty { t += "\n## steps\n\n" }
         for p in r.plan() {
             let s = p.step
@@ -159,7 +160,7 @@ public enum Exporter {
             if let c = s.pressure { parts.append(c.points.map { "\(short($0.value)) bar" }.joined(separator: " → ") + (c.along == .yield ? " by weight in the cup" : "")) }
             if let d = s.duration, s.kind != .pour { parts.append("\(short(d)) s") }
             if let h = s.height { parts.append("\(short(h.low))–\(short(h.high)) cm high") }
-            for extra in [s.style, s.lever, s.note] { if let extra { parts.append(extra) } }
+            for extra in [s.style, s.lever, s.note, s.machineNote.map { "on the \(r.madeOn?.name ?? "machine it was made for"): \($0)" }] { if let extra { parts.append(extra) } }
             t += "\(clock(p.start)) · \(parts.joined(separator: ", "))  \n"
         }
         if let i = r.instructions { t += "\n\(i)\n" }
@@ -182,7 +183,7 @@ public enum Exporter {
         line("roasted", b.coffee?.roasted.map { "\($0)" + (b.coffee?.daysSinceRoast.map { ", \($0) days before" } ?? "") + (b.coffee?.daysFrozen.map { $0 > 0 ? ", \($0) of them frozen" : "" } ?? "") })
         line("recipe", b.recipe.map { "\($0.name), version \($0.version)" + (b.variation.map { ", variation \($0.name)" } ?? "") }); line("changed", b.differences.map(\.short).joined(separator: ", ")); line("ratio aimed for", b.targetRatio.map { "1:\(short($0))" }); line("dose", b.dose.map { "\(short($0)) g" }); line("temperature", b.temperature.map { "\(short($0)) °C" })
         line("grinder", b.grinder?.name ?? b.setup.grinder?.name); line("burrs", b.grinder?.burrs ?? b.setup.burrs); line("grind", b.setup.grind); line("speed", b.setup.speed.map { "\(short($0)) rpm" }); line("slow feeding", feeding(b.setup.slowFeeding)); line("filter", b.setup.filter); line("brewer", b.brewer?.name ?? b.setup.brewer?.name); line("water profile", b.water?.name ?? b.setup.water?.name)
-        line("pre-infusion", b.setup.preinfusion.map { "\(short($0)) s" }); line("pressure set", b.setup.pressure.map { "\(short($0)) bar" }); line("also used", b.setup.accessories.map(\.words).joined(separator: ", ")); line("strength measured with", b.tdsMeter?.name)
+        line("pre-infusion", b.setup.preinfusion.map { "\(short($0)) s" }); line("pressure set", b.setup.pressure.map { "\(short($0)) bar" }); line("heat", b.setup.heatLevel); for row in b.setup.accessoryRows { line(row.name, row.value) }; line("strength measured with", b.tdsMeter?.name)
         let a = Analysis(brew: b, recording: recording ?? Recording())
         if !a.metrics.isEmpty {
             t += "\n| | value | planned | |\n|---|---|---|---|\n"

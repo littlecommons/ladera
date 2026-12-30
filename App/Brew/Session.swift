@@ -40,7 +40,7 @@ struct BrewPlan: Hashable {
         method = recipe?.method ?? .pourOver; methodName = recipe?.methodName
         coffee = library.coffee(recipe?.coffee?.id)?.id
         setup = recipe?.setup ?? Setup(); dose = recipe?.dose; temperature = recipe?.temperature
-        grinder = library.grinder(setup.grinder?.id)?.id; brewer = library.brewer(setup.brewer?.id)?.id; water = library.water(setup.water?.id)?.id
+        grinder = library.grinder(setup.grinder?.id)?.id; brewer = library.mine(setup.brewer)?.id; water = library.water(setup.water?.id)?.id
         fillEquipment(in: library)
         chooseBag(in: library)
     }
@@ -104,6 +104,10 @@ struct BrewPlan: Hashable {
         if let ice { r.ice = ice > 0 ? ice : nil }
         if let addedWater { r.addedWater = addedWater > 0 ? addedWater : nil }
         return r
+    }
+    /// The same, without what is written only for a machine that isn't here.
+    func followed(in library: Library) -> Recipe? {
+        used.map { r in guard !r.notesHold(on: library.brewer(brewer)) else { return r }; var r = r; for i in r.steps.indices { r.steps[i].machineNote = nil }; return r }
     }
     private var scaled: Recipe? { amount.flatMap { whole?.scaled(to: $0) } ?? whole }
     var iceNow: Double? { get { ice ?? scaled?.ice } set { ice = newValue == scaled?.ice ? nil : newValue ?? (recipe == nil ? nil : 0) } }
@@ -239,7 +243,7 @@ extension Library {
     @ObservationIgnored private var pretendIce = 0.0
 
     init(plan: BrewPlan, library: Library, radio: Radio, preferences: Preferences, replaying recording: Recording? = nil) {
-        self.plan = plan; self.radio = radio; recipe = plan.used
+        self.plan = plan; self.radio = radio; recipe = plan.followed(in: library)
         var auto = preferences.automatic(for: plan.method)
         // A recording has its own hands.
         if recording != nil { auto = .all }

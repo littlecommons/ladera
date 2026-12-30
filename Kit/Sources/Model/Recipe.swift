@@ -36,6 +36,10 @@ public struct Recipe: Item {
     public var changes: String?
     public var intent: String?
     public var instructions: String?
+    /// The machine or brewer it was made on, when `setup` names another one by now.
+    public var madeFor: Link?
+    /// What to do before the brew on that one, and on no other: "turn it up to three lights".
+    public var machineNotes: [String] = []
     /// The person brewed it and approved it themselves.
     public var validated = false
     public var validationNote: String?
@@ -97,6 +101,8 @@ public struct Setup: Codable, Hashable, Sendable {
     public var preinfusion: Double?
     /// Bar the machine was set to.
     public var pressure: Double?
+    /// The machine's own step of heat, in its own words.
+    public var heatLevel: String?
     /// Everything else that was used. The slow feeder has its own place.
     public var accessories: [UsedAccessory] = []
     public init() {}
@@ -158,6 +164,8 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
     /// Bar, when the step ends at a pressure.
     public var advancePressure: Double?
     public var note: String?
+    /// Only for the machine the recipe was made on.
+    public var machineNote: String?
 
     public init(_ kind: Kind, name: String? = nil, start: Double? = nil, duration: Double? = nil, target: Double? = nil) {
         self.kind = kind; self.name = name; self.start = start; self.duration = duration; self.target = target

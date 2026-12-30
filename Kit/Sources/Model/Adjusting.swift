@@ -44,6 +44,7 @@ public extension Recipe {
         if let w = brew.water { s.water = Link(id: w.id, name: w.name) }
         // A setting nobody wrote down for the brew is taken from the recipe, not lost.
         new.setup = Setup(filling: s, from: setup)
+        new.keepNotes(on: madeOn)
         return new
     }
 }
@@ -55,5 +56,6 @@ public extension Setup {
         burrs = mine.burrs ?? (mine.grinder == nil || mine.grinder?.name == other.grinder?.name ? other.burrs : nil)
         grind = mine.grind ?? other.grind; speed = mine.speed ?? other.speed; slowFeeding = mine.slowFeeding ?? other.slowFeeding; water = mine.water ?? other.water
         preinfusion = mine.preinfusion ?? other.preinfusion; pressure = mine.pressure ?? other.pressure; accessories = mine.accessories.isEmpty ? other.accessories : mine.accessories
+        heatLevel = mine.heatLevel ?? (mine.brewer == nil || mine.brewer?.name == other.brewer?.name ? other.heatLevel : nil)
     }
 }

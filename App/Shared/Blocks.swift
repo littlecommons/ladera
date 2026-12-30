@@ -504,7 +504,7 @@ struct EquipmentBlock: View {
             VStack(alignment: .leading, spacing: 8) {
                 DialRow { isLarge in
                     EquipmentTile(kind: .grinder, selection: choices.pickGrinder, detail: ofGrinder.isEmpty ? nil : ofGrinder, isWide: isLarge)
-                    EquipmentTile(kind: .brewer, selection: choices.pickBrewer, detail: choices.isShot == true ? choices.library.brewer(choices.brewer.wrappedValue)?.basket : s.filter, isShot: choices.isShot, isWide: isLarge)
+                    EquipmentTile(kind: .brewer, selection: choices.pickBrewer, detail: choices.isShot == true ? s.basket?.name ?? choices.library.brewer(choices.brewer.wrappedValue)?.basket : s.filter, isShot: choices.isShot, isWide: isLarge)
                     EquipmentTile(kind: .water, selection: choices.pickWater, isWide: isLarge)
                 }
                 if isOpen { SetupDetails(setup: choices.setup, grinder: g).transition(.opacity) }
@@ -559,6 +559,7 @@ struct SetupChoices {
     var pickBrewer: Binding<UUID?> { Binding(get: { brewer.wrappedValue }, set: { id in
         let b = library.brewer(id), old = brewer.wrappedValue; brewer.wrappedValue = id
         var s = setup.wrappedValue; swap(old, id, in: &s); s.brewer = b.map { Link(id: $0.id, name: $0.name) }; if let f = b?.filter { s.filter = f }
+        if old != id { s.heatLevel = nil }
         setup.wrappedValue = s
     }) }
     var pickWater: Binding<UUID?> { Binding(get: { water.wrappedValue }, set: { id in water.wrappedValue = id; setup.wrappedValue.water = library.water(id).map { Link(id: $0.id, name: $0.name) } }) }

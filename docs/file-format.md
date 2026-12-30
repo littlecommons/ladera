@@ -64,6 +64,7 @@ Version 2 added variations, accessories, vessels with their empty weight, what a
 10. "id" can be any short text you make up, such as "recipe-1". To point to something I already have, copy its id and name exactly.
 11. A grind setting only means something for one grinder with one burr set. Always name both.
 12. When I want one of my recipes with small changes, for a coffee or a day of a calendar, write a variation and not another recipe. “base” names my recipe. Everything you leave out stays as the recipe has it. If you aren't sure which recipe I mean, ask.
+13. What only makes sense on one machine, such as "turn it up to three lights", goes in “machineNotes”, or in the “machineNote” of the step it belongs to. The app hides both on any other machine. “instructions” and “note” are for what holds everywhere. Always write the real temperature in “temperature” too. The basket, a paper under or on top of the coffee and a screen on top go in “setup.accessories”, with their size in mm. Most recipes need none of this.
 
 ## Example
 
@@ -107,6 +108,15 @@ An espresso recipe uses "stage" steps:
 ```json
 {
   "name": "slow ramp", "method": "espresso", "dose": 18, "yield": 45, "temperature": 93,
+  "setup": {
+    "brewer": { "name": "Flair 58 Plus 2" },
+    "accessories": [
+      { "name": "step-down basket", "use": "basket", "diameter": 58, "innerDiameter": 49 },
+      { "name": "49 mm paper filter", "use": "paperFilter", "diameter": 49, "place": "under" },
+      { "name": "honeycomb screen", "use": "puckScreen", "diameter": 58, "place": "top" }
+    ]
+  },
+  "machineNotes": ["turn it up to three lights"],
   "steps": [
     { "kind": "stage", "name": "fill", "duration": 8, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }] } },
     { "kind": "stage", "name": "press", "duration": 6, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }, { "at": 6, "value": 8 }], "tolerance": 0.5 } },
@@ -228,11 +238,16 @@ A star means it is required.
   - `water`: group. the water profile { id: id, name*: text }
   - `preinfusion`: number in s, 0 to 600. low pressure before the shot, on a machine that can set it. only without steps that say it
   - `pressure`: number in bar, 0 to 20. what the machine is set to. only without steps that say it
-  - `accessories`: list of groups. what else is used. a slow feeder goes in slowFeeding instead
+  - `accessories`: list of groups. what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead
     - `id`: id
     - `name`*: text
-    - `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+    - `use`: one of `slowFeeder`, `basket`, `paperFilter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `tdsMeter`, `colorMeter`, `other`
     - `setting`: text
+    - `diameter`: number in mm, 0 to 200. of a basket, paper or screen
+    - `innerDiameter`: number in mm, 0 to 200. of the narrower lower part of a step-down basket
+    - `doses`: group. the coffee a basket is made for { low*: number in g, 0 to 100, high*: number in g, 0 to 100 }
+    - `place`: one of `under`, `top`. for a paper or a screen. usual: under for a paper, top for a screen
+  - `heatLevel`: text. the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature
 - `time`: group. expected total time { low*: number in s, 0 to 86400, high*: number in s, 0 to 86400 }
 - `steps`*: list of groups. every step in order
   - `id`: id
@@ -261,6 +276,7 @@ A star means it is required.
   - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown
   - `advancePressure`: number in bar, 0 to 20. with advance: pressure
   - `note`: text
+  - `machineNote`: text. only what holds for the machine the recipe is made for. hidden on any other
 - `source`: group
   - `kind`*: one of `roaster`, `community`, `personal`, `ai`, `adaptation`. ai when you made it, adaptation when it changes someone else's recipe
   - `credit`: text
@@ -269,7 +285,9 @@ A star means it is required.
 - `parent`: group. the recipe this one changes { id: id, name*: text }
 - `changes`: text. what changed and why
 - `intent`: text. what it should taste like
-- `instructions`: text. general guidance, including drawdown
+- `instructions`: text. general guidance, including drawdown, that holds on every machine
+- `machineNotes`: list of text. what to do before the brew on the brewer or machine in setup, and on no other, one thing each: turn it up to three lights
+- `madeFor`: group. leave it out. only when machineNotes are for another machine than the one in setup { id: id, name*: text }
 - `validated`: true or false. only the person can say so. always false in what an assistant writes
 - `validationNote`: text
 - `tags`: list of text
@@ -305,11 +323,16 @@ A star means it is required.
   - `water`: group. the water profile { id: id, name*: text }
   - `preinfusion`: number in s, 0 to 600. low pressure before the shot, on a machine that can set it. only without steps that say it
   - `pressure`: number in bar, 0 to 20. what the machine is set to. only without steps that say it
-  - `accessories`: list of groups. what else is used. a slow feeder goes in slowFeeding instead
+  - `accessories`: list of groups. what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead
     - `id`: id
     - `name`*: text
-    - `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+    - `use`: one of `slowFeeder`, `basket`, `paperFilter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `tdsMeter`, `colorMeter`, `other`
     - `setting`: text
+    - `diameter`: number in mm, 0 to 200. of a basket, paper or screen
+    - `innerDiameter`: number in mm, 0 to 200. of the narrower lower part of a step-down basket
+    - `doses`: group. the coffee a basket is made for { low*: number in g, 0 to 100, high*: number in g, 0 to 100 }
+    - `place`: one of `under`, `top`. for a paper or a screen. usual: under for a paper, top for a screen
+  - `heatLevel`: text. the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature
 - `steps`: list of groups. only the steps that differ, and only what differs in them. a longer wait moves the steps after it by itself
   - `step`*: text. which step of the recipe: its id, its number counted from 1, or its name
   - `skip`: true or false. true to leave it out
@@ -337,6 +360,7 @@ A star means it is required.
   - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown
   - `advancePressure`: number in bar, 0 to 20. with advance: pressure
   - `note`: text
+  - `machineNote`: text. only what holds for the machine the recipe is made for. hidden on any other
 - `ownSteps`: list of groups. only when steps are added or moved: all of them, in full. they replace the recipe's
   - `id`: id
   - `kind`*: one of `pour`, `wait`, `handsOn`, `drawdown`, `stage`. pour, wait, handsOn (swirl or stir: the scale is ignored), drawdown, or stage (part of an espresso shot)
@@ -364,6 +388,8 @@ A star means it is required.
   - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown
   - `advancePressure`: number in bar, 0 to 20. with advance: pressure
   - `note`: text
+  - `machineNote`: text. only what holds for the machine the recipe is made for. hidden on any other
+- `machineNotes`: list of text. what to do on its machine before the brew, when that differs
 - `source`: group { kind*: one of `roaster`, `community`, `personal`, `ai`, `adaptation`, credit: text, link: text }
 - `notes`: text. why it differs
 
@@ -409,11 +435,16 @@ A star means it is required.
     - `water`: group. the water profile { id: id, name*: text }
     - `preinfusion`: number in s, 0 to 600. low pressure before the shot, on a machine that can set it. only without steps that say it
     - `pressure`: number in bar, 0 to 20. what the machine is set to. only without steps that say it
-    - `accessories`: list of groups. what else is used. a slow feeder goes in slowFeeding instead
+    - `accessories`: list of groups. what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead
       - `id`: id
       - `name`*: text
-      - `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+      - `use`: one of `slowFeeder`, `basket`, `paperFilter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `tdsMeter`, `colorMeter`, `other`
       - `setting`: text
+      - `diameter`: number in mm, 0 to 200. of a basket, paper or screen
+      - `innerDiameter`: number in mm, 0 to 200. of the narrower lower part of a step-down basket
+      - `doses`: group. the coffee a basket is made for { low*: number in g, 0 to 100, high*: number in g, 0 to 100 }
+      - `place`: one of `under`, `top`. for a paper or a screen. usual: under for a paper, top for a screen
+    - `heatLevel`: text. the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature
   - `time`: group. expected total time { low*: number in s, 0 to 86400, high*: number in s, 0 to 86400 }
   - `steps`*: list of groups. every step in order
     - `id`: id
@@ -442,6 +473,7 @@ A star means it is required.
     - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown
     - `advancePressure`: number in bar, 0 to 20. with advance: pressure
     - `note`: text
+    - `machineNote`: text. only what holds for the machine the recipe is made for. hidden on any other
   - `source`: group
     - `kind`*: one of `roaster`, `community`, `personal`, `ai`, `adaptation`. ai when you made it, adaptation when it changes someone else's recipe
     - `credit`: text
@@ -450,7 +482,9 @@ A star means it is required.
   - `parent`: group. the recipe this one changes { id: id, name*: text }
   - `changes`: text. what changed and why
   - `intent`: text. what it should taste like
-  - `instructions`: text. general guidance, including drawdown
+  - `instructions`: text. general guidance, including drawdown, that holds on every machine
+  - `machineNotes`: list of text. what to do before the brew on the brewer or machine in setup, and on no other, one thing each: turn it up to three lights
+  - `madeFor`: group. leave it out. only when machineNotes are for another machine than the one in setup { id: id, name*: text }
   - `validated`: true or false. only the person can say so. always false in what an assistant writes
   - `validationNote`: text
   - `tags`: list of text
@@ -492,6 +526,8 @@ A star means it is required.
     - `takesSensor`: true or false. a wireless pressure sensor can be put on it
     - `hasGauge`: true or false
     - `most`: number in ml, 0 to 2000. the most it can make in one shot
+    - `levels`: list of groups. its steps of heat, when it can't be set to a number { name*: text, celsius*: number in °C, 0 to 150 }
+    - `takesKettle`: true or false. the water comes from a kettle
   - `notes`: text
 - `water`: group
   - `id`: id
@@ -524,11 +560,16 @@ A star means it is required.
   - `water`: group. the water profile { id: id, name*: text }
   - `preinfusion`: number in s, 0 to 600. low pressure before the shot, on a machine that can set it. only without steps that say it
   - `pressure`: number in bar, 0 to 20. what the machine is set to. only without steps that say it
-  - `accessories`: list of groups. what else is used. a slow feeder goes in slowFeeding instead
+  - `accessories`: list of groups. what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead
     - `id`: id
     - `name`*: text
-    - `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+    - `use`: one of `slowFeeder`, `basket`, `paperFilter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `tdsMeter`, `colorMeter`, `other`
     - `setting`: text
+    - `diameter`: number in mm, 0 to 200. of a basket, paper or screen
+    - `innerDiameter`: number in mm, 0 to 200. of the narrower lower part of a step-down basket
+    - `doses`: group. the coffee a basket is made for { low*: number in g, 0 to 100, high*: number in g, 0 to 100 }
+    - `place`: one of `under`, `top`. for a paper or a screen. usual: under for a paper, top for a screen
+  - `heatLevel`: text. the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature
 - `dose`: number in g, 0 to 500
 - `temperature`: number in °C, 0 to 100
 - `started`*: moment, 2026-12-29T18:30:00Z
@@ -635,6 +676,8 @@ A star means it is required.
   - `takesSensor`: true or false. a wireless pressure sensor can be put on it
   - `hasGauge`: true or false
   - `most`: number in ml, 0 to 2000. the most it can make in one shot
+  - `levels`: list of groups. its steps of heat, when it can't be set to a number { name*: text, celsius*: number in °C, 0 to 150 }
+  - `takesKettle`: true or false. the water comes from a kettle
 - `notes`: text
 - `pictures`: list of groups. the person's own photo of it. the app shows the first one instead of a drawing
   - `id`: id
@@ -651,7 +694,7 @@ A star means it is required.
 
 - `id`: id
 - `name`*: text
-- `use`: one of `slowFeeder`, `tdsMeter`, `colorMeter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `other`
+- `use`: one of `slowFeeder`, `basket`, `paperFilter`, `puckScreen`, `distributor`, `tamper`, `kettle`, `tdsMeter`, `colorMeter`, `other`
 - `model`: text
 - `setting`: text. what its dial is usually set to
 - `rate`: number in g/s, 0 to 100. beans per second, for a slow feeder
@@ -660,6 +703,10 @@ A star means it is required.
 - `goesWith`: list of groups. the grinder or brewer it belongs to { id: id, name*: text }
 - `isUsual`: true or false. used for every brew with those
 - `notes`: text
+- `diameter`: number in mm, 0 to 200. of a basket, paper or screen
+- `innerDiameter`: number in mm, 0 to 200. of the narrower lower part of a step-down basket
+- `doses`: group. the coffee a basket is made for { low*: number in g, 0 to 100, high*: number in g, 0 to 100 }
+- `place`: one of `under`, `top`. for a paper or a screen. usual: under for a paper, top for a screen
 - `pictures`: list of groups. the person's own photo of it. the app shows the first one instead of a drawing
   - `id`: id
   - `file`: text. name of the picture inside the zip, such as pictures/abc.jpg

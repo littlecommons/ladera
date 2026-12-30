@@ -32,9 +32,9 @@ public struct Preset: Identifiable, Sendable {
             var a = Abilities(); set(&a); b.abilities = a; return Preset(item: b, also: also)
         }
         /// Pressure and the soft start are made by hand. The water comes from a kettle, so its temperature is chosen.
-        func lever(_ a: inout Abilities, most: Double?, sensor: Bool = false, gauge: Bool = true) { a.setsTemperature = true; a.setsPressure = true; a.isLever = true; a.setsPreinfusion = true; a.hasGauge = gauge; a.takesSensor = sensor; a.most = most }
+        func lever(_ a: inout Abilities, most: Double?, sensor: Bool = false, gauge: Bool = true) { a.setsTemperature = true; a.setsPressure = true; a.isLever = true; a.setsPreinfusion = true; a.hasGauge = gauge; a.takesSensor = sensor; a.most = most; a.takesKettle = true }
         return [
-            machine(1, "Flair 58 Plus 2", "lever manual 58+", basket: "58 mm", notes: "heats its brew cylinder to 85, 90 or 95 °C") { lever(&$0, most: 120, sensor: true); $0.temperature = Span(85, 95) },
+            machine(1, "Flair 58 Plus 2", "lever manual 58+", basket: "58 mm", notes: "heats its brew cylinder to 85, 90 or 95 °C") { lever(&$0, most: 120, sensor: true); $0.temperature = Span(85, 95); $0.levels = [HeatLevel("one light", 85), HeatLevel("two lights", 90), HeatLevel("three lights", 95)] },
             machine(2, "Flair 49 Pro", "lever manual", basket: "49 mm") { lever(&$0, most: 55) },
             machine(3, "Flair Classic", "lever manual", basket: "40 mm") { lever(&$0, most: 40) },
             machine(4, "Flair 2GO", "lever manual travel", basket: "40 mm") { lever(&$0, most: 45) },
@@ -98,8 +98,22 @@ public struct Preset: Identifiable, Sendable {
         func thing(_ n: Int, _ name: String, _ use: Accessory.Use, _ also: String, notes: String? = nil) -> Preset {
             var a = Accessory(name: name, use: use); a.id = Seeds.id(4000 + n); a.model = name; a.notes = notes; return Preset(item: a, also: also)
         }
+        /// What goes into a portafilter. The plain ones only have a size, so they fit whatever somebody has.
+        func puck(_ n: Int, _ name: String, _ use: Accessory.Use, _ size: Double, _ also: String = "", inner: Double? = nil, doses: Span? = nil, notes: String? = nil) -> Preset {
+            var a = Accessory(name: name, use: use); a.id = Seeds.id(4000 + n); a.model = name; a.diameter = size; a.innerDiameter = inner; a.doses = doses; a.notes = notes; return Preset(item: a, also: also)
+        }
+        let step = "58mm 49mm step-down stepdown portafilter filter"
         let dial = "its dial goes from 0 to 9. the disc stands still at 0 and 1, and 9 is the fastest"
         return [
+            puck(60, "step-down basket", .basket, 58, step, inner: 49),
+            puck(61, "S Works step-down 58/49-20", .basket, 58, step + " sworks billet basket", inner: 49, doses: Span(8, 15), notes: "takes 49 mm paper at the bottom, and a 49.7 mm tamper"),
+            puck(62, "S Works step-down 58/49-28", .basket, 58, step + " sworks billet basket", inner: 49, doses: Span(12, 20), notes: "takes 49 mm paper at the bottom, and a 49.7 mm tamper"),
+            puck(63, "Introvert step-down basket", .basket, 58, step, inner: 49),
+            puck(64, "Flair 58 high-flow basket", .basket, 58, "portafilter filter"), puck(65, "Flair 58 low-flow basket", .basket, 58, "portafilter filter"),
+            puck(66, "58 mm basket", .basket, 58, "58mm portafilter filter"), puck(67, "54 mm basket", .basket, 54, "54mm portafilter filter"),
+            puck(70, "49 mm paper filter", .paperFilter, 49, "49mm espresso puck paper"), puck(71, "58 mm paper filter", .paperFilter, 58, "58mm espresso puck paper"), puck(72, "54 mm paper filter", .paperFilter, 54, "54mm espresso puck paper"),
+            puck(80, "honeycomb screen", .puckScreen, 58, "58mm puck screen top filter contact shower hexagon"), puck(81, "MisChief honeycomb puck screen", .puckScreen, 58, "58mm top filter contact shower mischiefworkshop", notes: "0.8 mm thick"),
+            puck(82, "58 mm puck screen", .puckScreen, 58, "58mm top filter mesh contact shower"), puck(83, "49 mm puck screen", .puckScreen, 49, "49mm top filter mesh contact shower"), puck(84, "Flair 58 puck screen", .puckScreen, 58, "58mm top filter mesh"),
             thing(1, "Cremaloop Metal", .slowFeeder, "slow feeder", notes: dial), thing(2, "Cremaloop Ultra", .slowFeeder, "slow feeder", notes: dial), thing(3, "Cremaloop Pro V2", .slowFeeder, "slow feeder", notes: dial), thing(4, "Cremaloop Pro V1", .slowFeeder, "slow feeder"),
             thing(20, "DiFluid R2 Extract", .tdsMeter, "tds strength refractometer"), thing(21, "DiFluid RS Extract", .tdsMeter, "tds strength refractometer"), thing(22, "Atago PAL-COFFEE", .tdsMeter, "tds strength refractometer"),
             thing(23, "VST LAB Coffee III", .tdsMeter, "tds strength refractometer"), thing(24, "HM Digital RCM-1000BT", .tdsMeter, "tds strength refractometer"), thing(25, "Anton Paar SmartRef", .tdsMeter, "tds strength refractometer"),

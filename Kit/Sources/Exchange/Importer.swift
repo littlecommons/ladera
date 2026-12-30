@@ -446,11 +446,13 @@ private struct Reader {
         func setup(_ s: JSONValue?) -> JSONValue? {
             guard var s else { return nil }
             for (key, target) in [("brewer", ItemKind.brewer), ("grinder", .grinder), ("water", .water)] { if s[key] != nil { s[key] = find(s[key], target, key) } }
+            // A basket or a paper by its name is the person's own when they have one of that name.
+            if let used = s["accessories"]?.list { s["accessories"] = .array(used.map { u in find(u, .accessory, "accessories") ?? u }) }
             return s
         }
         switch kind {
         case .recipe:
-            for (key, target) in [("coffee", ItemKind.coffee), ("parent", .recipe)] { if json[key] != nil { json[key] = find(json[key], target, key) } }
+            for (key, target) in [("coffee", ItemKind.coffee), ("parent", .recipe), ("madeFor", .brewer)] { if json[key] != nil { json[key] = find(json[key], target, key) } }
             json["setup"] = setup(json["setup"])
         case .variation:
             for (key, target) in [("coffee", ItemKind.coffee), ("collection", .collection)] { if json[key] != nil { json[key] = find(json[key], target, key) } }

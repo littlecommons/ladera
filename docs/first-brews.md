@@ -33,6 +33,7 @@ Nothing here has been tried with this app yet. Go in this order; each step makes
 
 18. Add the pressure sensor. It should read about 0 without pressure.
 19. Pull a shot with the sensor and the scale together. Do both lines start at the right moment?
+- With a recipe made for your machine: does “get ready” name the right lights, basket, paper and screen, and are the words for the lever easy to read while you press?
 
 ## A DiFluid R2
 

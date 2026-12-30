@@ -44,13 +44,20 @@ public enum Format {
 
     static let weighed: Shape = .group([Field("grams", .amount(0...5000, "g"), required: true), Field("isMeasured", .flag, "true when a scale said so, false when it is only the plan", fill: .value(.bool(false)))])
 
+    /// A basket, and what lies under and on top of the coffee in it.
+    static let puck: [Field] = [
+        Field("diameter", .amount(0...200, "mm"), "of a basket, paper or screen"), Field("innerDiameter", .amount(0...200, "mm"), "of the narrower lower part of a step-down basket"),
+        Field("doses", span("g", 0...100), "the coffee a basket is made for"), Field("place", .choice(Accessory.Place.allCases.map(\.rawValue)), "for a paper or a screen. usual: under for a paper, top for a screen"),
+    ]
+
     static let setup: [Field] = [
         Field("brewer", link), Field("filter", .text, "filter paper"), Field("grinder", link), Field("burrs", .text, "the burr set. a grind setting only means something for one grinder with one burr set"),
         Field("grind", .text, "the setting on the dial, as text"), Field("speed", .amount(0...5000, "rpm")),
         Field("slowFeeding", .group([Field("feeder", .text), Field("setting", .text), Field("rate", .amount(0...100, "g/s"), "beans per second"), Field("rateIsMeasured", .flag, "true if measured, false if estimated")]), "leave out for normal feeding"),
         Field("water", link, "the water profile"),
         Field("preinfusion", .amount(0...600, "s"), "low pressure before the shot, on a machine that can set it. only without steps that say it"), Field("pressure", .amount(0...20, "bar"), "what the machine is set to. only without steps that say it"),
-        Field("accessories", .list(.group([Field("id", .id), Field("name", .text, required: true), Field("use", .choice(Accessory.Use.allCases.map(\.rawValue)), fill: .value(.string("other"))), Field("setting", .text)])), "what else is used. a slow feeder goes in slowFeeding instead"),
+        Field("accessories", .list(.group([Field("id", .id), Field("name", .text, required: true), Field("use", .choice(Accessory.Use.allCases.map(\.rawValue)), fill: .value(.string("other"))), Field("setting", .text)] + puck)), "what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead"),
+        Field("heatLevel", .text, "the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature"),
     ]
 
     static let step: [Field] = [
@@ -65,7 +72,7 @@ public enum Format {
         Field("pressure", curve("bar"), "for stage: target pressure"), Field("flowCurve", curve("g/s"), "for stage: target beverage flow, never flow into the puck"),
         Field("lever", .text, "for stage: what to do with the lever"),
         Field("advance", .choice(Step.Advance.allCases.map(\.rawValue)), "what ends the step. usual: weight for pour, time for wait and handsOn, manual for drawdown"),
-        Field("advancePressure", .amount(0...20, "bar"), "with advance: pressure"), Field("note", .text),
+        Field("advancePressure", .amount(0...20, "bar"), "with advance: pressure"), Field("note", .text), Field("machineNote", .text, "only what holds for the machine the recipe is made for. hidden on any other"),
     ]
 
     static let common: [Field] = [Field("created", .moment, fill: .now), Field("updated", .moment, fill: .now), Field("archived", .moment, "only when put away")]
@@ -76,7 +83,9 @@ public enum Format {
         Field("temperature", .amount(0...100, "°C")), Field("setup", .group(setup), "equipment and settings, written out in full", fill: .value(.object([:]))), Field("time", span("s", 0...86400), "expected total time"),
         Field("steps", .list(.group(step)), "every step in order", required: true),
         Field("source", .group([Field("kind", .choice(Source.Kind.allCases.map(\.rawValue)), "ai when you made it, adaptation when it changes someone else's recipe", required: true), Field("credit", .text), Field("link", .text)]), fill: .value(.object(["kind": .string("community"), "credit": .string("imported. it didn't say where it came from")]))),
-        Field("version", .whole(1...100_000), "goes up by one with each revision", fill: .value(.number(1))), Field("parent", link, "the recipe this one changes"), Field("changes", .text, "what changed and why"), Field("intent", .text, "what it should taste like"), Field("instructions", .text, "general guidance, including drawdown"),
+        Field("version", .whole(1...100_000), "goes up by one with each revision", fill: .value(.number(1))), Field("parent", link, "the recipe this one changes"), Field("changes", .text, "what changed and why"), Field("intent", .text, "what it should taste like"), Field("instructions", .text, "general guidance, including drawdown, that holds on every machine"),
+        Field("machineNotes", .list(.text), "what to do before the brew on the brewer or machine in setup, and on no other, one thing each: turn it up to three lights"),
+        Field("madeFor", link, "leave it out. only when machineNotes are for another machine than the one in setup"),
         Field("validated", .flag, "only the person can say so. always false in what an assistant writes"), Field("validationNote", .text), Field("tags", .list(.text)), Field("favorite", .flag),
     ] + common
 
@@ -89,6 +98,7 @@ public enum Format {
         Field("setup", .group(setup), "only what is different, such as the grind", fill: .value(.object([:]))),
         Field("steps", .list(.group([Field("step", .text, "which step of the recipe: its id, its number counted from 1, or its name", required: true), Field("skip", .flag, "true to leave it out")] + changeable)), "only the steps that differ, and only what differs in them. a longer wait moves the steps after it by itself"),
         Field("ownSteps", .list(.group(step)), "only when steps are added or moved: all of them, in full. they replace the recipe's"),
+        Field("machineNotes", .list(.text), "what to do on its machine before the brew, when that differs"),
         Field("source", .group([Field("kind", .choice(Source.Kind.allCases.map(\.rawValue)), "ai when you made it", required: true), Field("credit", .text), Field("link", .text)])), Field("notes", .text, "why it differs"),
     ] + common
 
@@ -114,13 +124,14 @@ public enum Format {
         Field("abilities", .group([
             Field("setsTemperature", .flag), Field("temperature", span("°C", 0...150)), Field("setsPressure", .flag), Field("pressure", span("bar", 0...20)), Field("isLever", .flag, "the pressure is made by hand"), Field("setsFlow", .flag),
             Field("setsPreinfusion", .flag), Field("preinfusion", span("s", 0...600)), Field("takesSensor", .flag, "a wireless pressure sensor can be put on it"), Field("hasGauge", .flag), Field("most", .amount(0...2000, "ml"), "the most it can make in one shot"),
+            Field("levels", .list(.group([Field("name", .text, required: true), Field("celsius", .amount(0...150, "°C"), required: true)])), "its steps of heat, when it can't be set to a number"), Field("takesKettle", .flag, "the water comes from a kettle"),
         ]), "what an espresso machine can do. leave it out when you don't know"),
         Field("accessories", .list(.text), "from version 1. now things of their own", isOld: true), Field("notes", .text),
     ] + [photo] + common
     static let accessory: [Field] = [
         Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("use", .choice(Accessory.Use.allCases.map(\.rawValue)), fill: .value(.string("other"))), Field("model", .text), Field("setting", .text, "what its dial is usually set to"),
         Field("rate", .amount(0...100, "g/s"), "beans per second, for a slow feeder"), Field("rateIsMeasured", .flag), Field("scale", .text, "what a color meter's numbers mean, such as Agtron Gourmet"), Field("goesWith", .list(link), "the grinder or brewer it belongs to"), Field("isUsual", .flag, "used for every brew with those"), Field("notes", .text),
-    ] + [photo] + common
+    ] + puck + [photo] + common
     static let vessel: [Field] = [
         Field("id", .id, fill: .newID), Field("name", .text, required: true), Field("use", .choice(Vessel.Use.allCases.map(\.rawValue)), fill: .value(.string("other"))), Field("grams", .amount(0...10_000, "g"), "empty and dry", required: true), Field("isWeighed", .flag, "read from a scale by the app"), Field("notes", .text),
     ] + [photo] + common

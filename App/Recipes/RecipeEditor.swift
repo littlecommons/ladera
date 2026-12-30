@@ -25,7 +25,8 @@ struct RecipeEditor: View {
                     if recipe.parent != nil { Block("what changes") { VStack(alignment: .leading, spacing: 10) { FactFields(fields: [.long("why", $recipe.changes)]); if let old = library.recipe(recipe.parent?.id) { Differences(rows: Comparison.changes(from: old, to: recipe), names: ["before", "now"]) } } } }
                     amounts
                     steps
-                    EquipmentBlock(choices: SetupChoices(setup: $recipe.setup, grinder: part(\.grinder), brewer: part(\.brewer), water: part(\.water), library: library))
+                    EquipmentBlock(choices: SetupChoices(setup: $recipe.setup, grinder: part(\.grinder), brewer: part(\.brewer), water: part(\.water), library: library, isShot: recipe.method.weighsBeverage))
+                    MadeForEditor(recipe: $recipe)
                     about
                 }
                 .column().padding(.vertical, 12)
@@ -37,7 +38,7 @@ struct RecipeEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("save") { save() }.disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty || recipe.dose <= 0) }
             }
             .confirmationDialog("leave without saving?", isPresented: $isLeaving, titleVisibility: .visible) { Button("don't save", role: .destructive) { dismiss() }; Button("keep editing", role: .cancel) {} }
-            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s), hands: hands, drain: drain) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
+            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s), hands: hands, drain: drain, machine: recipe.madeOn?.name) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
         }
         .tint(.ink)
         .interactiveDismissDisabled(recipe != original)
@@ -138,7 +139,7 @@ struct RecipeEditor: View {
                 let plan = recipe.plan(), whole = max(plan.map(\.to).max() ?? 0, 1)
                 ForEach(plan, id: \.step.id) { p in
                     HStack(spacing: 0) {
-                        Button { step = p.step } label: { StepLine(planned: p, whole: whole).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("opens the step").environment(\.brewerDrain, drain)
+                        Button { step = p.step } label: { StepLine(planned: p, whole: whole).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("opens the step").environment(\.brewerDrain, drain).environment(\.machineName, recipe.madeOn?.name)
                         Menu("move or remove", systemImage: "line.3.horizontal") {
                             Button("move up", systemImage: "arrow.up") { move(p.step.id, -1) }.disabled(p.step.id == recipe.steps.first?.id)
                             Button("move down", systemImage: "arrow.down") { move(p.step.id, 1) }.disabled(p.step.id == recipe.steps.last?.id)
@@ -192,6 +193,8 @@ struct RecipeEditor: View {
 extension EnvironmentValues {
     /// How the brewer of the recipe on screen lets go of its water, for the words of its steps.
     @Entry var brewerDrain: Brewer.Drain?
+    /// The machine the recipe on screen was made for, for what is only said about that one.
+    @Entry var machineName: String?
 }
 
 /// One step: how full it is afterwards, what happens, and when.
@@ -203,8 +206,9 @@ struct StepLine: View {
     var isShort = true
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.brewerDrain) private var drain
+    @Environment(\.machineName) private var machine
     var body: some View {
-        let more = RecipeWords.details(planned)
+        let more = RecipeWords.details(planned, on: machine)
         HStack(spacing: 14) {
             if !type.isAccessibilitySize { StepGlass(step: planned.step, level: planned.step.kind == .drawdown ? 0 : planned.to / whole) }
             VStack(alignment: .leading, spacing: 2) {
@@ -254,6 +258,8 @@ struct StepEditor: View {
     var before = 0.0
     var hands: [Step.Action] = [.swirl, .stir, .tap, .other]
     var drain: Brewer.Drain?
+    /// The machine the recipe is made for. A step can say something that only holds there.
+    var machine: String?
     let done: (Step?) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -316,7 +322,7 @@ struct StepEditor: View {
             f.append(.long("how to pour", $step.style))
         }
         if step.kind == .stage { f.append(.long("what to do with the lever", $step.lever)) }
-        return f + [.long("note", $step.note)]
+        return f + [.long("note", $step.note)] + (machine != nil || step.machineNote != nil ? [.long("only on the \(machine ?? "machine it's made for")", $step.machineNote)] : [])
     }
 }
 

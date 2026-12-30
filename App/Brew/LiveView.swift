@@ -404,6 +404,19 @@ extension View {
 
 // MARK: - Espresso
 
+/// What to do with the lever or the machine during this stage, in two small lines under its name.
+private struct StageHow: View {
+    let step: Step, place: Place, width: CGFloat
+    /// Its left edge and its middle, where the name leaves no room below.
+    var x: CGFloat?, y: CGFloat?
+    var body: some View {
+        if let words = LiveWords.how(step) {
+            let u = place.u, x = x ?? place.left + (place.isWide ? 118 * u : 0)
+            Text(words).font(.number(place.small(17))).lineLimit(2).minimumScaleFactor(0.7).frame(width: max(width, 40), height: 46 * u, alignment: y == nil ? .topLeading : .leading).position(x: x + max(width, 40) / 2, y: y ?? place.top + (place.isWide ? 78 : 111) * u)
+        }
+    }
+}
+
 /// The same language with pressure: the block is what you press, and it meets the target that is coming.
 private struct ShotPicture: View {
     let now: Motion.Frame, session: Session, place: Place
@@ -432,9 +445,10 @@ private struct ShotPicture: View {
             if has {
                 big(now.bar, floor).foregroundStyle(.ink)
                 big(now.bar, floor).foregroundStyle(.onWater).mask(block)
-            } else { Text(session.sensor == nil ? "no pressure\nsensor" : "sensor lost").font(.number(34 * u)).at(place.left, floor - 90 * u, u) }
+            } else { Text(session.sensor == nil ? place.isWide ? "no pressure sensor" : "no pressure\nsensor" : "sensor lost").font(.number((place.isWide ? 22 : 34) * u)).at(place.left, floor - (place.isWide ? 18 : 52) * u, u) }
             Text(Say.clock(g.clock)).font(.number(44 * u)).at(place.left, place.top + 34 * u, u)
             if g.moment == .stage, let name = g.step?.name { Text(name).font(.number(place.small(24))).at(place.left + (place.isWide ? 118 * u : 0), place.top + (place.isWide ? 38 : 72) * u, u) }
+            if g.moment == .stage, let s = g.step { StageHow(step: s, place: place, width: place.isWide ? x0 - place.left - 118 * u : place.W * 0.62) }
             if g.moment == .stage, let name = g.next?.step.name { Text("then \(name)").font(.number(place.small(20))).fixedSize().frame(width: 1, height: 1, alignment: .trailing).position(x: place.W - place.left, y: place.top + (place.isWide ? 72 : 36) * u) }
             if let word { Text(word.0).font(.number(40 * u)).foregroundStyle(word.1).fixedSize().frame(width: 1, height: 1, alignment: .trailing).position(x: place.W - place.left, y: place.top + (place.isWide ? max(34 * u, 46) : 88 * u)) }
             Rectangle().fill(.field).frame(width: place.W, height: place.H - floor).position(x: place.W / 2, y: (place.H + floor) / 2)
@@ -507,6 +521,7 @@ private struct CupPicture: View {
             }
             Group {
                 Text(Say.clock(g.clock)).font(.number(56 * u)).at(place.left, place.top + 34 * u, u)
+                if g.moment == .stage, let s = g.step { StageHow(step: s, place: place, width: sx - 40 * u - place.left - 92 * u, x: place.left + 92 * u, y: place.line - 33 * u) }
                 if g.moment == .stage, let name = g.step?.name { Text(name).font(.number(place.small(21))).at(place.left + (place.isWide ? 128 * u : 0), place.top + (place.isWide ? 38 : 74) * u, u) }
             }
             if g.moment == .ready {
@@ -577,7 +592,7 @@ enum LiveWords {
     }
     /// How to pour it.
     static func how(_ s: Step, withFlow: Bool = false) -> String? {
-        let parts = [withFlow ? s.flow.map(flow) : nil, s.style, s.height.map { "\(Say.number($0.low))–\(Say.number($0.high)) cm high" }].compactMap { $0 }
+        let parts = [withFlow ? s.flow.map(flow) : nil, s.style, s.height.map { "\(Say.number($0.low))–\(Say.number($0.high)) cm high" }, s.lever, s.machineNote].compactMap { $0 }
         return parts.isEmpty ? nil : Say.kept(parts.joined(separator: ", "))
     }
 

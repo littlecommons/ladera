@@ -13,6 +13,34 @@
             "format": "date-time",
             "type": "string"
           },
+          "diameter": {
+            "description": "mm. of a basket, paper or screen",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "number"
+          },
+          "doses": {
+            "description": "the coffee a basket is made for",
+            "properties": {
+              "high": {
+                "description": "g",
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              "low": {
+                "description": "g",
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "low",
+              "high"
+            ],
+            "type": "object"
+          },
           "goesWith": {
             "description": "the grinder or brewer it belongs to",
             "items": {
@@ -34,6 +62,12 @@
           },
           "id": {
             "type": "string"
+          },
+          "innerDiameter": {
+            "description": "mm. of the narrower lower part of a step-down basket",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "number"
           },
           "isUsual": {
             "description": "used for every brew with those",
@@ -103,6 +137,13 @@
             },
             "type": "array"
           },
+          "place": {
+            "description": "for a paper or a screen. usual: under for a paper, top for a screen",
+            "enum": [
+              "under",
+              "top"
+            ]
+          },
           "rate": {
             "description": "g/s. beans per second, for a slow feeder",
             "maximum": 100,
@@ -127,12 +168,14 @@
           "use": {
             "enum": [
               "slowFeeder",
-              "tdsMeter",
-              "colorMeter",
+              "basket",
+              "paperFilter",
               "puckScreen",
               "distributor",
               "tamper",
               "kettle",
+              "tdsMeter",
+              "colorMeter",
               "other"
             ]
           }
@@ -156,6 +199,28 @@
               "isLever": {
                 "description": "the pressure is made by hand",
                 "type": "boolean"
+              },
+              "levels": {
+                "description": "its steps of heat, when it can't be set to a number",
+                "items": {
+                  "properties": {
+                    "celsius": {
+                      "description": "°C",
+                      "maximum": 150,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "celsius"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "most": {
                 "description": "ml. the most it can make in one shot",
@@ -215,6 +280,10 @@
                 "type": "boolean"
               },
               "setsTemperature": {
+                "type": "boolean"
+              },
+              "takesKettle": {
+                "description": "the water comes from a kettle",
                 "type": "boolean"
               },
               "takesSensor": {
@@ -425,6 +494,28 @@
                     "description": "the pressure is made by hand",
                     "type": "boolean"
                   },
+                  "levels": {
+                    "description": "its steps of heat, when it can't be set to a number",
+                    "items": {
+                      "properties": {
+                        "celsius": {
+                          "description": "°C",
+                          "maximum": 150,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "celsius"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "most": {
                     "description": "ml. the most it can make in one shot",
                     "maximum": 2000,
@@ -483,6 +574,10 @@
                     "type": "boolean"
                   },
                   "setsTemperature": {
+                    "type": "boolean"
+                  },
+                  "takesKettle": {
+                    "description": "the water comes from a kettle",
                     "type": "boolean"
                   },
                   "takesSensor": {
@@ -1071,12 +1166,35 @@
                 "type": "string"
               },
               "instructions": {
-                "description": "general guidance, including drawdown",
+                "description": "general guidance, including drawdown, that holds on every machine",
                 "type": "string"
               },
               "intent": {
                 "description": "what it should taste like",
                 "type": "string"
+              },
+              "machineNotes": {
+                "description": "what to do before the brew on the brewer or machine in setup, and on no other, one thing each: turn it up to three lights",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "madeFor": {
+                "description": "leave it out. only when machineNotes are for another machine than the one in setup",
+                "properties": {
+                  "id": {
+                    "description": "leave out unless you were given it",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
               },
               "method": {
                 "enum": [
@@ -1116,14 +1234,55 @@
                 "description": "equipment and settings, written out in full",
                 "properties": {
                   "accessories": {
-                    "description": "what else is used. a slow feeder goes in slowFeeding instead",
+                    "description": "what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead",
                     "items": {
                       "properties": {
+                        "diameter": {
+                          "description": "mm. of a basket, paper or screen",
+                          "maximum": 200,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "doses": {
+                          "description": "the coffee a basket is made for",
+                          "properties": {
+                            "high": {
+                              "description": "g",
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "low": {
+                              "description": "g",
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ],
+                          "type": "object"
+                        },
                         "id": {
                           "type": "string"
                         },
+                        "innerDiameter": {
+                          "description": "mm. of the narrower lower part of a step-down basket",
+                          "maximum": 200,
+                          "minimum": 0,
+                          "type": "number"
+                        },
                         "name": {
                           "type": "string"
+                        },
+                        "place": {
+                          "description": "for a paper or a screen. usual: under for a paper, top for a screen",
+                          "enum": [
+                            "under",
+                            "top"
+                          ]
                         },
                         "setting": {
                           "type": "string"
@@ -1131,12 +1290,14 @@
                         "use": {
                           "enum": [
                             "slowFeeder",
-                            "tdsMeter",
-                            "colorMeter",
+                            "basket",
+                            "paperFilter",
                             "puckScreen",
                             "distributor",
                             "tamper",
                             "kettle",
+                            "tdsMeter",
+                            "colorMeter",
                             "other"
                           ]
                         }
@@ -1189,6 +1350,10 @@
                       "name"
                     ],
                     "type": "object"
+                  },
+                  "heatLevel": {
+                    "description": "the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature",
+                    "type": "string"
                   },
                   "preinfusion": {
                     "description": "s. low pressure before the shot, on a machine that can set it. only without steps that say it",
@@ -1433,6 +1598,10 @@
                       "description": "for stage: what to do with the lever",
                       "type": "string"
                     },
+                    "machineNote": {
+                      "description": "only what holds for the machine the recipe is made for. hidden on any other",
+                      "type": "string"
+                    },
                     "name": {
                       "description": "short, lowercase",
                       "type": "string"
@@ -1668,14 +1837,55 @@
             "description": "settings really used",
             "properties": {
               "accessories": {
-                "description": "what else is used. a slow feeder goes in slowFeeding instead",
+                "description": "what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead",
                 "items": {
                   "properties": {
+                    "diameter": {
+                      "description": "mm. of a basket, paper or screen",
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "doses": {
+                      "description": "the coffee a basket is made for",
+                      "properties": {
+                        "high": {
+                          "description": "g",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "low": {
+                          "description": "g",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "low",
+                        "high"
+                      ],
+                      "type": "object"
+                    },
                     "id": {
                       "type": "string"
                     },
+                    "innerDiameter": {
+                      "description": "mm. of the narrower lower part of a step-down basket",
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "number"
+                    },
                     "name": {
                       "type": "string"
+                    },
+                    "place": {
+                      "description": "for a paper or a screen. usual: under for a paper, top for a screen",
+                      "enum": [
+                        "under",
+                        "top"
+                      ]
                     },
                     "setting": {
                       "type": "string"
@@ -1683,12 +1893,14 @@
                     "use": {
                       "enum": [
                         "slowFeeder",
-                        "tdsMeter",
-                        "colorMeter",
+                        "basket",
+                        "paperFilter",
                         "puckScreen",
                         "distributor",
                         "tamper",
                         "kettle",
+                        "tdsMeter",
+                        "colorMeter",
                         "other"
                       ]
                     }
@@ -1741,6 +1953,10 @@
                   "name"
                 ],
                 "type": "object"
+              },
+              "heatLevel": {
+                "description": "the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature",
+                "type": "string"
               },
               "preinfusion": {
                 "description": "s. low pressure before the shot, on a machine that can set it. only without steps that say it",
@@ -2724,12 +2940,35 @@
             "type": "string"
           },
           "instructions": {
-            "description": "general guidance, including drawdown",
+            "description": "general guidance, including drawdown, that holds on every machine",
             "type": "string"
           },
           "intent": {
             "description": "what it should taste like",
             "type": "string"
+          },
+          "machineNotes": {
+            "description": "what to do before the brew on the brewer or machine in setup, and on no other, one thing each: turn it up to three lights",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "madeFor": {
+            "description": "leave it out. only when machineNotes are for another machine than the one in setup",
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
           },
           "method": {
             "enum": [
@@ -2769,14 +3008,55 @@
             "description": "equipment and settings, written out in full",
             "properties": {
               "accessories": {
-                "description": "what else is used. a slow feeder goes in slowFeeding instead",
+                "description": "what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead",
                 "items": {
                   "properties": {
+                    "diameter": {
+                      "description": "mm. of a basket, paper or screen",
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "doses": {
+                      "description": "the coffee a basket is made for",
+                      "properties": {
+                        "high": {
+                          "description": "g",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "low": {
+                          "description": "g",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "low",
+                        "high"
+                      ],
+                      "type": "object"
+                    },
                     "id": {
                       "type": "string"
                     },
+                    "innerDiameter": {
+                      "description": "mm. of the narrower lower part of a step-down basket",
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "number"
+                    },
                     "name": {
                       "type": "string"
+                    },
+                    "place": {
+                      "description": "for a paper or a screen. usual: under for a paper, top for a screen",
+                      "enum": [
+                        "under",
+                        "top"
+                      ]
                     },
                     "setting": {
                       "type": "string"
@@ -2784,12 +3064,14 @@
                     "use": {
                       "enum": [
                         "slowFeeder",
-                        "tdsMeter",
-                        "colorMeter",
+                        "basket",
+                        "paperFilter",
                         "puckScreen",
                         "distributor",
                         "tamper",
                         "kettle",
+                        "tdsMeter",
+                        "colorMeter",
                         "other"
                       ]
                     }
@@ -2842,6 +3124,10 @@
                   "name"
                 ],
                 "type": "object"
+              },
+              "heatLevel": {
+                "description": "the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature",
+                "type": "string"
               },
               "preinfusion": {
                 "description": "s. low pressure before the shot, on a machine that can set it. only without steps that say it",
@@ -3084,6 +3370,10 @@
                 },
                 "lever": {
                   "description": "for stage: what to do with the lever",
+                  "type": "string"
+                },
+                "machineNote": {
+                  "description": "only what holds for the machine the recipe is made for. hidden on any other",
                   "type": "string"
                 },
                 "name": {
@@ -3333,6 +3623,13 @@
           "id": {
             "type": "string"
           },
+          "machineNotes": {
+            "description": "what to do on its machine before the brew, when that differs",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "name": {
             "description": "short. leave out when the day or the coffee says enough",
             "type": "string"
@@ -3507,6 +3804,10 @@
                   "description": "for stage: what to do with the lever",
                   "type": "string"
                 },
+                "machineNote": {
+                  "description": "only what holds for the machine the recipe is made for. hidden on any other",
+                  "type": "string"
+                },
                 "name": {
                   "description": "short, lowercase",
                   "type": "string"
@@ -3603,14 +3904,55 @@
             "description": "only what is different, such as the grind",
             "properties": {
               "accessories": {
-                "description": "what else is used. a slow feeder goes in slowFeeding instead",
+                "description": "what else is used, also the basket, paper under or on top of the coffee, and screens. a slow feeder goes in slowFeeding instead",
                 "items": {
                   "properties": {
+                    "diameter": {
+                      "description": "mm. of a basket, paper or screen",
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "doses": {
+                      "description": "the coffee a basket is made for",
+                      "properties": {
+                        "high": {
+                          "description": "g",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "low": {
+                          "description": "g",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "low",
+                        "high"
+                      ],
+                      "type": "object"
+                    },
                     "id": {
                       "type": "string"
                     },
+                    "innerDiameter": {
+                      "description": "mm. of the narrower lower part of a step-down basket",
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "number"
+                    },
                     "name": {
                       "type": "string"
+                    },
+                    "place": {
+                      "description": "for a paper or a screen. usual: under for a paper, top for a screen",
+                      "enum": [
+                        "under",
+                        "top"
+                      ]
                     },
                     "setting": {
                       "type": "string"
@@ -3618,12 +3960,14 @@
                     "use": {
                       "enum": [
                         "slowFeeder",
-                        "tdsMeter",
-                        "colorMeter",
+                        "basket",
+                        "paperFilter",
                         "puckScreen",
                         "distributor",
                         "tamper",
                         "kettle",
+                        "tdsMeter",
+                        "colorMeter",
                         "other"
                       ]
                     }
@@ -3676,6 +4020,10 @@
                   "name"
                 ],
                 "type": "object"
+              },
+              "heatLevel": {
+                "description": "the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature",
+                "type": "string"
               },
               "preinfusion": {
                 "description": "s. low pressure before the shot, on a machine that can set it. only without steps that say it",
@@ -3905,6 +4253,10 @@
                 },
                 "lever": {
                   "description": "for stage: what to do with the lever",
+                  "type": "string"
+                },
+                "machineNote": {
+                  "description": "only what holds for the machine the recipe is made for. hidden on any other",
                   "type": "string"
                 },
                 "name": {
