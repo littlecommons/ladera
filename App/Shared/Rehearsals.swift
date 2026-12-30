@@ -113,6 +113,11 @@ nonisolated enum Rehearsals {
             var all = library.parcel.recipes; if let c = classic(library) { all[n < all.count ? n : 0] = c }
             var plan = BrewPlan(recipe: all.indices.contains(n) ? all[n] : nil, in: library); plan.source = has("-clock") ? .clock : .simulated
             if !all.indices.contains(n), let m = value("-method").flatMap(BrewMethod.init(rawValue:)) { plan.method = m }
+            // One of the listed machines or brewers, with the first grinder.
+            if let i = value("-with").flatMap({ name in (Preset.machines + Preset.brewers).first { $0.name == name.replacing("_", with: " ") } })?.item as? Brewer {
+                if library.brewer(i.id) == nil { await library.save(i) }
+                plan.brewer = i.id; plan.grinder = library.parcel.grinders.first?.id
+            }
             if let r = value("-ratio").flatMap(Double.init) { plan.recipe = nil; plan.variation = nil; plan.ratio = r; plan.dose = plan.dose ?? 15 }
             if has("-variation"), let v = library.parcel.variations.first, let base = library.recipe(v.base.id) { let how = plan.source; plan = BrewPlan(recipe: base, variation: v, in: library); plan.source = how; plan.coffee = library.coffee(v.coffee?.id)?.id }
             navigator.brew(plan)

@@ -48,12 +48,24 @@ struct EquipmentScreen: View {
     }
 }
 
+/// A picture beside some words, or above them when the words are very large.
+struct BesidePicture<Words: View>: View {
+    let item: any Item, size: CGFloat
+    @ViewBuilder let words: () -> Words
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))
+        layout { ThingPicture(item: item, size: size); words() }
+    }
+}
+
 struct ThingRow: View {
     let item: any Item
     var body: some View {
         HStack(spacing: 16) {
-            ThingPicture(item: item, size: DrawingStyle.row)
-            VStack(alignment: .leading, spacing: 3) { Text(item.title).font(.serif(.headline)); let l = ThingWords.line(item); if !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.quiet) } }.multilineTextAlignment(.leading)
+            BesidePicture(item: item, size: DrawingStyle.row) {
+                VStack(alignment: .leading, spacing: 3) { Text(item.title).font(.serif(.headline)); let l = ThingWords.line(item); if !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.quiet) } }.multilineTextAlignment(.leading)
+            }
             Spacer(minLength: 0); Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.quiet).accessibilityHidden(true)
         }
         .padding(.horizontal, 18).padding(.vertical, 13).frame(minHeight: 68).block().contentShape(.rect(cornerRadius: 22)).opacity(item.isArchived ? 0.55 : 1)
@@ -130,8 +142,9 @@ struct AddEquipment: View {
             if let mine { if only != nil, !mine.isArchived { made(mine.id); dismiss() } else { editing = EditedThing(item: mine) } } else { editing = EditedThing(item: p.item) }
         } label: {
             HStack(spacing: 16) {
-                ThingPicture(item: mine ?? p.item, size: DrawingStyle.pick)
-                VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.serif(.headline)); let l = ThingWords.line(p.item); if !l.isEmpty { Text(l).font(.footnote).foregroundStyle(.quiet) } }.multilineTextAlignment(.leading)
+                BesidePicture(item: mine ?? p.item, size: DrawingStyle.pick) {
+                    VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.serif(.headline)); let l = ThingWords.line(p.item); if !l.isEmpty { Text(l).font(.footnote).foregroundStyle(.quiet) } }.multilineTextAlignment(.leading)
+                }
                 Spacer(minLength: 0); Image(systemName: mine == nil ? "plus" : "checkmark").font(.body.weight(.semibold)).foregroundStyle(mine == nil ? Theme.ink : Theme.water).accessibilityLabel(mine == nil ? "add" : "you have it")
             }
             .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 60).block().contentShape(.rect(cornerRadius: 22))
@@ -169,11 +182,11 @@ private struct EditSheet<Fields: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 14) {
-                      HStack(spacing: 18) {
-                          ThingPicture(item: item, size: DrawingStyle.page, fresh: fresh)
-                          HeadlineField("name", text: $name, style: .title)
-                      }
-                      if let pictures { PhotoChoice(pictures: pictures, fresh: $fresh) }
+                        HStack(spacing: 18) {
+                            ThingPicture(item: item, size: DrawingStyle.page, fresh: fresh)
+                            HeadlineField("name", text: $name, style: .title)
+                        }
+                        if let pictures { PhotoChoice(pictures: pictures, fresh: $fresh) }
                     }
                     .padding(20).block()
                     fields()

@@ -38,7 +38,7 @@ struct PhotoChoice: View {
                     Button("photos", systemImage: "photo.on.rectangle") { usesPhotos = true }
                 } label: { Label(has ? "another photo" : "use your own photo", systemImage: "camera") }
                     .menuStyle(.button).buttonStyle(ChipButton(rest: Theme.paper)).disabled(isWorking)
-                if has { Button("back to the drawing") { withAnimation(.snappy) { pictures = nil; fresh = [:] } }.buttonStyle(ChipButton(rest: Theme.paper)) }
+                if has { Button("use the drawing") { withAnimation(.snappy) { pictures = nil; fresh = [:] } }.buttonStyle(ChipButton(rest: Theme.paper)) }
                 if isWorking { ProgressView().frame(minHeight: 44) }
             }
             if hasFailed { Text("that photo couldn't be read. try another one.").font(.footnote).foregroundStyle(.alert) }
