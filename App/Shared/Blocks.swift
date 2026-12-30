@@ -75,13 +75,16 @@ struct NumberDial: View {
     var isWide = false
     /// The one number the page is about.
     var isMain = false
+    /// Written large before the number, such as the "1:" of a ratio.
+    var lead = ""
     @State private var text = ""
     @FocusState private var isTyping: Bool
     @ScaledMetric(relativeTo: .title) private var size = 34.0
 
     var body: some View {
         Dial(name: [name, aside].compactMap { $0 }.joined(separator: " "), tone: tone, isWide: isWide || isMain) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: lead.isEmpty ? 4 : 1) {
+                if !lead.isEmpty, value != nil || isTyping { Text(lead).font(.number(size * (isWide ? 1.1 : 1))).accessibilityHidden(true) }
                 TextField("", text: $text, prompt: Text("–").foregroundStyle(tone.label.opacity(0.7))).keyboardType(.numbersAndPunctuation).submitLabel(.done).focused($isTyping)
                     .font(.number(isMain ? min(size * 1.75, 96) * min(1, 2.4 / width) : size * (isWide ? 1.1 : min(1, 1.9 / width)))).fixedSize().accessibilityLabel(unit.isEmpty ? name : "\(name), \(unit)")
                 if !unit.isEmpty { Text(unit).font(.subheadline).foregroundStyle(tone.label) }
@@ -447,21 +450,58 @@ private struct Named: ViewModifier {
 
 // MARK: - Equipment
 
-/// A burr, a dripper and a drop, drawn as simply as the hill.
-struct EquipmentShape: Shape {
-    let kind: ItemKind
-    nonisolated func path(in r: CGRect) -> Path {
+/// A burr, a dripper, a drop and the rest, drawn as simply as the hill.
+nonisolated struct EquipmentShape: Shape {
+    enum Thing { case grinder, brewer, machine, water, feeder, meter, screen, tamper, kettle, cup, server, other }
+    let thing: Thing
+    init(_ thing: Thing) { self.thing = thing }
+    init(kind: ItemKind) { switch kind { case .grinder: thing = .grinder; case .brewer: thing = .brewer; case .accessory: thing = .feeder; case .vessel: thing = .server; default: thing = .water } }
+    init(_ item: any Item) {
+        if let b = item as? Brewer { self.init(b.isMachine ? .machine : .brewer) }
+        else if let a = item as? Accessory { self.init(Self.thing(a.use)) }
+        else if let v = item as? Vessel { let t: Thing = switch v.use { case .cup: .cup; case .server: .server; case .brewer: .brewer; case .portafilter: .tamper; case .other: .other }; self.init(t) }
+        else { self.init(kind: type(of: item).kind) }
+    }
+    static func thing(_ u: Accessory.Use) -> Thing { switch u { case .slowFeeder: .feeder; case .tdsMeter, .colorMeter: .meter; case .puckScreen, .distributor: .screen; case .tamper: .tamper; case .kettle: .kettle; case .other: .other } }
+
+    func path(in r: CGRect) -> Path {
         let s = min(r.width, r.height), o = CGPoint(x: r.midX - s / 2, y: r.midY - s / 2)
         func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: o.x + x * s, y: o.y + y * s) }
+        func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CGRect { CGRect(origin: at(x, y), size: CGSize(width: w * s, height: h * s)) }
+        func round(_ p: inout Path, _ b: CGRect, _ c: Double) { p.addRoundedRect(in: b, cornerSize: CGSize(width: s * c, height: s * c)) }
+        /// A disc with holes around its middle.
+        func disc(_ p: inout Path, _ n: Int, _ far: Double, _ hole: Double) {
+            p.addEllipse(in: box(0.03, 0.03, 0.94, 0.94)); p.addEllipse(in: box(0.5 - hole / 2, 0.5 - hole / 2, hole, hole))
+            for i in 0..<n { let a = Double(i) / Double(n) * 2 * .pi; p.addEllipse(in: box(0.5 + far * cos(a) - hole / 2, 0.5 + far * sin(a) - hole / 2, hole, hole)) }
+        }
         return Path { p in
-            switch kind {
+            switch thing {
             case .grinder:
                 for i in 0..<24 { let a = Double(i) / 24 * 2 * .pi, d = i.isMultiple(of: 2) ? 0.5 : 0.39; let q = at(0.5 + d * cos(a), 0.5 + d * sin(a)); if i == 0 { p.move(to: q) } else { p.addLine(to: q) } }
-                p.closeSubpath(); p.addEllipse(in: CGRect(origin: at(0.33, 0.33), size: CGSize(width: s * 0.34, height: s * 0.34)))
+                p.closeSubpath(); p.addEllipse(in: box(0.33, 0.33, 0.34, 0.34))
             case .brewer:
                 p.move(to: at(0.02, 0.1)); p.addLine(to: at(0.98, 0.1)); p.addLine(to: at(0.62, 0.72)); p.addLine(to: at(0.38, 0.72)); p.closeSubpath()
-                p.addRoundedRect(in: CGRect(origin: at(0.16, 0.8), size: CGSize(width: s * 0.68, height: s * 0.11)), cornerSize: CGSize(width: s * 0.05, height: s * 0.05))
-            default:
+                round(&p, box(0.16, 0.8, 0.68, 0.11), 0.05)
+            case .machine:
+                round(&p, box(0.04, 0.06, 0.92, 0.3), 0.07); p.addRect(box(0.34, 0.4, 0.27, 0.09)); p.addRect(box(0.62, 0.42, 0.34, 0.05))
+                round(&p, box(0.37, 0.58, 0.26, 0.2), 0.06); round(&p, box(0.04, 0.84, 0.92, 0.1), 0.04)
+            case .feeder: disc(&p, 6, 0.31, 0.15)
+            case .screen: disc(&p, 10, 0.32, 0.09); for i in 0..<5 { let a = Double(i) / 5 * 2 * .pi; p.addEllipse(in: box(0.5 + 0.16 * cos(a) - 0.045, 0.5 + 0.16 * sin(a) - 0.045, 0.09, 0.09)) }
+            case .meter: round(&p, box(0.2, 0.03, 0.6, 0.94), 0.14); p.addEllipse(in: box(0.34, 0.14, 0.32, 0.32)); round(&p, box(0.32, 0.6, 0.36, 0.2), 0.05)
+            case .tamper: round(&p, box(0.34, 0.04, 0.32, 0.34), 0.14); p.addRect(box(0.43, 0.42, 0.14, 0.22)); round(&p, box(0.12, 0.68, 0.76, 0.24), 0.05)
+            case .kettle:
+                p.move(to: at(0.38, 0.24)); p.addLine(to: at(0.78, 0.24)); p.addLine(to: at(0.94, 0.92)); p.addLine(to: at(0.3, 0.92)); p.closeSubpath()
+                p.move(to: at(0.02, 0.2)); p.addLine(to: at(0.12, 0.2)); p.addLine(to: at(0.2, 0.62)); p.addLine(to: at(0.31, 0.68)); p.addLine(to: at(0.29, 0.79)); p.addLine(to: at(0.12, 0.7)); p.closeSubpath()
+                round(&p, box(0.5, 0.08, 0.16, 0.11), 0.04)
+            case .cup:
+                p.move(to: at(0.05, 0.22)); p.addLine(to: at(0.73, 0.22)); p.addLine(to: at(0.67, 0.64)); p.addQuadCurve(to: at(0.5, 0.8), control: at(0.64, 0.8)); p.addLine(to: at(0.28, 0.8)); p.addQuadCurve(to: at(0.11, 0.64), control: at(0.14, 0.8)); p.closeSubpath()
+                p.addArc(center: at(0.75, 0.43), radius: s * 0.19, startAngle: .degrees(-78), endAngle: .degrees(100), clockwise: false); p.addArc(center: at(0.75, 0.43), radius: s * 0.1, startAngle: .degrees(100), endAngle: .degrees(-78), clockwise: true); p.closeSubpath()
+                round(&p, box(0.05, 0.87, 0.7, 0.07), 0.03)
+            case .server:
+                p.move(to: at(0.34, 0.06)); p.addLine(to: at(0.66, 0.06)); p.addLine(to: at(0.64, 0.3)); p.addQuadCurve(to: at(0.92, 0.72), control: at(0.9, 0.44)); p.addQuadCurve(to: at(0.78, 0.94), control: at(0.93, 0.94))
+                p.addLine(to: at(0.22, 0.94)); p.addQuadCurve(to: at(0.08, 0.72), control: at(0.07, 0.94)); p.addQuadCurve(to: at(0.36, 0.3), control: at(0.1, 0.44)); p.closeSubpath()
+            case .other: p.addEllipse(in: box(0.06, 0.06, 0.88, 0.88)); p.addEllipse(in: box(0.3, 0.3, 0.4, 0.4))
+            case .water:
                 p.move(to: at(0.5, 0.02)); p.addCurve(to: at(0.84, 0.64), control1: at(0.6, 0.26), control2: at(0.84, 0.44))
                 p.addArc(center: at(0.5, 0.64), radius: s * 0.34, startAngle: .zero, endAngle: .degrees(180), clockwise: false)
                 p.addCurve(to: at(0.5, 0.02), control1: at(0.16, 0.44), control2: at(0.4, 0.26)); p.closeSubpath()
@@ -476,11 +516,14 @@ private struct EquipmentTile: View {
     @Binding var selection: UUID?
     /// What belongs to it for this brew, such as the filter.
     var detail: String?
+    /// Machines for espresso, brewers for the rest. Nil offers both.
+    var isShot: Bool?
     var isWide = false
     @Environment(Library.self) private var library
     @State private var isAdding = false
     var body: some View {
-        let items = library.parcel[kind].filter { !$0.isArchived || $0.id == selection }, chosen = items.first { $0.id == selection }
+        let items = library.parcel[kind].filter { i in !i.isArchived && (isShot == nil || (i as? Brewer).map { $0.use == .other || $0.isMachine == isShot } ?? true) || i.id == selection }, chosen = items.first { $0.id == selection }
+        let word = kind == .brewer && isShot == true ? "machine" : kind.rawValue, shape = chosen.map { EquipmentShape($0) } ?? EquipmentShape(kind == .brewer && isShot == true ? .machine : EquipmentShape(kind: kind).thing)
         Menu {
             ForEach(items, id: \.id) { i in Button { selection = i.id } label: { if i.id == selection { Label(i.title, systemImage: "checkmark") } else { Text(i.title) } } }
             Divider()
@@ -489,9 +532,9 @@ private struct EquipmentTile: View {
         } label: {
             let layout = isWide ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             layout {
-                Group { if chosen != nil { EquipmentShape(kind: kind).fill(.water, style: FillStyle(eoFill: true)) } else { EquipmentShape(kind: kind).stroke(Theme.quiet, lineWidth: 1.5) } }.frame(width: 30, height: 30).accessibilityHidden(true)
+                Group { if chosen != nil { shape.fill(.water, style: FillStyle(eoFill: true)) } else { shape.stroke(Theme.quiet, lineWidth: 1.5) } }.frame(width: 30, height: 30).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(chosen?.title ?? kind.rawValue).font(.subheadline.weight(chosen == nil ? .regular : .semibold)).foregroundStyle(chosen == nil ? Theme.quiet : Theme.ink)
+                    Text(chosen?.title ?? word).font(.subheadline.weight(chosen == nil ? .regular : .semibold)).foregroundStyle(chosen == nil ? Theme.quiet : Theme.ink)
                     if let detail { Text(detail).font(.footnote).foregroundStyle(.quiet) }
                 }
                 .multilineTextAlignment(.leading)
@@ -503,8 +546,8 @@ private struct EquipmentTile: View {
             .contentShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(kind.rawValue).accessibilityValue([chosen?.title ?? "not chosen", detail].compactMap { $0 }.joined(separator: ", "))
-        .sheet(isPresented: $isAdding) { EquipmentEditor(kind: kind) { selection = $0 } }
+        .accessibilityLabel(word).accessibilityValue([chosen?.title ?? "not chosen", detail].compactMap { $0 }.joined(separator: ", "))
+        .sheet(isPresented: $isAdding) { AddEquipment(only: kind == .grinder ? .grinder : kind == .water ? .water : isShot == true ? .machine : isShot == false ? .brewer : nil) { selection = $0 } }
     }
 }
 
@@ -520,7 +563,7 @@ struct EquipmentBlock: View {
             VStack(alignment: .leading, spacing: 8) {
                 DialRow { isLarge in
                     EquipmentTile(kind: .grinder, selection: choices.pickGrinder, detail: ofGrinder.isEmpty ? nil : ofGrinder, isWide: isLarge)
-                    EquipmentTile(kind: .brewer, selection: choices.pickBrewer, detail: s.filter, isWide: isLarge)
+                    EquipmentTile(kind: .brewer, selection: choices.pickBrewer, detail: choices.isShot == true ? choices.library.brewer(choices.brewer.wrappedValue)?.basket : s.filter, isShot: choices.isShot, isWide: isLarge)
                     EquipmentTile(kind: .water, selection: choices.pickWater, isWide: isLarge)
                 }
                 if isOpen { SetupDetails(setup: choices.setup, grinder: g).transition(.opacity) }
@@ -557,16 +600,51 @@ private struct SetupDetails: View {
 struct SetupChoices {
     let setup: Binding<Setup>, grinder: Binding<UUID?>, brewer: Binding<UUID?>, water: Binding<UUID?>
     let library: Library
+    /// Accessories that are always used come along. A recipe only names what is written into it.
+    var isForBrew = false
+    /// Only espresso machines are offered for espresso, and only brewers for the rest.
+    var isShot: Bool?
+    private func swap(_ old: UUID?, _ new: UUID?, in s: inout Setup) {
+        guard isForBrew, old != new else { return }
+        if let old { s.removeUsual(of: old, from: library.parcel.accessories) }
+        if let new { s.addUsual([new], from: library.parcel.accessories) }
+    }
     var pickGrinder: Binding<UUID?> { Binding(get: { grinder.wrappedValue }, set: { id in
-        let g = library.grinder(id); grinder.wrappedValue = id
-        var s = setup.wrappedValue; s.grinder = g.map { Link(id: $0.id, name: $0.name) }; s.burrs = g?.burrs
+        let g = library.grinder(id), old = grinder.wrappedValue; grinder.wrappedValue = id
+        var s = setup.wrappedValue; swap(old, id, in: &s); s.grinder = g.map { Link(id: $0.id, name: $0.name) }; s.burrs = g?.burrs
         if g?.adjustableSpeed != true { s.speed = nil }
         setup.wrappedValue = s
     }) }
     var pickBrewer: Binding<UUID?> { Binding(get: { brewer.wrappedValue }, set: { id in
-        let b = library.brewer(id); brewer.wrappedValue = id
-        var s = setup.wrappedValue; s.brewer = b.map { Link(id: $0.id, name: $0.name) }; if let f = b?.filter { s.filter = f }
+        let b = library.brewer(id), old = brewer.wrappedValue; brewer.wrappedValue = id
+        var s = setup.wrappedValue; swap(old, id, in: &s); s.brewer = b.map { Link(id: $0.id, name: $0.name) }; if let f = b?.filter { s.filter = f }
         setup.wrappedValue = s
     }) }
     var pickWater: Binding<UUID?> { Binding(get: { water.wrappedValue }, set: { id in water.wrappedValue = id; setup.wrappedValue.water = library.water(id).map { Link(id: $0.id, name: $0.name) } }) }
+}
+
+/// Accessories of this brew, one touch each. What always goes with the grinder or the machine is on already.
+struct AlsoUsed: View {
+    @Binding var setup: Setup
+    @Environment(Library.self) private var library
+    @State private var isAdding = false
+    var body: some View {
+        let mine = library.parcel.accessories.filter { a in a.isForBrewing && (!a.isArchived && (a.goesWith.isEmpty || a.goesWith.contains { $0.id == setup.grinder?.id || $0.id == setup.brewer?.id }) || setup.uses(a)) }
+        // Used once and deleted since.
+        let gone = setup.accessories.filter { u in !mine.contains { $0.id == u.id } }
+        if !library.parcel.accessories.filter({ $0.isForBrewing && !$0.isArchived }).isEmpty || !gone.isEmpty {
+            Block("also used") {
+                FlowRow {
+                    ForEach(mine) { a in
+                        let isOn = setup.uses(a), s = a.use == .slowFeeder ? setup.slowFeeding?.setting : a.setting
+                        Button([a.name, isOn ? s : nil].compactMap { $0 }.joined(separator: ", ")) { withAnimation(.snappy) { if isOn { setup.remove(a) } else { setup.add(a) } } }
+                            .buttonStyle(ChipButton(isOn: isOn, rest: Theme.block)).accessibilityAddTraits(isOn ? .isSelected : [])
+                    }
+                    ForEach(gone, id: \.self) { u in Button(u.words) { withAnimation(.snappy) { setup.accessories.removeAll { $0 == u } } }.buttonStyle(ChipButton(isOn: true, rest: Theme.block)) }
+                    Button { isAdding = true } label: { Label("another", systemImage: "plus") }.buttonStyle(WaitingChip()).accessibilityLabel("add an accessory")
+                }
+            }
+            .sheet(isPresented: $isAdding) { AddEquipment(only: .accessory) { id in if let a = library.accessory(id), a.isForBrewing { setup.add(a) } } }
+        }
+    }
 }

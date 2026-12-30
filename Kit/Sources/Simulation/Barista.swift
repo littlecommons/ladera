@@ -28,14 +28,16 @@ public struct Barista: Sendable {
     public private(set) var beverage = 0.0
     public private(set) var bar = 0.0
     private var flow = 0.0, wobble = 0.0, lifted = 0.0, seed: UInt64
-    private var movedAt = -1.0, seenMoment: BrewRun.Guide.Moment?, pourTime = 0.0, reacting = 0.0, lastPourEnd: Double?
+    private var movedAt = -1.0, seenMoment: BrewRun.Guide.Moment?, pourTime = 0.0, reacting = 0.0, lastPourEnd: Double?, reachedAt: Double?
 
     public init(habits: Habits = Habits(), vessel: Double = 412.6, seed: UInt64 = 7) { self.habits = habits; self.vessel = vessel; self.seed = seed | 1 }
 
     private mutating func random() -> Double { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return Double(seed % 100_000) / 100_000 }
 
     /// Moves the world on by `dt` seconds and returns grams on the scale and bar at the sensor.
-    public mutating func live(_ guide: BrewRun.Guide, method: BrewMethod, dt: Double) -> (grams: Double, bar: Double) {
+    public mutating func live(_ guide: BrewRun.Guide, method: BrewMethod, dt: Double, waitsForStart: Bool = false) -> (grams: Double, bar: Double) {
+        // When the start is a touch, nobody pours before it.
+        if waitsForStart, guide.moment == .ready { return (vessel + water + beverage + (random() - 0.5) * 0.06, 0) }
         if guide.moment != seenMoment { seenMoment = guide.moment; reacting = 0 } else { reacting += dt }
         wobble += (random() - 0.5) * habits.wobble - wobble * 1.6 * dt
         return method.weighsBeverage ? shot(guide, dt) : pour(guide, dt)
@@ -50,6 +52,8 @@ public struct Barista: Sendable {
             if habits.drifts, let i = g.index, i > 0 { let into = (g.progress ?? 0); if i == 3, into > 0.3, into < 0.62 { hand *= 1.5 }; if i == 5, into > 0.2, into < 0.5 { hand *= 0.6 } }
             wanted = (g.flowTarget?.target ?? 5) * hand + wobble
         }
+        // Without a recipe it pours in turns until the weight aimed for.
+        if g.moment == .free, water + flow * 0.42 < g.target ?? 240, g.clock.truncatingRemainder(dividingBy: 40) < 14 { wanted = 5 + wobble }
         flow += (wanted - flow) * min(dt * 5.5, 1)
         if wanted == 0, flow < 0.08 { flow = 0 }
         water += max(flow, 0) * dt
@@ -58,7 +62,7 @@ public struct Barista: Sendable {
         var pull = 0.0
         if g.moment == .handsOn { pull = -(140 + 60 * sin(g.clock * 7)) * min(reacting * 5, 1); let left = g.left ?? 3.4 - reacting; if left < 0.35 { pull *= max(left, 0) / 0.35 } }
         if let at = habits.liftsAt, g.clock > at, g.clock < at + 2.2 { pull = -190 }
-        if g.moment == .drawdown, let end = lastPourEnd, g.clock > end + habits.drains { pull = -(vessel * 0.32 + 40) }
+        if g.moment == .drawdown || g.moment == .free && water > (g.target ?? 240) - 4, let end = lastPourEnd, g.clock > end + habits.drains { pull = -(vessel * 0.32 + 40) }
         lifted += (pull - lifted) * min(dt * 16, 1)
         if abs(lifted) < 0.05 { lifted = 0 }
         return (vessel + water + lifted + (random() - 0.5) * 0.08, 0)
@@ -68,11 +72,14 @@ public struct Barista: Sendable {
         var wanted = 0.0
         if g.moment == .ready { wanted = reacting > 1.2 ? 1.2 : 0 }
         if g.moment == .stage || g.moment == .free { wanted = (g.pressureTarget ?? 6) * habits.hand + wobble * 0.5; if habits.drifts, g.clock > 22, g.clock < 26 { wanted += 1 } }
+        if g.hasReached { wanted = 0; reachedAt = reachedAt ?? g.clock }
         bar += (max(wanted, 0) - bar) * min(dt * 3, 1)
         if bar < 0.01 { bar = 0 }
         let out = g.clock < 9 ? 0 : bar * 0.33 * min((g.clock - 9) / 10, 1)
         flow += (out - flow) * min(dt * 2, 1); beverage += flow * dt
-        return (vessel + beverage + (random() - 0.5) * 0.06, bar)
+        // Without a recipe the cup is taken away once it has stopped dripping.
+        let isTaken = reachedAt.map { g.clock > $0 + 8 } ?? false
+        return (isTaken ? 0 : vessel + beverage + (random() - 0.5) * 0.06, bar)
     }
 }
 
@@ -101,10 +108,10 @@ public enum Rehearsal {
     }
 
     /// `disturb` may drop readings (return nil) or press buttons on the run.
-    public static func perform(_ recipe: Recipe?, method: BrewMethod? = nil, habits: Barista.Habits = .init(), scale: Bool = true, sensor: Bool? = nil, limit: Double = 400, seed: UInt64 = 7,
+    public static func perform(_ recipe: Recipe?, method: BrewMethod? = nil, habits: Barista.Habits = .init(), scale: Bool = true, sensor: Bool? = nil, limit: Double = 400, seed: UInt64 = 7, auto: Automatic = .all, aim: Double? = nil, waitsForStart: Bool = false,
                                disturb: (inout BrewRun, Double, Double) -> Double? = { _, _, g in g }) -> Result {
         let how = method ?? recipe?.method ?? .pourOver
-        var run = BrewRun(recipe: recipe, method: how, usesScale: scale, usesPressure: sensor ?? how.weighsBeverage)
+        var run = BrewRun(recipe: recipe, method: how, usesScale: scale, usesPressure: sensor ?? how.weighsBeverage, auto: auto, aim: aim)
         var barista = Barista(habits: habits, vessel: how.weighsBeverage ? 186.4 : 412.6, seed: seed)
         var cues: [(Double, Cue)] = [], guides: [BrewRun.Guide] = [], lines: [BrewLine] = []
         var scaleAdapter = BookooScaleAdapter(isUltra: true), pressureAdapter = BookooPressureAdapter()
@@ -112,7 +119,7 @@ public enum Rehearsal {
         let base = 500_000.0, dt = 0.1
         for i in 0..<Int(limit / dt) {
             let t = base + Double(i) * dt
-            let world = barista.live(run.guide, method: how, dt: dt)
+            let world = barista.live(run.guide, method: how, dt: dt, waitsForStart: waitsForStart)
             if i == 10 { run.getReady(at: t); if !scale { run.start(at: t) } }
             if scale, let grams = disturb(&run, t, world.grams) {
                 for r in scaleAdapter.receive(Packets.scale(grams: grams, seconds: Double(i) * dt), at: t) { if case .weight(let g, let f, let d) = r { run.weight(g, flow: f, deviceTime: d, at: t) } }

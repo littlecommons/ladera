@@ -1,3 +1,4 @@
+import Brewing
 import Exchange
 import Model
 import OSLog
@@ -48,6 +49,9 @@ import SwiftUI
         var p = Parcel(), bad = 0
         func read<T: Item>(_ type: T.Type) async throws -> [T] { let r = try await store.all(type); bad += r.unreadable; return r.items }
         p.coffees = try await read(Coffee.self).sorted { $0.created > $1.created }
+        p.variations = try await read(Variation.self).sorted { ($0.number ?? .max, $0.created) < ($1.number ?? .max, $1.created) }
+        p.accessories = try await read(Accessory.self).sorted { $0.name < $1.name }
+        p.vessels = try await read(Vessel.self).sorted { $0.name < $1.name }
         p.recipes = try await read(Recipe.self).sorted { ($0.name.lowercased(), $0.version) < ($1.name.lowercased(), $1.version) }
         p.brews = try await read(Brew.self).sorted { $0.started > $1.started }
         p.grinders = try await read(Grinder.self).sorted { $0.name < $1.name }
@@ -117,6 +121,9 @@ import SwiftUI
     func brew(_ id: UUID?) -> Brew? { id.flatMap { id in parcel.brews.first { $0.id == id } } }
     func grinder(_ id: UUID?) -> Grinder? { id.flatMap { id in parcel.grinders.first { $0.id == id } } }
     func brewer(_ id: UUID?) -> Brewer? { id.flatMap { id in parcel.brewers.first { $0.id == id } } }
+    func variation(_ id: UUID?) -> Variation? { id.flatMap { id in parcel.variations.first { $0.id == id } } }
+    func accessory(_ id: UUID?) -> Accessory? { id.flatMap { id in parcel.accessories.first { $0.id == id } } }
+    func vessel(_ id: UUID?) -> Vessel? { id.flatMap { id in parcel.vessels.first { $0.id == id } } }
     func water(_ id: UUID?) -> Water? { id.flatMap { id in parcel.waters.first { $0.id == id } } }
 
     func recording(_ brew: UUID) async -> Recording? { try? await store?.recording(for: brew) }
@@ -135,8 +142,13 @@ import SwiftUI
     /// What some brews and recipes were made with: the coffee, the recipe and the equipment, as they are now.
     func related(to items: [any Item]) -> [any Item] {
         let brews = items.compactMap { $0 as? Brew }, known = Set(items.map(\.id))
-        let recipes = brews.compactMap { b in recipe(b.recipe?.id) ?? b.recipe }, all = items.compactMap { $0 as? Recipe } + recipes
-        var out: [any Item] = recipes
+        // A variation says nothing without its recipe.
+        let varied = brews.compactMap { variation($0.variation?.id) } + items.compactMap { $0 as? Variation }
+        let recipes = brews.compactMap { b in recipe(b.recipe?.id) ?? b.recipe } + varied.compactMap { recipe($0.base.id) }, all = items.compactMap { $0 as? Recipe } + recipes
+        var out: [any Item] = recipes; out += varied as [any Item]
+        out += varied.compactMap { coffee($0.coffee?.id) } as [any Item]
+        out += (brews.flatMap { $0.setup.accessories.map(\.id) + [$0.tdsMeter?.id] } + all.flatMap { $0.setup.accessories.map(\.id) }).compactMap { accessory($0) } as [any Item]
+        out += brews.compactMap { vessel($0.cupWeight?.vessel?.id) } as [any Item]
         out += (brews.map { $0.coffee?.id } + items.map { ($0 as? Recipe)?.coffee?.id }).compactMap { coffee($0) } as [any Item]
         out += (brews.map { $0.grinder?.id } + all.map { $0.setup.grinder?.id }).compactMap { grinder($0) } as [any Item]
         out += (brews.map { $0.brewer?.id } + all.map { $0.setup.brewer?.id }).compactMap { brewer($0) } as [any Item]
@@ -185,6 +197,12 @@ import SwiftUI
     /// The graph while brewing: off at first with a recipe, whose picture says it all, and on without one.
     var showsGraph: Bool { didSet { keep(showsGraph, "showsGraph") } }
     var showsGraphFreely: Bool { didSet { keep(showsGraphFreely, "showsGraphFreely") } }
+    /// What the app does by itself while brewing. All of it is off until someone wants it, for each of the two ways to brew.
+    var autoPour: Automatic { didSet { keep(try? JSONEncoder().encode(autoPour), "autoPour") } }
+    var autoShot: Automatic { didSet { keep(try? JSONEncoder().encode(autoShot), "autoShot") } }
+    /// Before these switches the app did all three by itself. Whoever was used to that is asked once.
+    var hasChosenAutomatic: Bool { didSet { keep(hasChosenAutomatic, "hasChosenAutomatic") } }
+    func automatic(for m: BrewMethod) -> Automatic { m.weighsBeverage ? autoShot : autoPour }
     var scaleTimer: Bool { didSet { keep(scaleTimer, "scaleTimer") } }
     /// The kinds of brew to choose from, in the person's own order.
     var kinds: [BrewKind] { didSet { keep(try? JSONEncoder().encode(kinds), "kinds") } }
@@ -196,6 +214,8 @@ import SwiftUI
         sounds = d.object(forKey: "sounds") as? Bool ?? true; taps = d.object(forKey: "taps") as? Bool ?? true
         voice = d.bool(forKey: "voice"); showsGraph = d.bool(forKey: "showsGraph"); showsGraphFreely = d.object(forKey: "showsGraphFreely") as? Bool ?? true; scaleTimer = d.bool(forKey: "scaleTimer")
         kinds = d.data(forKey: "kinds").flatMap { try? JSONDecoder().decode([BrewKind].self, from: $0) }.flatMap { $0.isEmpty ? nil : $0 } ?? BrewKind.usual
+        func automatic(_ key: String) -> Automatic { d.data(forKey: key).flatMap { try? JSONDecoder().decode(Automatic.self, from: $0) } ?? .none }
+        autoPour = automatic("autoPour"); autoShot = automatic("autoShot"); hasChosenAutomatic = d.bool(forKey: "hasChosenAutomatic")
         activeScale = d.string(forKey: "activeScale").flatMap(UUID.init(uuidString:))
     }
     private func keep(_ value: Any?, _ key: String) { UserDefaults.standard.set(value, forKey: key) }

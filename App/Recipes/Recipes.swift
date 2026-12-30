@@ -68,6 +68,7 @@ struct RecipesScreen: View {
     @State private var search = ""
     @State private var showsArchived = false
     @State private var isAdding = false
+    @State private var showsClassics = false
     @State private var showsOld = false
 
     /// Older versions step back: only the newest of each family is in the list.
@@ -84,29 +85,36 @@ struct RecipesScreen: View {
             VStack(spacing: 12) {
                 RecipeGrid(recipes: shown) { r in NavigationLink(value: Place.recipe(r.id)) { RecipeTile(recipe: r) }.buttonStyle(.plain).itemMenu(r) }
                 if shown.isEmpty { EmptyState(title: search.isEmpty ? "no recipes yet" : "nothing found", text: search.isEmpty ? "write one, or ask an assistant for one and import it from settings." : "try another word.") }
+                if search.isEmpty { Button("look through classic recipes", systemImage: "books.vertical") { showsClassics = true }.buttonStyle(ChipButton()).padding(.top, 8) }
                 if olds > 0, search.isEmpty { Button(showsOld ? "hide older versions" : "show \(olds) older \(olds == 1 ? "version" : "versions")") { withAnimation { showsOld.toggle() } }.buttonStyle(ChipButton()).padding(.top, 8) }
                 ArchivedToggle(count: library.parcel.recipes.filter(\.isArchived).count, isShown: $showsArchived)
             }
             .column(1100).padding(.vertical, 8)
         }
         .page().navigationTitle("recipes").searchable(text: $search, prompt: "name, coffee or kind")
-        .toolbar { ToolbarItem(placement: .primaryAction) { Menu("add", systemImage: "plus") { Button("write a recipe", systemImage: "square.and.pencil") { isAdding = true }; ImportButtons(); AssistantButton(task: .recipe) } } }
+        .toolbar { ToolbarItem(placement: .primaryAction) { Menu("add", systemImage: "plus") { Button("write a recipe", systemImage: "square.and.pencil") { isAdding = true }; Button("classic recipes", systemImage: "books.vertical") { showsClassics = true }; ImportButtons(); AssistantButton(task: .recipe) } } }
+        .sheet(isPresented: $showsClassics) { ClassicsScreen() }
         .sheet(isPresented: $isAdding) { RecipeEditor(recipe: .starter(preferences.kinds.first ?? BrewKind(.pourOver)), isNew: true) }
     }
-    enum Place: Hashable { case recipe(UUID) }
+    enum Place: Hashable { case recipe(UUID), variation(UUID) }
 }
 
 struct RecipePicker: View {
     let selected: UUID?
-    let choose: (Recipe?) -> Void
+    var variation: UUID?
+    let choose: (Recipe?, Variation?) -> Void
     @Environment(Library.self) private var library
     @State private var search = ""
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Button("no recipe, just measure") { choose(nil) }.buttonStyle(BigButton(isQuiet: true))
-                RecipeGrid(recipes: library.parcel.recipes.filter { !$0.isArchived && (search.isEmpty || "\($0.name) \($0.coffee?.name ?? "")".localizedStandardContains(search)) }) { r in
-                    Button { choose(r) } label: { RecipeTile(recipe: r, isSelected: r.id == selected) }.buttonStyle(.plain)
+                Button("no recipe, just measure") { choose(nil, nil) }.buttonStyle(BigButton(isQuiet: true))
+                RecipeGrid(recipes: library.parcel.newestRecipes.filter { (search.isEmpty || "\($0.name) \($0.coffee?.name ?? "")".localizedStandardContains(search)) }) { r in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button { choose(r, nil) } label: { RecipeTile(recipe: r, isSelected: r.id == selected && variation == nil) }.buttonStyle(.plain)
+                        let mine = library.parcel.variations(of: r.id).filter { !$0.isArchived }
+                        if !mine.isEmpty { FlowRow { ForEach(mine) { v in Button(v.title) { choose(r, v) }.buttonStyle(ChipButton(isOn: v.id == variation)).accessibilityLabel("\(v.title), a variation of \(r.name)") } } }
+                    }
                 }
             }
             .column(1100).padding(.vertical, 12)
@@ -122,6 +130,7 @@ struct RecipePage: View {
     @Environment(Navigator.self) private var navigator
     @State private var editing: Recipe?
     @State private var isNew = false
+    @State private var varying: Variation?
 
     var body: some View {
         if let r = library.recipe(id) {
@@ -130,6 +139,7 @@ struct RecipePage: View {
                     header(r)
                     Button("brew this") { navigator.brew(BrewPlan(recipe: r, in: library)) }.buttonStyle(BigButton())
                     lastTime(r)
+                    VariationsBlock(recipe: r) { varying = library.newVariation(of: r) }
                     if let intent = r.intent { Text(intent).font(.serif(.title3)) }
                     steps(r)
                     facts(r)
@@ -144,12 +154,14 @@ struct RecipePage: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button(r.favorite ? "not a favorite" : "favorite", systemImage: r.favorite ? "star.fill" : "star") { var x = r; x.favorite.toggle(); Task { await library.save(x) } } }
                 ToolbarItem(placement: .topBarTrailing) { Menu("change", systemImage: "square.and.pencil") {
+                    Button("make a variation", systemImage: "arrow.triangle.branch") { varying = library.newVariation(of: r) }
                     Button("make a new version", systemImage: "plus.square.on.square") { isNew = true; editing = r.nextVersion() }
                     Button("correct this one", systemImage: "pencil") { isNew = false; editing = r }
                     Button("copy as another recipe", systemImage: "doc.on.doc") { var c = r.nextVersion(); c.version = 1; c.parent = nil; c.name += ", copy"; isNew = true; editing = c }
                 } }
             }
             .sheet(item: $editing) { RecipeEditor(recipe: $0, isNew: isNew) }
+            .sheet(item: $varying) { VariationEditor(variation: $0, base: r, isNew: true) }
         } else { EmptyState(title: "this recipe is gone", text: "brews made with it keep their own copy.").column().page() }
     }
 
@@ -209,11 +221,11 @@ struct RecipePage: View {
     @ViewBuilder private func lastTime(_ r: Recipe) -> some View {
         if let b = library.lastBrew(recipe: r.id) {
             let used = (b.recipe ?? r).nextVersion(using: b), rows = Comparison.changes(from: r, to: used)
-            if !rows.isEmpty {
+            if !rows.isEmpty, b.variation == nil {
                 Block("last time was different") {
                     VStack(alignment: .leading, spacing: 12) {
                         Differences(rows: rows, names: ["recipe", "last brew"])
-                        FlowRow { Button("brew it like last time") { navigator.brew(BrewPlan(again: b, in: library)) }; Button("make that a new version") { isNew = true; editing = library.next(from: b) } }.buttonStyle(ChipButton())
+                        FlowRow { Button("brew it like last time") { navigator.brew(BrewPlan(again: b, in: library)) }; if let v = library.variation(from: b), !v.isPlain { Button("keep it as a variation") { varying = v } }; Button("make that a new version") { isNew = true; editing = library.next(from: b) } }.buttonStyle(ChipButton())
                     }
                 }
             }
@@ -222,8 +234,9 @@ struct RecipePage: View {
 
     @ViewBuilder private func brews(_ r: Recipe) -> some View {
         let made = library.parcel.brews.filter { $0.recipe?.id == r.id }
-        if !made.isEmpty { Block("brews") { VStack(spacing: 0) { ForEach(made.prefix(6)) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain) } } } }
+        if !made.isEmpty { Block("brewed with it") { VStack(spacing: 0) { ForEach(showsAllBrews ? made : Array(made.prefix(6))) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain) }; if made.count > 6 { Button(showsAllBrews ? "show fewer" : "show all \(made.count)") { withAnimation { showsAllBrews.toggle() } }.buttonStyle(ChipButton()).padding(.top, 12) } } } }
     }
+    @State private var showsAllBrews = false
 }
 
 extension Library {

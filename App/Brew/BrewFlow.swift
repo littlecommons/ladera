@@ -28,7 +28,7 @@ struct BrewFlow: View {
     }
 
     private func begin() {
-        var plan = plan; plan.recipe = plan.used; plan.amount = nil
+        preferences.hasChosenAutomatic = true
         Task { [plan] in
             var recording: Recording?
             if case .replay(let id) = plan.source { recording = await library.recording(id) }
@@ -91,7 +91,7 @@ struct PrepareScreen: View {
     @State var isChoosingRecipe = false
     @State private var isChoosingCoffee = false
 
-    private var scale: Connection? { let s = radio.connections.filter { !$0.model.measuresPressure }; return s.first { $0.id == preferences.activeScale && $0.isLive } ?? s.first(where: \.isLive) ?? s.first }
+    private var scale: Connection? { let s = radio.connections.filter { $0.model.weighs }; return s.first { $0.id == preferences.activeScale && $0.isLive } ?? s.first(where: \.isLive) ?? s.first }
     private var sensor: Connection? { radio.connections.first { $0.model.measuresPressure } }
 
     var body: some View {
@@ -101,9 +101,11 @@ struct PrepareScreen: View {
                     recipeBlock
                     coffeeBlock
                     amounts
-                    EquipmentBlock(choices: SetupChoices(setup: $plan.setup, grinder: $plan.grinder, brewer: $plan.brewer, water: $plan.water, library: library))
+                    EquipmentBlock(choices: SetupChoices(setup: $plan.setup, grinder: $plan.grinder, brewer: $plan.brewer, water: $plan.water, library: library, isForBrew: true, isShot: plan.method.weighsBeverage))
+                    AlsoUsed(setup: $plan.setup)
                     source
-                    if let problems = plan.used?.problems(), !problems.isEmpty {
+                    automatic
+                    if let problems = plan.used.map({ $0.problems() + (library.brewer(plan.brewer)?.misfits($0) ?? []) }), !problems.isEmpty {
                         VStack(alignment: .leading, spacing: 4) { ForEach(problems, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.subheadline) } }.foregroundStyle(.alert)
                     }
                 }
@@ -115,8 +117,13 @@ struct PrepareScreen: View {
             }
             .navigationTitle("brew").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("close", systemImage: "xmark", action: close) } }
-            .navigationDestination(isPresented: $isChoosingRecipe) { RecipePicker(selected: plan.recipe?.id) { r in var p = BrewPlan(recipe: r, in: library); p.source = plan.source; if r == nil { p.change(to: plan.kind, in: library) }; if let c = plan.coffee, r?.coffee == nil { p.coffee = c; p.chooseBag(in: library) }; plan = p; isChoosingRecipe = false } }
-            .sheet(isPresented: $isChoosingCoffee) { CoffeePicker(selected: plan.coffee) { id in plan.coffee = id; plan.chooseBag(in: library) } }
+            .navigationDestination(isPresented: $isChoosingRecipe) { RecipePicker(selected: plan.recipe?.id, variation: plan.variation?.id) { r, v in
+                var p = BrewPlan(recipe: r, variation: v, in: library); p.source = plan.source
+                if r == nil { p.change(to: plan.kind, in: library) }
+                if let c = plan.coffee, p.whole?.coffee == nil { p.coffee = c; p.takeLast(in: library); p.chooseBag(in: library) }
+                plan = p; isChoosingRecipe = false
+            } }
+            .sheet(isPresented: $isChoosingCoffee) { CoffeePicker(selected: plan.coffee) { id in plan.coffee = id; plan.takeLast(in: library); plan.chooseBag(in: library) } }
         }
         .tint(.ink)
     }
@@ -133,7 +140,8 @@ struct PrepareScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(r?.name ?? "no recipe").font(.serif(.title2)).multilineTextAlignment(.leading)
-                        Text(r.map { $0.version > 1 ? "version \($0.version)" : $0.brewKind.words } ?? "the app only watches and writes down").foregroundStyle(.ink)
+                        Text(plan.variation.map { "\($0.title), a variation" } ?? r.map { $0.version > 1 ? "version \($0.version)" : $0.brewKind.words } ?? "the app only watches and writes down").foregroundStyle(.ink)
+                        if let v = plan.variation, let base = plan.recipe { let c = base.changes(to: base.with(v)); if !c.isEmpty { Text(c.map(\.short).joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) } }
                     }
                     .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, r == nil ? 16 : 10).padding(.trailing, 20)
                     if let r { RecipeShape(recipe: r).fill(.water).frame(height: 64) }
@@ -179,7 +187,7 @@ struct PrepareScreen: View {
     }
     /// What was different the last time, one touch away.
     @ViewBuilder private var lastTime: some View {
-        if let b = library.lastBrew(recipe: plan.recipe?.id, coffee: plan.coffee) ?? library.lastBrew(recipe: plan.recipe?.id), plan.recipe != nil, let words = plan.different(from: b) {
+        if let b = library.lastBrew(recipe: plan.recipe?.id, variation: plan.variation?.id, coffee: plan.coffee) ?? library.lastBrew(recipe: plan.recipe?.id, variation: plan.variation?.id), plan.recipe != nil, let words = plan.different(from: b) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) { Text("last time, \(Say.day(b.started))\(b.tasting?.enjoyment.map { ", you gave it \(Say.number($0))" } ?? "")").font(.footnote).foregroundStyle(.quiet); Text(words).font(.subheadline.weight(.medium)) }
                 Spacer(minLength: 0)
@@ -193,18 +201,42 @@ struct PrepareScreen: View {
     private var amounts: some View {
         VStack(alignment: .leading, spacing: 8) {
             lastTime
+            if let day = plan.lastMade, plan.recipe == nil, let c = library.coffee(plan.coffee) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) { Text("as you last made \(c.name)").font(.subheadline.weight(.medium)); Text(Say.day(day)).font(.footnote).foregroundStyle(.quiet) }
+                    Spacer(minLength: 0)
+                    Button("start empty") { withAnimation { plan.startEmpty(in: library) } }.buttonStyle(ChipButton(rest: Theme.block))
+                }
+                .padding(.bottom, 6)
+            }
             GrindDial(grind: $plan.setup.grind, usual: usualGrind, note: library.grinder(plan.grinder).map { "on \($0.name)" })
             DialRow { isLarge in
                 NumberDial(name: "coffee", unit: "g", value: $plan.dose, step: 0.1, usual: library.usualDose(plan.coffee), tone: .soft, isWide: isLarge)
-                if plan.recipe?.output != nil {
+                if plan.whole?.output != nil {
                     let ratio = plan.dose.flatMap { d in plan.output.flatMap { d > 0 && $0 > 0 ? "1:\(Say.number($0 / d))" : nil } }
                     NumberDial(name: plan.method.weighsBeverage ? "cup" : "water", unit: "g", value: $plan.output, step: plan.method.weighsBeverage ? 1 : 5, aside: ratio, tone: .water, isWide: isLarge)
                 }
-                NumberDial(name: "temperature", unit: "°C", value: $plan.temperature, step: 1, usual: usualHeat, isWide: isLarge)
+                if plan.recipe == nil { NumberDial(name: "target ratio", unit: "", value: $plan.ratio, step: plan.method.weighsBeverage ? 0.1 : 0.5, usual: plan.method.weighsBeverage ? 2 : 16, tone: .water, isWide: isLarge, lead: "1:") }
+                if plan.recipe != nil, asks.temperature { heat(isLarge) }
+            }
+            if let aim = plan.aim {
+                HStack(spacing: 12) {
+                    Text("\(Say.number(aim)) g \(plan.method.weighsBeverage ? "in the cup" : "of water")").font(.serif(.title3))
+                    Spacer(minLength: 0)
+                    Button("no target") { withAnimation { plan.ratio = nil } }.buttonStyle(ChipButton(rest: Theme.block))
+                }
+                .padding(.leading, 6)
+            } else if plan.recipe == nil, plan.ratio != nil { Text("add the coffee to see the weight to aim for").font(.footnote).foregroundStyle(.quiet).padding(.leading, 6) }
+            if plan.recipe == nil && asks.temperature || asks.preinfusion || asks.pressure {
+                DialRow { isLarge in
+                    if plan.recipe == nil, asks.temperature { heat(isLarge) }
+                    if asks.preinfusion { NumberDial(name: "pre-infusion", unit: "s", value: $plan.setup.preinfusion, step: 1, usual: 8, isWide: isLarge) }
+                    if asks.pressure { NumberDial(name: "pressure", unit: "bar", value: $plan.setup.pressure, step: 0.5, usual: 9, isWide: isLarge) }
+                }
             }
             FlowRow {
                 if let g = scale?.grams, scale?.isFresh() == true, g > 4, g < 80, abs(g - (plan.dose ?? 0)) > 0.05 { Button("use \(Say.grams(g)) from the scale", systemImage: "scalemass") { plan.dose = (g * 10).rounded() / 10 } }
-                if let d = plan.dose, d > 0, let out = plan.output, let r = plan.recipe, let whole = r.output {
+                if let d = plan.dose, d > 0, let out = plan.output, let r = plan.whole, let whole = r.output {
                     let kept = (d * whole / r.dose).rounded()
                     if abs(kept - out) >= 1, abs(d - r.dose) > 0.05 { Button("\(Say.number(kept)) g keeps 1:\(Say.number(whole / r.dose))") { withAnimation { plan.output = kept } } }
                     else if plan.amount != nil { Button("back to \(Say.number(whole)) g") { withAnimation { plan.amount = nil } } }
@@ -213,6 +245,47 @@ struct PrepareScreen: View {
             .buttonStyle(ChipButton(rest: Theme.block))
         }
     }
+    private func heat(_ isLarge: Bool) -> some View { NumberDial(name: "temperature", unit: "°C", value: $plan.temperature, step: 1, usual: usualHeat, isWide: isLarge) }
+    /// Only what the machine can do is asked for. A recipe with stages says its own pressure.
+    private var asks: (temperature: Bool, preinfusion: Bool, pressure: Bool) {
+        guard let can = plan.abilities(in: library) else { return (true, false, false) }
+        let isFree = plan.used?.steps.contains { $0.pressure != nil } != true
+        return (can.setsTemperature, can.setsPreinfusion && isFree, can.setsPressure && isFree)
+    }
+
+    /// What the app may do by itself. In sight before every brew, and off until someone wants it.
+    @ViewBuilder private var automatic: some View {
+        @Bindable var preferences = preferences
+        let isShot = plan.method.weighsBeverage, auto = isShot ? $preferences.autoShot : $preferences.autoPour
+        let measures = plan.source != .clock, hasSensor = plan.source == .simulated || sensor != nil, isReplay = if case .replay = plan.source { true } else { false }
+        if !isReplay, measures || plan.recipe != nil {
+            Block("let the app do it") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !preferences.hasChosenAutomatic, library.parcel.brews.contains(where: { !$0.simulated }) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("until now the app started, went on and ended by itself. how do you want it?").fixedSize(horizontal: false, vertical: true)
+                            FlowRow {
+                                Button("by itself, as before") { withAnimation { preferences.autoPour = .all; preferences.autoShot = .all; preferences.hasChosenAutomatic = true } }
+                                Button("i'll tap") { withAnimation { preferences.autoPour = .none; preferences.autoShot = .none; preferences.hasChosenAutomatic = true } }
+                            }
+                            .buttonStyle(ChipButton(rest: Theme.paper))
+                        }
+                        .padding(18).frame(maxWidth: .infinity, alignment: .leading).block(.soft)
+                    }
+                    SwitchList {
+                        if measures, !isShot || hasSensor { choice("start", isShot ? "when the pressure rises" : "when the first water lands", auto.starts) }
+                        if plan.recipe != nil { choice("go to the next step", "at its weight, or after its time", auto.steps) }
+                        if measures { choice("end", isShot ? "when the cup is lifted, or the shot has run out" : "when the brewer is lifted off", auto.ends) }
+                    }
+                    Text("off means you tap a large button. remembered for \(isShot ? "espresso" : "pour-over").").font(.footnote).foregroundStyle(.quiet)
+                }
+            }
+        }
+    }
+    private func choice(_ name: String, _ words: String, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) { VStack(alignment: .leading, spacing: 2) { Text(name); Text(words).font(.footnote).foregroundStyle(.quiet) } }.padding(.vertical, 6).frame(minHeight: 44)
+    }
+
     /// Where the buttons of an unknown number start: what was used last, never filled in without a touch.
     private var usualGrind: String? { library.parcel.brews.first { !$0.simulated && $0.setup.grind != nil && $0.grinder?.id == plan.grinder && $0.method.weighsBeverage == plan.method.weighsBeverage }?.setup.grind }
     private var usualHeat: Double { library.parcel.brews.first { !$0.simulated && $0.temperature != nil && $0.method.weighsBeverage == plan.method.weighsBeverage }?.temperature ?? 93 }
@@ -222,7 +295,7 @@ struct PrepareScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 if case .replay = plan.source { Text("a recording you already have").foregroundStyle(.quiet) } else {
                     if plan.source == .devices { DeviceLine(name: "scale", connection: scale) }
-                    if plan.source == .devices, plan.method.weighsBeverage { DeviceLine(name: "pressure", connection: sensor) }
+                    if plan.source == .devices, plan.method.weighsBeverage, plan.abilities(in: library)?.takesSensor != false { DeviceLine(name: "pressure", connection: sensor) }
                     FlowRow {
                         Button("devices") { plan.source = .devices }.buttonStyle(ChipButton(isOn: plan.source == .devices, rest: Theme.block)).accessibilityAddTraits(plan.source == .devices ? .isSelected : [])
                         Button("just the clock") { plan.source = .clock }.buttonStyle(ChipButton(isOn: plan.source == .clock, rest: Theme.block)).accessibilityAddTraits(plan.source == .clock ? .isSelected : [])
@@ -260,14 +333,14 @@ private struct LiveScreen: View {
 
     var body: some View {
         GeometryReader { g in
-            let isWide = g.size.width > g.size.height * 1.1
+            let isWide = g.size.width > g.size.height * 1.1, lift: CGFloat = isWide || !needsBig ? 0 : 92
             let layout = isWide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
-                LiveView(session: session)
+                LiveView(session: session, lift: lift)
                     .overlay(alignment: .top) { if session.isSimulated { SimulatedTag().dynamicTypeSize(...DynamicTypeSize.large).padding(.top, 2) } }
-                    .overlay { if session.phase == .ready, session.hasScale { TareControl(session: session) } }
-                    .overlay(alignment: .bottom) { controls }
-                if showsGraph { LiveGraph(session: session).frame(width: isWide ? g.size.width * 0.46 : nil, height: isWide ? nil : g.size.height * (session.plan.method.weighsBeverage ? session.plan.recipe == nil ? 0.42 : 0.34 : 0.3)) }
+                    .overlay { if session.phase == .ready, session.hasScale { TareControl(session: session, lift: lift) } }
+                    .overlay(alignment: .bottom) { controls(isWide) }
+                if showsGraph { LiveGraph(session: session).frame(width: isWide ? g.size.width * 0.46 : nil, height: isWide ? nil : g.size.height * (session.plan.method.weighsBeverage ? session.recipe == nil ? 0.42 : 0.34 : 0.3)) }
             }
         }
         .background(.field)
@@ -283,26 +356,64 @@ private struct LiveScreen: View {
 
     /// Without a scale or a sensor there is nothing to draw.
     private var canGraph: Bool { session.hasScale || session.hasSensor }
-    private var showsGraph: Bool { canGraph && (session.plan.recipe == nil ? preferences.showsGraphFreely : preferences.showsGraph) }
+    private var showsGraph: Bool { canGraph && (session.hasTarget ? preferences.showsGraph : preferences.showsGraphFreely) }
+
+    /// The next thing to do, large enough for wet hands. Only where the app doesn't do it by itself.
+    private struct Big { var name: String, detail: String?, isNow: Bool, act: () -> Void }
+    private var big: Big? {
+        let g = session.guide, isShot = session.plan.method.weighsBeverage
+        if session.phase == .ready { return session.startsByHand ? Big(name: "start", detail: g.isArriving ? isShot ? "counts from the first pressure" : "counts from the first water" : nil, isNow: true) { session.start() } : nil }
+        guard session.phase == .running else { return nil }
+        if let t = g.ended { return Big(name: "end at \(Say.clock(t))", detail: g.total.map { _ in isShot ? "when it stopped" : "when it was lifted" }, isNow: true) { session.finish() } }
+        if session.recipe != nil, g.next != nil, g.moment != .stop {
+            return session.auto.steps ? nil : Big(name: "next", detail: g.next.map { LiveWords.short($0.step) ?? "the next step" }, isNow: g.isDue) { session.next() }
+        }
+        return session.auto.ends && session.hasScale ? nil : Big(name: "end", detail: nil, isNow: g.moment == .stop || g.hasReached) { session.finish() }
+    }
+    /// Its room stays the same through the brew, so the picture doesn't jump.
+    private var needsBig: Bool {
+        session.phase == .ready ? session.startsByHand : session.recipe != nil && !session.auto.steps || !session.auto.ends || !session.hasScale
+    }
+    private func bigButton(_ b: Big, isWide: Bool) -> some View {
+        Button(action: b.act) {
+            VStack(spacing: 1) {
+                Text(b.name).font(.number(isWide ? 24 : 30))
+                if let d = b.detail { Text(d).font(.system(size: isWide ? 12 : 15, weight: .medium)) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: isWide ? 58 : 82)
+            .foregroundStyle(b.isNow ? Theme.onWater : Theme.ink).background(b.isNow ? Theme.ink : Theme.paper, in: .rect(cornerRadius: isWide ? 18 : 24)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityLabel([b.name, b.detail].compactMap { $0 }.joined(separator: ", "))
+    }
 
     /// For when you want them. The brew never waits for one.
-    private var controls: some View {
+    private func controls(_ isWide: Bool) -> some View {
+        let b = big, layout = isWide ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
+        return layout {
+            if let b { bigButton(b, isWide: isWide).frame(maxWidth: isWide ? 260 : .infinity) }
+            small(b)
+        }
+        .padding(.horizontal, 16).padding(.bottom, 6)
+        .opacity(session.phase == .finished ? 0 : 1).allowsHitTesting(session.phase != .finished)
+    }
+
+    private func small(_ big: Big?) -> some View {
         HStack(spacing: 10) {
             if session.phase == .ready {
                 control("close", "xmark", action: leave)
-                if !session.hasScale || session.plan.method.weighsBeverage && session.sensor == nil && !session.isSimulated { control("start", "play.fill") { session.start() } }
+            } else if session.guide.ended != nil {
+                control("not over", "arrow.uturn.backward") { session.stillGoing() }
             } else {
                 control("end", "stop.fill") { isAsking = true }
                 if session.guide.moment == .drawdown { control("drained", "checkmark") { session.markDrained() } }
                 else if session.guide.moment == .handsOn { control("let go", "hand.raised.slash") { session.guide.step?.kind == .handsOn && session.guide.left != nil ? session.next() : session.swirlDone() } }
                 else if !session.plan.method.weighsBeverage { control("swirl", "arrow.trianglehead.2.clockwise") { session.swirl() } }
-                if session.plan.recipe != nil, session.guide.moment != .drawdown, session.guide.moment != .handsOn { control("next", "forward.end.fill") { session.next() } }
+                if session.recipe != nil, session.auto.steps, session.guide.moment != .drawdown, session.guide.moment != .handsOn { control("next", "forward.end.fill") { session.next() } }
             }
             if session.phase == .running { notes }
-            if canGraph { control("graph", "chart.xyaxis.line", isOn: showsGraph) { withAnimation(.snappy) { if session.plan.recipe == nil { preferences.showsGraphFreely.toggle() } else { preferences.showsGraph.toggle() } } } }
+            if canGraph { control("graph", "chart.xyaxis.line", isOn: showsGraph) { withAnimation(.snappy) { if session.hasTarget { preferences.showsGraph.toggle() } else { preferences.showsGraphFreely.toggle() } } } }
         }
-        .padding(.horizontal, 16).padding(.bottom, 6)
-        .opacity(session.phase == .finished ? 0 : 1).allowsHitTesting(session.phase != .finished)
     }
 
     private func control(_ name: String, _ symbol: String, isOn: Bool = false, action: @escaping () -> Void) -> some View {
@@ -330,11 +441,11 @@ private struct LiveScreen: View {
 
 /// Sets the scale to zero before the brew. Beside the weight it changes, far from what starts or closes.
 private struct TareControl: View {
-    let session: Session
+    let session: Session, lift: CGFloat
     var body: some View {
         GeometryReader { g in
-            let place = Place(size: CGSize(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom), insets: g.safeAreaInsets)
-            let isShot = session.plan.method.weighsBeverage, isWaiting = session.taringUntil != nil
+            let place = Place(size: CGSize(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom), insets: g.safeAreaInsets, lift: lift)
+            let isShot = session.plan.method.weighsBeverage && !session.showsCup, isWaiting = session.taringUntil != nil
             let x = place.tareLeft(shot: isShot) - g.safeAreaInsets.leading, wide = max(place.tareRight(shot: isShot) - place.tareLeft(shot: isShot), 100), y = place.tareMiddle(shot: isShot) - g.safeAreaInsets.top
             HStack(spacing: 14) {
                 Button { session.tare() } label: {
@@ -401,6 +512,7 @@ extension BrewPlan {
         if let t = b.temperature, t != temperature { parts.append("\(Say.number(t)) °C") }
         if let d = b.dose, let mine = dose, abs(d - mine) > 0.25 { parts.append(Say.grams(d)) }
         if let w = b.recipe?.output, w != output { parts.append("\(Say.grams(w)) \(method.weighsBeverage ? "in the cup" : "water")") }
+        if recipe == nil, let r = b.targetRatio, r != ratio { parts.append("1:\(Say.number(r))") }
         if let v = b.setup.speed, v != setup.speed { parts.append("\(Say.number(v, 0)) rpm") }
         if let g = b.grinder, g.id != grinder { parts.append(g.name) }
         if let w = b.water, w.id != water { parts.append(w.name) }

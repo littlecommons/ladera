@@ -19,6 +19,7 @@ struct ItemActions: View {
         if isRow {
             if let c = item as? Coffee { Button("brew it", systemImage: "drop.fill") { navigator.brew(BrewPlan(coffee: c, in: library)) }; favorite(c, \.favorite) }
             if let r = item as? Recipe { Button("brew it", systemImage: "drop.fill") { navigator.brew(BrewPlan(recipe: r, in: library)) }; favorite(r, \.favorite) }
+            if let v = item as? Variation, let r = library.recipe(v.base.id) { Button("brew it", systemImage: "drop.fill") { var p = BrewPlan(recipe: r, variation: v, in: library); if let c = library.coffee(v.coffee?.id) { p.coffee = c.id; p.chooseBag(in: library) }; navigator.brew(p) } }
             if let b = item as? Brew { Button("brew it again", systemImage: "drop.fill") { navigator.brew(BrewPlan(again: b, in: library)) }; favorite(b, \.favorite) }
         }
         Button("share", systemImage: "square.and.arrow.up") { isSharing.wrappedValue = true }

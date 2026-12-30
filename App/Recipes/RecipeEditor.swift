@@ -1,10 +1,15 @@
 import Brewing
 import Model
+import Storage
 import SwiftUI
 
 struct RecipeEditor: View {
     @State var recipe: Recipe
     let isNew: Bool
+    var title: String?
+    /// Takes the finished recipe instead of saving it, for a variation.
+    var done: ((Recipe) -> Void)?
+    @State private var movesVariations = true
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var original: Recipe?
@@ -16,6 +21,7 @@ struct RecipeEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     top
+                    if done == nil { variations }
                     if recipe.parent != nil { Block("what changes") { VStack(alignment: .leading, spacing: 10) { FactFields(fields: [.long("why", $recipe.changes)]); if let old = library.recipe(recipe.parent?.id) { Differences(rows: Comparison.changes(from: old, to: recipe), names: ["before", "now"]) } } } }
                     amounts
                     steps
@@ -24,7 +30,7 @@ struct RecipeEditor: View {
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle(isNew ? (recipe.parent == nil ? "new recipe" : "version \(recipe.version)") : "correct recipe").navigationBarTitleDisplayMode(.inline)
+            .page().navigationTitle(title ?? (isNew ? (recipe.parent == nil ? "new recipe" : "version \(recipe.version)") : "correct recipe")).navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("cancel") { if recipe == original { dismiss() } else { isLeaving = true } } }
@@ -40,7 +46,29 @@ struct RecipeEditor: View {
 
     private func save() {
         recipe.name = recipe.name.trimmingCharacters(in: .whitespaces)
+        if let done { done(recipe); dismiss(); return }
+        let new = recipe
+        if isNew, movesVariations, let old = library.recipe(recipe.parent?.id), !following.isEmpty {
+            let moved = following.map { $0.moved(from: old, to: new) }
+            Task { if let first = try? Change.save(new), let rest = try? moved.map({ try Change.save($0) }), await library.apply([first] + rest, saying: "“\(new.name)”, version \(new.version), is in your recipes with its variations") { dismiss() } }
+            return
+        }
         Task { if await library.save(recipe, saying: isNew ? "“\(recipe.name)”\(recipe.version > 1 ? ", version \(recipe.version)," : "") is in your recipes" : nil) { dismiss() } }
+    }
+
+    private var following: [Variation] { (isNew ? recipe.parent?.id : recipe.id).map { library.parcel.variations(of: $0).filter { !$0.isArchived } } ?? [] }
+    /// What this change does to the variations under it, before it's saved.
+    @ViewBuilder private var variations: some View {
+        let all = following
+        if !all.isEmpty {
+            let names = all.prefix(4).map(\.title).joined(separator: ", ") + (all.count > 4 ? " and \(all.count - 4) more" : "")
+            VStack(alignment: .leading, spacing: 8) {
+                if isNew {
+                    SwitchBlock("take its \(all.count == 1 ? "variation" : "\(all.count) variations") along", isOn: $movesVariations)
+                    Text(movesVariations ? "\(names) will belong to this version and keep what is different about them." : "\(names) will stay with the old version.").font(.footnote).foregroundStyle(.quiet)
+                } else { Text("\(names) \(all.count == 1 ? "follows" : "follow") this recipe. what you change here changes there too, except where \(all.count == 1 ? "it says" : "they say") something else. brews that are done stay as they are.").font(.footnote).foregroundStyle(.quiet) }
+            }
+        }
     }
 
     /// The name over the recipe's own hill, with the kind on the water.

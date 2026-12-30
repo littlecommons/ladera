@@ -102,7 +102,7 @@ struct AskScreen: View {
     @State private var work: Task<Void, Never>?
     @State private var importing: Navigator.Incoming?
 
-    private var start: String { switch task { case .recipe: "write me a recipe for "; case .revision: "how could this be better?"; case .coffee: "fill in this coffee from the picture"; case .anything: "" } }
+    private var start: String { switch task { case .recipe: "write me a recipe for "; case .revision: "how could this be better?"; case .variation: "make a variation of this for "; case .coffee: "fill in this coffee from the picture"; case .anything: "" } }
     private var canSend: Bool { work == nil && !(question ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {

@@ -73,6 +73,7 @@ public enum DeviceModel: String, CaseIterable, Sendable {
         }
     }
     public var measuresPressure: Bool { self == .bookooEspressoMonitor }
+    public var weighs: Bool { !measuresPressure }
 
     /// Works out what a device is from what it advertises, or nil for anything else. BOOKOO's documents don't
     /// give the advertised names, so the service decides and the name only helps to tell the two scales apart.

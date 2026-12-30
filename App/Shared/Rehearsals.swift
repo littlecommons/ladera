@@ -1,4 +1,5 @@
 import Exchange
+import Brewing
 import Model
 import SwiftUI
 
@@ -53,6 +54,12 @@ nonisolated enum Rehearsals {
         case "step": if p.recipes.indices.contains(n), let s = p.recipes[n].steps.first { StepEditor(step: s, method: p.recipes[n].method) { _ in } }
         case "brew": if let b = p.brews.first { BrewEditor(brew: b) }
         case "pours": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { PourCorrection(brew: b) }
+        case "add": AddEquipment()
+        case "classics": ClassicsScreen()
+        case "machine": if let b = p.brewers.first(where: \.isMachine) { ThingEditor(item: b) }
+        case "accessory": if p.accessories.indices.contains(n) { ThingEditor(item: p.accessories[n]) }
+        case "vessel": if let v = p.vessels.first { ThingEditor(item: v) }
+        case "new-variation": if let r = p.recipes.first { VariationEditor(variation: library.newVariation(of: r, for: p.coffees.first), base: r, isNew: true) }
         case "ask": AskScreen(task: .revision, items: Array(p.brews.prefix(1)) + Array(p.recipes.prefix(1)))
         case "collection": if let c = p.collections.first { CollectionEditor(collection: c) }
         default: EmptyView()
@@ -70,6 +77,7 @@ nonisolated enum Rehearsals {
         #if DEBUG
         if has("-demo"), library.parcel.brews.isEmpty { await Demo.fill(library) }
         if let t = value("-tab").flatMap(Navigator.Tab.init(rawValue:)) { navigator.tab = t }
+        if has("-brew") || has("-auto") { let auto: Automatic = has("-auto") ? .all : .none; preferences.autoPour = auto; preferences.autoShot = auto; preferences.hasChosenAutomatic = !has("-ask-auto") }
         if has("-brew") { preferences.showsGraph = has("-graph"); preferences.showsGraphFreely = !has("-no-graph") }
         if let s = value("-sheet") { navigator.rehearsed = .init(id: s) }
         if let p = value("-import"), let d = FileManager.default.contents(atPath: p) { navigator.importing = .init(data: d) }
@@ -77,6 +85,7 @@ nonisolated enum Rehearsals {
             let all = library.parcel.recipes
             var plan = BrewPlan(recipe: all.indices.contains(n) ? all[n] : nil, in: library); plan.source = has("-clock") ? .clock : .simulated
             if !all.indices.contains(n), let m = value("-method").flatMap(BrewMethod.init(rawValue:)) { plan.method = m }
+            if let r = value("-ratio").flatMap(Double.init) { plan.recipe = nil; plan.variation = nil; plan.ratio = r; plan.dose = plan.dose ?? 15 }
             navigator.brew(plan)
         }
         if let place = value("-open") {
@@ -85,6 +94,7 @@ nonisolated enum Rehearsals {
             case "bag": if let c = library.parcel.coffees.first(where: { !$0.bags.isEmpty }) { navigator.open(BagPlace(coffee: c.id, bag: c.bags[0].id)) }
             case "kinds": navigator.open(SettingsScreen.Place.kinds)
             case "recipe": if let r = library.parcel.recipes.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(RecipesScreen.Place.recipe(r.id)) }
+            case "variation": if let v = library.parcel.variations.first { navigator.open(RecipesScreen.Place.variation(v.id)) }
             case "brew": if let b = library.parcel.brews.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(BrewsScreen.Place.brew(b.id)) }
             case "share-brew": if let b = library.parcel.brews.first { navigator.sharing = .init(items: [b]) }
             case "share-all": navigator.sharing = .init(items: library.everything)
@@ -93,7 +103,7 @@ nonisolated enum Rehearsals {
             case "device":
                 let d = Device(name: "Timemore Dot", model: .timemoreDot)
                 Task { await library.save(d); navigator.open(SettingsScreen.Place.device(d.id)) }
-            case "grinders": navigator.open(SettingsScreen.Place.equipment(.grinder))
+            case "equipment": navigator.open(SettingsScreen.Place.equipment)
             case "assistants": navigator.open(SettingsScreen.Place.assistants)
             case "files": navigator.open(SettingsScreen.Place.files)
             case "help": navigator.open(SettingsScreen.Place.help)

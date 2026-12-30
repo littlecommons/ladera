@@ -67,7 +67,7 @@ struct ImportScreen: View {
                                 Button(copied ? "copied" : "copy the problems") { UIPasteboard.general.string = plan.report; copied = true }.buttonStyle(ChipButton(rest: Theme.block))
                             }
                         }
-                        ForEach(plan.entries.indices, id: \.self) { i in EntryView(entry: Binding(get: { self.plan!.entries[i] }, set: { self.plan!.entries[i] = $0 })) }
+                        ForEach(plan.entries.indices, id: \.self) { i in EntryView(entry: Binding(get: { self.plan!.entries[i] }, set: { self.plan!.entries[i] = $0 }), isOrphan: plan.isOrphan(plan.entries[i])) { r in withAnimation { self.plan?.choose(r, for: plan.entries[i].id) } } }
                     } else if data == nil { start } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
                 }
                 .column().padding(.vertical, 16)
@@ -75,7 +75,7 @@ struct ImportScreen: View {
             .page().navigationTitle("import").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
-                if let plan, plan.canImport { let n = plan.entries.count { $0.choice != .skip }; Button("import \(n) \(n == 1 ? "item" : "items")") { save(plan) }.buttonStyle(BigButton()).disabled(isSaving).column().padding(.vertical, 10).background(.paper) }
+                if let plan, plan.canImport { let n = plan.entries.count { $0.choice != .skip && !plan.isOrphan($0) }; Button("import \(n) \(n == 1 ? "item" : "items")") { save(plan) }.buttonStyle(BigButton()).disabled(isSaving).column().padding(.vertical, 10).background(.paper) }
             }
         }
         .tint(.ink)
@@ -91,6 +91,7 @@ struct ImportScreen: View {
     /// Goes to what was imported, when it is a single coffee, recipe or brew.
     private func open(_ changes: [Change]) {
         let new = changes.compactMap { c in if case .put(let kind, let id, _) = c, [.coffee, .recipe, .brew].contains(kind) { (kind, id) } else { nil } }
+        if new.isEmpty, let v = changes.compactMap({ c in if case .put(.variation, let id, _) = c { library.variation(id) } else { nil } }).first { navigator.show(RecipesScreen.Place.variation(v.id), in: .recipes); return }
         guard new.count == 1, let (kind, id) = new.first else { return }
         switch kind { case .coffee: navigator.show(CoffeesScreen.Place.coffee(id), in: .coffees); case .recipe: navigator.show(RecipesScreen.Place.recipe(id), in: .recipes); default: navigator.show(BrewsScreen.Place.brew(id), in: .brews) }
     }
@@ -98,7 +99,7 @@ struct ImportScreen: View {
     private func save(_ p: ImportPlan) {
         isSaving = true
         Task {
-            let chosen = p.entries.filter { $0.choice != .skip }
+            let chosen = p.entries.filter { $0.choice != .skip && !p.isOrphan($0) }
             if let changes = try? p.changes(), await library.apply(changes, saying: chosen.count == 1 ? "“\(chosen[0].title)” was imported" : "\(chosen.count) items were imported") { dismiss(); open(changes) }
             else { withAnimation { library.notice = .init(text: "that couldn't be imported. nothing was changed", undo: []) }; isSaving = false }
         }
@@ -115,6 +116,10 @@ private struct IssueLine: View {
 
 private struct EntryView: View {
     @Binding var entry: ImportPlan.Entry
+    /// Its recipe is left out, so it would say nothing.
+    let isOrphan: Bool
+    let choose: (Recipe) -> Void
+    @Environment(Library.self) private var library
     @State private var showsNotes = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -124,15 +129,24 @@ private struct EntryView: View {
                 Text(status).font(.footnote.weight(.semibold)).foregroundStyle(entry.status == .invalid ? Theme.alert : Theme.quiet)
             }
             preview
-            if !entry.differences.isEmpty { Differences(rows: entry.differences, names: [entry.status == .conflict ? "yours" : "before", entry.status == .conflict ? "this file" : "now"], isBare: true) }
+            if !entry.differences.isEmpty { Differences(rows: entry.differences, names: entry.kind == .variation && entry.status != .conflict ? ["recipe", "variation"] : [entry.status == .conflict ? "yours" : "before", entry.status == .conflict ? "this file" : "now"], isBare: true) }
             let serious = entry.issues.filter { $0.level != .note }, notes = entry.issues.filter { $0.level == .note }
             ForEach(serious, id: \.self) { IssueLine(issue: $0) }
             if !notes.isEmpty { Button(showsNotes ? "hide small changes" : "\(notes.count) small \(notes.count == 1 ? "change was" : "changes were") made to read it") { withAnimation { showsNotes.toggle() } }.font(.footnote).frame(minHeight: 44); if showsNotes { ForEach(notes, id: \.self) { IssueLine(issue: $0) } } }
+            if entry.status == .needsRecipe {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("which recipe does it change?").font(.serif(.headline))
+                    let some = entry.candidates.compactMap { library.recipe($0.id) }
+                    FlowRow { ForEach(some) { r in Button(r.version > 1 ? "\(r.name), version \(r.version)" : r.name) { choose(r) }.buttonStyle(ChipButton(rest: Theme.paper)) } }
+                    if some.isEmpty { Text("you have no recipe yet that it could belong to. import its recipe first.").font(.subheadline).foregroundStyle(.quiet) }
+                }
+            }
+            if isOrphan, entry.choice != .skip { Text("it is left out too, because the recipe it changes is.").font(.subheadline).foregroundStyle(.quiet) }
             if entry.choices.count > 1 { FlowRow { ForEach(entry.choices, id: \.self) { c in Button(words(c)) { entry.choice = c }.buttonStyle(ChipButton(isOn: entry.choice == c, rest: Theme.paper)).accessibilityAddTraits(entry.choice == c ? .isSelected : []) } } }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
     }
-    private var status: String { switch entry.status { case .new: "new"; case .identical: "you have it"; case .conflict: "different from yours"; case .invalid: "has problems" } }
+    private var status: String { switch entry.status { case .new: "new"; case .identical: "you have it"; case .conflict: "different from yours"; case .invalid: "has problems"; case .needsRecipe: "which recipe?" } }
     private func words(_ c: ImportPlan.Choice) -> String { switch c { case .add: "add"; case .keepBoth: "keep both"; case .replace: "replace mine"; case .skip: "leave it out" } }
 
     @ViewBuilder private var preview: some View {
@@ -143,6 +157,10 @@ private struct EntryView: View {
                 if let c = r.changes { Text(c).font(.subheadline) }
                 ForEach(r.plan(), id: \.step.id) { p in Text("\(Say.clock(p.start))  \(RecipeWords.step(p.step))").font(.subheadline.monospacedDigit()) }
             }
+        } else if let v = entry.item as? Variation {
+            Text(["a variation of \(v.base.name)", v.coffee.map { "for \($0.name)" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline)
+        } else if let i = entry.item, [.grinder, .brewer, .accessory, .vessel, .water].contains(entry.kind) {
+            let l = ThingWords.line(i); if !l.isEmpty { Text(l).font(.subheadline) }
         } else if let c = entry.item as? Coffee {
             Text([c.roaster, c.country, c.variety, c.process, c.bags.isEmpty ? nil : "\(c.bags.count) \(c.bags.count == 1 ? "bag" : "bags")", entry.pictures.isEmpty ? nil : "\(entry.pictures.count) \(entry.pictures.count == 1 ? "picture" : "pictures")"].compactMap { $0 }.joined(separator: ", ")).font(.subheadline)
         } else if let b = entry.item as? Brew {

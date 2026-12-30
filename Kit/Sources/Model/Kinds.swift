@@ -50,7 +50,7 @@ extension Recipe {
         case .espresso: return shot(18, 36, 93, Span(25, 32), [stage("soak", .constant(3), seconds: 8), stage("pull", .constant(9), grams: 36)])
         case .lowPressure: return shot(18, 40, 93, Span(25, 40), [stage("soak", .constant(2), seconds: 8), stage("pull", .constant(5), grams: 40)])
         case .turbo: return shot(15, 40, 93, Span(12, 18), [stage("pull", .constant(6), grams: 40)])
-        case .soup: return shot(20, 80, 98, Span(15, 25), [stage("pull", .constant(1), grams: 80)])
+        case .soup: return shot(18, 54, 94, Span(15, 30), [stage("pull", .constant(1), grams: 54)])
         case .lever: return shot(18, 36, 93, Span(28, 38), [stage("soak", .constant(3), seconds: 8, lever: "hold it down"), stage("pull", Curve(along: .yield, [.init(0, 9), .init(36, 5)]), grams: 36, lever: "let it rise by itself")])
         }
     }

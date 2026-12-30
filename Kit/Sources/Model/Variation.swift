@@ -252,3 +252,28 @@ public extension Brew {
         return mine.filter { $0.from != $0.to }
     }
 }
+
+public extension Variation {
+    /// Goes back to the recipe in one thing, and leaves everything else as it is.
+    func undoing(_ change: FieldChange, over base: Recipe) -> Variation {
+        let before = Set(base.changes(to: base.with(self)).map(\.name))
+        var tries: [(inout Variation) -> Void] = [{ $0.dose = nil }, { $0.water = nil }, { $0.yield = nil }, { $0.temperature = nil }, { $0.time = nil }]
+        tries += [{ $0.setup.brewer = nil }, { $0.setup.filter = nil }, { $0.setup.grinder = nil }, { $0.setup.burrs = nil }, { $0.setup.grind = nil }, { $0.setup.speed = nil }, { $0.setup.slowFeeding = nil },
+                  { $0.setup.water = nil }, { $0.setup.preinfusion = nil }, { $0.setup.pressure = nil }, { $0.setup.accessories = [] }]
+        for i in steps.indices {
+            tries += [{ $0.steps[i].name = nil }, { $0.steps[i].start = nil }, { $0.steps[i].duration = nil }, { $0.steps[i].target = nil }, { $0.steps[i].flow = nil }, { $0.steps[i].style = nil }, { $0.steps[i].height = nil },
+                      { $0.steps[i].action = nil; $0.steps[i].strength = nil }, { $0.steps[i].pressure = nil }, { $0.steps[i].flowCurve = nil }, { $0.steps[i].lever = nil }, { $0.steps[i].advance = nil }, { $0.steps[i].note = nil }, { $0.steps[i].skip = false }]
+        }
+        tries += [{ $0.steps = [] }, { $0.ownSteps = [] }, { $0.steps = []; $0.ownSteps = [] }]
+        // The try that takes away this change and the fewest others.
+        var best = self, kept = -1
+        for t in tries {
+            var v = self; t(&v)
+            let after = Set(base.changes(to: base.with(v)).map(\.name))
+            guard !after.contains(change.name), after.isSubset(of: before), after.count > kept else { continue }
+            best = v; kept = after.count
+        }
+        best.steps.removeAll(where: \.isEmpty)
+        return best
+    }
+}

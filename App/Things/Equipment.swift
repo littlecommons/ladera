@@ -1,63 +1,163 @@
+import Exchange
 import Model
 import SwiftUI
 
-/// Grinders, brewers or waters: a list, and a form for each.
+/// Everything someone brews with, on one page.
+enum EquipmentSection: String, CaseIterable, Identifiable {
+    case machine = "espresso machines", brewer = "brewers", grinder = "grinders", accessory = "accessories", vessel = "servers and cups", water = "water"
+    var id: Self { self }
+    var kind: ItemKind { switch self { case .machine, .brewer: .brewer; case .grinder: .grinder; case .accessory: .accessory; case .vessel: .vessel; case .water: .water } }
+    var one: String { switch self { case .machine: "espresso machine"; case .brewer: "brewer"; case .grinder: "grinder"; case .accessory: "accessory"; case .vessel: "server or cup"; case .water: "water" } }
+    func holds(_ i: any Item) -> Bool { type(of: i).kind == kind && ((i as? Brewer).map { $0.isMachine == (self == .machine) } ?? true) }
+    var blank: any Item {
+        switch self {
+        case .machine: Brewer(name: "", use: .espresso); case .brewer: Brewer(name: ""); case .grinder: Grinder(name: ""); case .accessory: Accessory(name: "", use: .slowFeeder)
+        case .vessel: Vessel(name: "", grams: 0); case .water: Water(name: "")
+        }
+    }
+    var presets: [Preset] { switch self { case .machine: Preset.machines; case .brewer: Preset.brewers; case .grinder: Preset.grinders; case .accessory: Preset.accessories; default: [] } }
+}
+
+struct EditedThing: Identifiable { let id = UUID(); let item: any Item }
+
 struct EquipmentScreen: View {
-    let kind: ItemKind
     @Environment(Library.self) private var library
     @State private var showsArchived = false
-    @State private var editing: Edited?
-    struct Edited: Identifiable { let id = UUID(); let item: any Item }
+    @State private var editing: EditedThing?
+    @State private var isAdding = false
 
     var body: some View {
-        let all = library.parcel[kind], shown = all.filter { showsArchived || !$0.isArchived }
+        let all: [any Item] = EquipmentSection.allCases.flatMap { s in library.parcel[s.kind].filter(s.holds) }, shown = all.filter { showsArchived || !$0.isArchived }
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                if shown.isEmpty { EmptyState(title: "none yet", text: "add what you have, so each brew remembers what it was made with.") }
-                ForEach(shown, id: \.id) { i in
-                    Button { editing = Edited(item: i) } label: {
-                        HStack(spacing: 16) {
-                            EquipmentShape(kind: kind).fill(.water, style: FillStyle(eoFill: true)).frame(width: 38, height: 38).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 3) { Text(i.title).font(.serif(.title3)); let l = Self.line(i); if !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.quiet) } }.multilineTextAlignment(.leading)
-                            Spacer(minLength: 0); Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.quiet).accessibilityHidden(true)
-                        }
-                        .padding(18).frame(minHeight: 82).block().contentShape(.rect(cornerRadius: 22)).opacity(i.isArchived ? 0.55 : 1)
+            VStack(alignment: .leading, spacing: 26) {
+                if shown.isEmpty { EmptyState(title: "nothing here yet", text: "add what you have, so each brew remembers what it was made with. what your espresso machine can do decides what a brew asks for."); Button("add something") { isAdding = true }.buttonStyle(BigButton()) }
+                ForEach(EquipmentSection.allCases) { s in
+                    let mine = shown.filter(s.holds)
+                    if !mine.isEmpty {
+                        Block(s.rawValue) { VStack(spacing: 8) { ForEach(mine, id: \.id) { i in Button { editing = EditedThing(item: i) } label: { ThingRow(item: i) }.buttonStyle(.plain).itemMenu(i) } } }
                     }
-                    .buttonStyle(.plain).itemMenu(i)
                 }
                 ArchivedToggle(count: all.filter(\.isArchived).count, isShown: $showsArchived)
             }
             .column().padding(.vertical, 8)
         }
-        .page().navigationTitle(Self.name(kind))
-        .toolbar { ToolbarItem(placement: .primaryAction) { Menu("add", systemImage: "plus") { Button("add one", systemImage: "square.and.pencil") { editing = Edited(item: Self.blank(kind)) }; ImportButtons() } } }
-        .sheet(item: $editing) { e in
-            if let g = e.item as? Grinder { GrinderEditor(item: g) } else if let b = e.item as? Brewer { BrewerEditor(item: b) } else if let w = e.item as? Water { WaterEditor(item: w) }
-        }
+        .page().navigationTitle("equipment")
+        .toolbar { ToolbarItem(placement: .primaryAction) { Menu("add", systemImage: "plus") { Button("add something", systemImage: "plus") { isAdding = true }; ImportButtons() } } }
+        .sheet(item: $editing) { ThingEditor(item: $0.item) }
+        .sheet(isPresented: $isAdding) { AddEquipment() }
     }
-    static func name(_ k: ItemKind) -> String { switch k { case .grinder: "grinders"; case .brewer: "brewers"; default: "water" } }
-    private static func blank(_ k: ItemKind) -> any Item { switch k { case .grinder: Grinder(name: ""); case .brewer: Brewer(name: ""); default: Water(name: "") } }
-    private static func line(_ i: any Item) -> String {
-        if let g = i as? Grinder { return [g.burrs, g.burrDiameter.map { "\(Say.number($0)) mm" }, g.slowFeeder].compactMap { $0 }.joined(separator: ", ") }
-        if let b = i as? Brewer { return [b.use == .other ? nil : b.use.rawValue, b.material, b.size, b.filter, b.basket].compactMap { $0 }.joined(separator: ", ") }
+}
+
+struct ThingRow: View {
+    let item: any Item
+    var body: some View {
+        HStack(spacing: 16) {
+            EquipmentShape(item).fill(.water, style: FillStyle(eoFill: true)).frame(width: 36, height: 36).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) { Text(item.title).font(.serif(.headline)); let l = ThingWords.line(item); if !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.quiet) } }.multilineTextAlignment(.leading)
+            Spacer(minLength: 0); Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.quiet).accessibilityHidden(true)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 13).frame(minHeight: 68).block().contentShape(.rect(cornerRadius: 22)).opacity(item.isArchived ? 0.55 : 1)
+    }
+}
+
+enum ThingWords {
+    static func use(_ u: Accessory.Use) -> String {
+        switch u { case .slowFeeder: "slow feeder"; case .tdsMeter: "strength (TDS) meter"; case .colorMeter: "roast color meter"; case .puckScreen: "puck screen"; case .distributor: "distributor"; case .tamper: "tamper"; case .kettle: "kettle"; case .other: "something else" }
+    }
+    static func use(_ u: Vessel.Use) -> String { switch u { case .server: "server"; case .cup: "cup"; case .brewer: "brewer"; case .portafilter: "portafilter"; case .other: "something else" } }
+    /// What a machine can do, in a few words.
+    static func line(_ a: Abilities) -> String {
+        let set = [a.setsTemperature ? "temperature" : nil, a.setsPressure ? "pressure" : nil, a.setsFlow ? "flow" : nil, a.setsPreinfusion ? "pre-infusion" : nil].compactMap { $0 }
+        return [set.isEmpty ? "nothing to set" : "sets \(set.formatted(.list(type: .and).locale(Locale(identifier: "en"))))", a.takesSensor ? "a sensor fits" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+    static func line(_ i: any Item) -> String {
+        if let g = i as? Grinder { return [g.burrs, g.burrDiameter.map { "\(Say.number($0)) mm" }, g.adjustableSpeed ? "speed can change" : nil].compactMap { $0 }.joined(separator: ", ") }
+        if let b = i as? Brewer { return b.isMachine ? b.abilities.map { line($0) } ?? "not said yet what it can do" : [b.material, b.size, b.filter].compactMap { $0 }.joined(separator: ", ") }
+        if let a = i as? Accessory { return [use(a.use), a.setting.map { a.use == .slowFeeder ? "speed \($0)" : $0 }, a.scale, a.isUsual ? "always with \(a.goesWith.map(\.name).joined(separator: ", "))" : nil].compactMap { $0 }.joined(separator: ", ") }
+        if let v = i as? Vessel { return "\(Say.weight(v.grams)) g empty" }
         if let w = i as? Water { return [w.hardness.map { "hardness \(Say.number($0))" }, w.alkalinity.map { "alkalinity \(Say.number($0))" }, w.basis].compactMap { $0 }.joined(separator: ", ") }
         return ""
     }
 }
 
-/// A new grinder, brewer or water, from wherever it was missed.
-struct EquipmentEditor: View {
-    let kind: ItemKind
-    let made: (UUID) -> Void
+/// Something new: from the list of common things, or written by hand.
+struct AddEquipment: View {
+    /// Only one kind of thing, when it was missed somewhere.
+    var only: EquipmentSection?
+    var made: (UUID) -> Void = { _ in }
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+    @State private var editing: EditedThing?
+    @State private var isDone = false
+
     var body: some View {
-        switch kind { case .grinder: GrinderEditor(item: Grinder(name: ""), made: made); case .brewer: BrewerEditor(item: Brewer(name: ""), made: made); default: WaterEditor(item: Water(name: ""), made: made) }
+        let sections = only.map { [$0] } ?? EquipmentSection.allCases
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    if search.isEmpty { other(sections, "something of your own") }
+                    ForEach(sections) { s in
+                        let found = s.presets.filter { search.isEmpty || $0.matches(search) }
+                        if !found.isEmpty { Block(s.rawValue) { VStack(spacing: 8) { ForEach(found) { row($0) } } } }
+                    }
+                    if !search.isEmpty { other(sections, "not in the list?") }
+                    Text("what a thing can do is filled in from its maker, and you can change all of it. what the maker doesn't say stays empty.").font(.footnote).foregroundStyle(.quiet)
+                }
+                .column().padding(.vertical, 12)
+            }
+            .page().navigationTitle(only.map { "add \($0 == .accessory || $0 == .machine ? "an" : $0 == .water ? "" : "a") \($0.one)".replacing("  ", with: " ") } ?? "add equipment").navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "name or maker")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } } }
+            .sheet(item: $editing, onDismiss: { if isDone { dismiss() } }) { e in ThingEditor(item: e.item) { id in isDone = true; made(id) } }
+        }
+        .tint(.ink)
+    }
+
+    private func other(_ sections: [EquipmentSection], _ title: String) -> some View {
+        Block(title) {
+            FlowRow { ForEach(sections) { s in Button { var new = s.blank; name(&new); editing = EditedThing(item: new) } label: { Label(sections.count == 1 ? "write it yourself" : s.one, systemImage: "plus") }.buttonStyle(ChipButton(rest: Theme.block)) } }
+        }
+    }
+    /// What was searched for is probably its name.
+    private func name(_ i: inout any Item) {
+        let words = search.trimmingCharacters(in: .whitespaces); guard !words.isEmpty else { return }
+        if var b = i as? Brewer { b.name = words; i = b } else if var g = i as? Grinder { g.name = words; i = g } else if var a = i as? Accessory { a.name = words; i = a } else if var v = i as? Vessel { v.name = words; i = v } else if var w = i as? Water { w.name = words; i = w }
+    }
+    private func row(_ p: Preset) -> some View {
+        let mine = p.mine(in: library.parcel[type(of: p.item).kind])
+        return Button {
+            if let mine { if only != nil, !mine.isArchived { made(mine.id); dismiss() } else { editing = EditedThing(item: mine) } } else { editing = EditedThing(item: p.item) }
+        } label: {
+            HStack(spacing: 16) {
+                EquipmentShape(p.item).fill(.water, style: FillStyle(eoFill: true)).frame(width: 32, height: 32).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.serif(.headline)); let l = ThingWords.line(p.item); if !l.isEmpty { Text(l).font(.footnote).foregroundStyle(.quiet) } }.multilineTextAlignment(.leading)
+                Spacer(minLength: 0); Image(systemName: mine == nil ? "plus" : "checkmark").font(.body.weight(.semibold)).foregroundStyle(mine == nil ? Theme.ink : Theme.water).accessibilityLabel(mine == nil ? "add" : "you have it")
+            }
+            .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 60).block().contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The form for whatever it is.
+struct ThingEditor: View {
+    let item: any Item
+    var made: (UUID) -> Void = { _ in }
+    var body: some View {
+        if let g = item as? Grinder { GrinderEditor(item: g, made: made) }
+        else if let b = item as? Brewer { if b.isMachine { MachineEditor(item: b, made: made) } else { BrewerEditor(item: b, made: made) } }
+        else if let a = item as? Accessory { AccessoryEditor(item: a, made: made) }
+        else if let v = item as? Vessel { VesselEditor(item: v, made: made) }
+        else if let w = item as? Water { WaterEditor(item: w, made: made) }
     }
 }
 
 /// The thing drawn large with its name beside it, and what is known about it below.
 private struct EditSheet<Fields: View>: View {
-    let kind: ItemKind
+    let title: String, thing: EquipmentShape.Thing
     @Binding var name: String
+    var canSave = true
     let save: () async -> Void
     @ViewBuilder let fields: () -> Fields
     @Environment(\.dismiss) private var dismiss
@@ -66,7 +166,7 @@ private struct EditSheet<Fields: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     HStack(spacing: 18) {
-                        EquipmentShape(kind: kind).fill(.water, style: FillStyle(eoFill: true)).frame(width: 64, height: 64).accessibilityHidden(true)
+                        EquipmentShape(thing).fill(.water, style: FillStyle(eoFill: true)).frame(width: 64, height: 64).accessibilityHidden(true)
                         HeadlineField("name", text: $name, style: .title)
                     }
                     .padding(20).block()
@@ -74,8 +174,8 @@ private struct EditSheet<Fields: View>: View {
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle(kind.rawValue).navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("save") { Task { await save(); dismiss() } }.disabled(name.isEmpty) } }
+            .page().navigationTitle(title).navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("save") { Task { await save(); dismiss() } }.disabled(name.isEmpty || !canSave) } }
         }
         .tint(.ink)
     }
@@ -86,7 +186,7 @@ private struct GrinderEditor: View {
     var made: (UUID) -> Void = { _ in }
     @Environment(Library.self) private var library
     var body: some View {
-        EditSheet(kind: .grinder, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
+        EditSheet(title: "grinder", thing: .grinder, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
             Block("burrs") {
                 VStack(alignment: .leading, spacing: 10) {
                     FactFields(fields: [.text("burrs", $item.burrs), .number("size", "mm", $item.burrDiameter), .text("shape", $item.burrGeometry)])
@@ -95,7 +195,7 @@ private struct GrinderEditor: View {
             }
             Block("how it's set") {
                 VStack(alignment: .leading, spacing: 10) {
-                    FactFields(fields: [.long("what its numbers mean", $item.settingReference), .text("slow feeder", $item.slowFeeder)])
+                    FactFields(fields: [.long("what its numbers mean", $item.settingReference)])
                     SwitchBlock("speed can change", isOn: $item.adjustableSpeed) { HStack { Text("range").font(.subheadline).foregroundStyle(.quiet); Spacer(); SpanField(name: "speed", unit: "rpm", span: $item.speedRange).font(.serif(.headline)) }.frame(minHeight: 44) }
                 }
             }
@@ -109,11 +209,137 @@ private struct BrewerEditor: View {
     var made: (UUID) -> Void = { _ in }
     @Environment(Library.self) private var library
     var body: some View {
-        EditSheet(kind: .brewer, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
-            ChipChoice("for", selection: $item.use, options: [(.filter, "filter"), (.espresso, "espresso"), (.other, "other")])
-            Block("about it") {
-                FactFields(fields: [.text("filter", $item.filter)] + (item.use == .espresso ? [.text("basket", $item.basket)] : []) + [.text("material", $item.material), .text("size", $item.size), .text("model", $item.model), .words("accessories", $item.accessories), .long("notes", $item.notes)])
+        EditSheet(title: "brewer", thing: .brewer, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
+            Block("about it") { FactFields(fields: [.text("filter", $item.filter), .text("size", $item.size), .text("material", $item.material), .text("model", $item.model), .long("notes", $item.notes)]) }
+        }
+    }
+}
+
+/// What a machine can do decides what a brew asks for. Each switch says so in plain words.
+private struct MachineEditor: View {
+    @State var item: Brewer
+    var made: (UUID) -> Void = { _ in }
+    @Environment(Library.self) private var library
+    private var can: Binding<Abilities> { Binding(get: { item.can }, set: { item.abilities = $0 }) }
+    var body: some View {
+        EditSheet(title: "espresso machine", thing: .machine, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
+            VStack(alignment: .leading, spacing: 10) {
+                Block("what you can set") {
+                    SwitchList {
+                        ability("temperature", can.setsTemperature) { range("temperature", "°C", can.temperature) }
+                        ability("pressure", can.setsPressure) { Toggle("by hand, with a lever", isOn: can.isLever).frame(minHeight: 44); range("pressure", "bar", can.pressure) }
+                        ability("flow", can.setsFlow) { EmptyView() }
+                        ability("pre-infusion", can.setsPreinfusion) { range("pre-infusion", "s", can.preinfusion) }
+                    }
+                }
+                Text("a brew with this machine only asks for what is on here. older brews keep everything they have.").font(.footnote).foregroundStyle(.quiet)
             }
+            Block("what can be measured") {
+                SwitchList {
+                    ability("a pressure sensor fits", can.takesSensor) { Text("such as the BOOKOO Espresso Monitor").font(.footnote).foregroundStyle(.quiet).padding(.bottom, 8) }
+                    ability("it has its own gauge", can.hasGauge) { EmptyView() }
+                }
+            }
+            Block("about it") { FactFields(fields: [.text("basket", $item.basket), .number("most in the cup", "ml", can.most), .text("model", $item.model), .long("notes", $item.notes)]) }
+        }
+    }
+    @ViewBuilder private func ability<V: View>(_ name: String, _ on: Binding<Bool>, @ViewBuilder _ more: () -> V) -> some View {
+        Toggle(name, isOn: on.animation(.snappy)).frame(minHeight: 48)
+        if on.wrappedValue { more().padding(.leading, 14) }
+    }
+    private func range(_ name: String, _ unit: String, _ span: Binding<Span?>) -> some View {
+        HStack { Text("from").font(.subheadline).foregroundStyle(.quiet); Spacer(); SpanField(name: name, unit: unit, span: span).font(.serif(.headline)) }.frame(minHeight: 40)
+    }
+}
+
+private struct AccessoryEditor: View {
+    @State var item: Accessory
+    var made: (UUID) -> Void = { _ in }
+    @Environment(Library.self) private var library
+    var body: some View {
+        let isMeter = !item.isForBrewing, things: [any Item] = (item.use == .slowFeeder ? [] : library.parcel.brewers.filter { !$0.isArchived }) + library.parcel.grinders.filter { !$0.isArchived }
+        EditSheet(title: "accessory", thing: EquipmentShape.thing(item.use), name: $item.name) {
+            if isMeter { item.isUsual = false; item.goesWith = [] }
+            if item.goesWith.isEmpty { item.isUsual = false }
+            if await library.save(item) { made(item.id) }
+        } fields: {
+            ChipChoice("it is a", selection: $item.use, options: Accessory.Use.allCases.map { ($0, ThingWords.use($0)) })
+            if item.use == .slowFeeder {
+                VStack(alignment: .leading, spacing: 10) {
+                    DialRow { l in
+                        NumberDial(name: "usual speed", unit: "", value: Binding(get: { item.setting.flatMap(Typed.number) }, set: { item.setting = $0.map { Say.number($0, 2) } }), step: 1, usual: 4, tone: .soft, isWide: l)
+                        NumberDial(name: "beans", unit: "g/s", value: $item.rate, step: 0.1, usual: 0.3, tone: .soft, isWide: l)
+                    }
+                    if item.rate != nil { SwitchBlock("i measured that rate", isOn: $item.rateIsMeasured) }
+                }
+            }
+            if isMeter {
+                if item.use == .colorMeter { FactFields(fields: [.text("what its numbers are", $item.scale)]) }
+                Text(item.use == .tdsMeter ? "you can say that a strength was measured with it, on the page of a brew." : "you can say that a roast color was measured with it, on the page of a bag.").font(.footnote).foregroundStyle(.quiet)
+            } else if !things.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Block("used with") {
+                        FlowRow {
+                            ForEach(things, id: \.id) { t in
+                                let isOn = item.goesWith.contains { $0.id == t.id }
+                                Button(t.title) { withAnimation(.snappy) { if isOn { item.goesWith.removeAll { $0.id == t.id } } else { item.goesWith.append(Link(id: t.id, name: t.title)) } } }.buttonStyle(ChipButton(isOn: isOn, rest: Theme.block)).accessibilityAddTraits(isOn ? .isSelected : [])
+                            }
+                        }
+                    }
+                    if !item.goesWith.isEmpty { SwitchBlock("use it for every brew with \(item.goesWith.count == 1 ? item.goesWith[0].name : "those")", isOn: $item.isUsual) }
+                    Text("each brew writes down what was used and how it was set. you can change it for one brew.").font(.footnote).foregroundStyle(.quiet)
+                }
+            }
+            FactFields(fields: (item.use == .slowFeeder || isMeter ? [] : [.text("usual setting", $item.setting)]) + [.text("model", $item.model), .long("notes", $item.notes)])
+        }
+    }
+}
+
+/// Something with a known empty weight, typed or read from the scale.
+struct VesselEditor: View {
+    @State var item: Vessel
+    var made: (UUID) -> Void = { _ in }
+    @Environment(Library.self) private var library
+    var body: some View {
+        EditSheet(title: "empty weight", thing: EquipmentShape(item).thing, name: $item.name, canSave: item.grams > 0) { if await library.save(item) { made(item.id) } } fields: {
+            ChipChoice("it is a", selection: $item.use, options: Vessel.Use.allCases.map { ($0, ThingWords.use($0)) })
+            VStack(alignment: .leading, spacing: 10) {
+                NumberDial(name: "weight when empty", unit: "g", value: Binding(get: { item.grams > 0 ? item.grams : nil }, set: { item.grams = $0 ?? 0; item.isWeighed = false }), step: 0.1, tone: .soft, isMain: true)
+                ScaleNow(ask: "take that") { item.grams = $0; item.isWeighed = true }
+                Text(item.isWeighed ? "weighed with your scale" : "put it on the scale empty and dry, and take the weight. or type it.").font(.footnote).foregroundStyle(.quiet)
+            }
+            FactFields(fields: [.long("notes", $item.notes)])
+        }
+    }
+}
+
+/// What the scale says right now, and a button that takes it once it stands still.
+struct ScaleNow: View {
+    let ask: String
+    let take: (Double) -> Void
+    @Environment(Radio.self) private var radio
+    @Environment(Preferences.self) private var preferences
+    @State private var last: [(t: Double, g: Double)] = []
+    #if DEBUG
+    private var pretend: Double? { Rehearsals.value("-on-scale").flatMap(Double.init) }
+    #else
+    private let pretend: Double? = nil
+    #endif
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { context in
+            let scales = radio.connections.filter { $0.model.weighs && $0.isFresh() }, c = scales.first { $0.id == preferences.activeScale } ?? scales.first
+            let grams = pretend ?? c?.grams, isStill = pretend != nil || last.count > 4 && (last.map(\.g).max() ?? 0) - (last.map(\.g).min() ?? 0) <= 0.25
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("on the scale now").font(.footnote).foregroundStyle(.quiet)
+                    Text(grams.map { "\(Say.weight($0)) g" } ?? "no scale connected").font(.serif(grams == nil ? .headline : .title2)).monospacedDigit()
+                    if grams != nil { Text(isStill ? "steady" : "still moving").font(.footnote).foregroundStyle(.quiet) }
+                }
+                Spacer(minLength: 0)
+                if let grams { Button(ask) { take((grams * 10).rounded() / 10) }.buttonStyle(ChipButton(rest: Theme.paper)).disabled(!isStill || grams < 1) }
+            }
+            .padding(18).block().accessibilityElement(children: .contain)
+            .onChange(of: context.date) { if let g = c?.grams { let t = steadyNow(); last.append((t, g)); last.removeAll { t - $0.t > 1.5 } } else { last = [] } }
         }
     }
 }
@@ -123,7 +349,7 @@ private struct WaterEditor: View {
     var made: (UUID) -> Void = { _ in }
     @Environment(Library.self) private var library
     var body: some View {
-        EditSheet(kind: .water, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
+        EditSheet(title: "water", thing: .water, name: $item.name) { if await library.save(item) { made(item.id) } } fields: {
             VStack(alignment: .leading, spacing: 10) {
                 DialRow { isLarge in
                     NumberDial(name: "general hardness", unit: "", value: $item.hardness, step: 1, tone: .water, isWide: isLarge); NumberDial(name: "alkalinity", unit: "", value: $item.alkalinity, step: 1, tone: .water, isWide: isLarge)

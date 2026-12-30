@@ -162,6 +162,8 @@ enum Say {
     static func number(_ v: Double, _ digits: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never)) }
     /// Always one decimal, everywhere.
     static func flow(_ v: Double) -> String { (abs(v) < 0.05 ? 0 : v).formatted(.number.precision(.fractionLength(1))) }
+    /// What a scale said: always to a tenth of a gram.
+    static func weight(_ v: Double) -> String { (abs(v) < 0.05 ? 0 : v).formatted(.number.precision(.fractionLength(1)).grouping(.never)) }
     static func grams(_ v: Double) -> String { "\(number(v)) g" }
     static func clock(_ s: Double) -> String { let t = Int(max(s, 0).rounded(.down)); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
     /// A day has no hour, so it says none.

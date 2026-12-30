@@ -3,13 +3,13 @@ import Model
 import SwiftUI
 
 struct SettingsScreen: View {
-    enum Place: Hashable { case devices, device(UUID), equipment(ItemKind), kinds, assistants, files, help, privacy }
+    enum Place: Hashable { case devices, device(UUID), equipment, kinds, assistants, files, help, privacy }
     @Environment(Library.self) private var library
     @Environment(Preferences.self) private var preferences
     @Environment(Navigator.self) private var navigator
 
     @ViewBuilder static func page(_ p: Place) -> some View {
-        switch p { case .devices: DevicesScreen(); case .device(let id): DevicePage(id: id); case .equipment(let k): EquipmentScreen(kind: k); case .kinds: KindsScreen(); case .assistants: AssistantsScreen(); case .files: FilesScreen(); case .help: HelpScreen(); case .privacy: PrivacyScreen() }
+        switch p { case .devices: DevicesScreen(); case .device(let id): DevicePage(id: id); case .equipment: EquipmentScreen(); case .kinds: KindsScreen(); case .assistants: AssistantsScreen(); case .files: FilesScreen(); case .help: HelpScreen(); case .privacy: PrivacyScreen() }
     }
 
     var body: some View {
@@ -18,7 +18,7 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 34) {
                 VStack(spacing: 0) {
                     link("scales and sensors", "\(library.parcel.devices.filter { !$0.isArchived }.count)", .devices)
-                    link("grinders", count(.grinder), .equipment(.grinder)); link("brewers", count(.brewer), .equipment(.brewer)); link("water", count(.water), .equipment(.water))
+                    link("equipment", "\([ItemKind.grinder, .brewer, .accessory, .vessel, .water].reduce(0) { $0 + library.parcel[$1].count { !$0.isArchived } })", .equipment)
                     link("kinds of brew", "\(preferences.kinds.count)", .kinds)
                 }
                 Block("while brewing") {
@@ -37,7 +37,6 @@ struct SettingsScreen: View {
         }
         .page().navigationTitle("settings")
     }
-    private func count(_ k: ItemKind) -> String { "\(library.parcel[k].filter { !$0.isArchived }.count)" }
     private func toggle(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).frame(minHeight: 52).tint(.water).overlay(alignment: .bottom) { Rectangle().fill(.hair).frame(height: 1) } }
     private func link(_ name: String, _ value: String, _ place: Place) -> some View {
         NavigationLink(value: place) {
@@ -115,13 +114,13 @@ struct AssistantsScreen: View {
     @State private var copied: AssistantGuide.Task?
     @State private var file: URL?
     private func words(_ t: AssistantGuide.Task) -> (String, String) {
-        switch t { case .recipe: ("write a recipe", "it asks about your coffee first."); case .coffee: ("read a coffee bag", "paste this, then send a picture of the bag."); case .revision: ("improve a recipe", "copy this from a brew or recipe instead, so your data goes along."); case .anything: ("anything else", "all the rules of the file format.") }
+        switch t { case .recipe: ("write a recipe", "it asks about your coffee first. it can also make a variation of one you have, when you say its name."); case .coffee: ("read a coffee bag", "paste this, then send a picture of the bag."); case .revision: ("improve a recipe", "copy this from a brew or recipe instead, so your data goes along."); case .variation: ("change a recipe a little", "for one coffee or one day, without another recipe. say which recipe it is."); case .anything: ("anything else", "all the rules of the file format.") }
     }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 Text("works with any assistant you already use. copy the instructions, paste them there, then copy its answer and import it. this way the app itself sends nothing.").foregroundStyle(.quiet)
-                VStack(spacing: 8) { ForEach([AssistantGuide.Task.recipe, .coffee, .anything]) { t in
+                VStack(spacing: 8) { ForEach([AssistantGuide.Task.recipe, .variation, .coffee, .anything]) { t in
                     VStack(alignment: .leading, spacing: 8) { Text(words(t).0).font(.serif(.title3)); Text(words(t).1).foregroundStyle(.quiet); FlowRow { Button(copied == t ? "copied" : "copy instructions") { UIPasteboard.general.string = AssistantGuide.text(for: t); copied = t }.buttonStyle(ChipButton(isOn: copied == t, rest: Theme.paper)); if settings.isReady { Button("ask here") { asking = t }.buttonStyle(ChipButton(rest: Theme.paper)) } } }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
                 } }
                 Text("to improve a recipe, open it or one of its brews and choose share.").foregroundStyle(.quiet)

@@ -159,8 +159,7 @@ struct CoffeePage: View {
                     if let n = c.notes { Block("your notes") { Text(n) } }
                     if c.pictures.count > 1 { Block("pictures") { PictureStrip(pictures: c.pictures) } }
                     collections(c)
-                    let mine = library.recipes(for: c)
-                    if !mine.isEmpty { Block("recipes") { RecipeGrid(recipes: mine) { r in NavigationLink(value: RecipesScreen.Place.recipe(r.id)) { RecipeTile(recipe: r) }.buttonStyle(.plain) } } }
+                    HowYouBrewIt(coffee: c)
                     let brews = library.parcel.brews.filter { $0.coffee?.id == c.id }
                     if !brews.isEmpty { Block("brews") { VStack(spacing: 0) { ForEach(brews.prefix(8)) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain) } } } }
                 }
@@ -338,6 +337,7 @@ struct CollectionPage: View {
                                 else { Text(e.coffee?.name ?? "not opened yet").font(.serif(.headline)).foregroundStyle(.quiet) }
                                 if let d = e.opened { Text("opened \(Say.day(d))").font(.footnote).foregroundStyle(.quiet) }
                                 if let n = e.note { Text(n).font(.footnote) }
+                                if let v = library.parcel.variations.first(where: { $0.collection?.id == l.id && $0.coffee?.id != nil && $0.coffee?.id == e.coffee?.id && !$0.isArchived }) { NavigationLink(value: RecipesScreen.Place.variation(v.id)) { Text("\(v.base.name), changed").font(.footnote).underline() }.buttonStyle(.plain) }
                             }
                         }
                     }

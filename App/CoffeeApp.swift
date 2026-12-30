@@ -96,7 +96,7 @@ struct RootView: View {
             root()
                 .navigationDestination(for: CoffeesScreen.Place.self) { p in switch p { case .coffee(let id): CoffeePage(id: id); case .collection(let id): CollectionPage(id: id) } }
                 .navigationDestination(for: BagPlace.self) { BagPage(place: $0) }
-                .navigationDestination(for: RecipesScreen.Place.self) { p in switch p { case .recipe(let id): RecipePage(id: id) } }
+                .navigationDestination(for: RecipesScreen.Place.self) { p in switch p { case .recipe(let id): RecipePage(id: id); case .variation(let id): VariationPage(id: id) } }
                 .navigationDestination(for: BrewsScreen.Place.self) { p in switch p { case .brew(let id): BrewPage(id: id); case .compare(let ids): CompareScreen(ids: ids) } }
                 .navigationDestination(for: SettingsScreen.Place.self) { SettingsScreen.page($0) }
         }

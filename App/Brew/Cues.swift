@@ -37,7 +37,7 @@ final class Cues: NSObject {
     static func words(_ cue: Cue) -> String? {
         switch cue {
         case .ready: "pour when you're ready"
-        case .pour(let g): g.map { "pour to \(Int($0))" } ?? "pour"
+        case .pour(let g): g.map { "pour to \(Say.number($0))" } ?? "pour"
         case .stopPouring, .yieldReached: "stop"
         case .soon(3): "get ready"
         case .handsOn(let a, _): a == .other ? "hands on" : a.rawValue
@@ -48,6 +48,10 @@ final class Cues: NSObject {
         case .tooSlow: "faster"
         case .scaleLost: "the scale is gone"
         case .pressureLost: "the pressure sensor is gone"
+        case .arriving: "tap start"
+        case .due(.wait), .due(.stage): "next"
+        case .due(.handsOn): "let go"
+        case .seemsOver: "is it over?"
         case .finished: "done"
         default: nil
         }
@@ -59,16 +63,16 @@ final class Cues: NSObject {
 
     private static func sound(_ cue: Cue) -> (String, [Note])? {
         switch cue {
-        case .pour, .stage: ("up", [Note(pitch: 523, at: 0, length: 0.5), Note(pitch: 784, at: 0.12, length: 0.9)])
+        case .pour, .stage, .due(.wait), .due(.stage), .arriving: ("up", [Note(pitch: 523, at: 0, length: 0.5), Note(pitch: 784, at: 0.12, length: 0.9)])
         case .stopPouring, .yieldReached: ("down", [Note(pitch: 784, at: 0, length: 0.4), Note(pitch: 392, at: 0.12, length: 1.0, loud: 0.6)])
         case .soon: ("tick", [Note(pitch: 1047, at: 0, length: 0.12, loud: 0.28)])
         case .handsOn: ("swirl", [523, 659, 784, 659, 523].enumerated().map { Note(pitch: $1, at: Double($0) * 0.09, length: 0.4, loud: 0.36) })
-        case .handsOff, .wait, .drawdown: ("rest", [Note(pitch: 392, at: 0, length: 0.8, loud: 0.3)])
+        case .handsOff, .wait, .drawdown, .due(.handsOn), .seemsOver: ("rest", [Note(pitch: 392, at: 0, length: 0.8, loud: 0.3)])
         case .tooFast: ("high", [Note(pitch: 988, at: 0, length: 0.16, loud: 0.4), Note(pitch: 988, at: 0.16, length: 0.2, loud: 0.4)])
         case .tooSlow: ("low", [Note(pitch: 262, at: 0, length: 0.2, loud: 0.5), Note(pitch: 262, at: 0.16, length: 0.24, loud: 0.5)])
         case .finished: ("done", [523, 659, 784, 1047].enumerated().map { Note(pitch: $1, at: Double($0) * 0.13, length: 1.2, loud: 0.38) })
         case .scaleLost, .pressureLost: ("lost", [Note(pitch: 330, at: 0, length: 0.3), Note(pitch: 247, at: 0.2, length: 0.6)])
-        case .ready, .lifted, .returned, .scaleBack, .pressureBack: nil
+        case .ready, .lifted, .returned, .scaleBack, .pressureBack, .due: nil
         }
     }
 
@@ -101,11 +105,11 @@ final class Cues: NSObject {
     /// Strength and length of each tap, in seconds from the first.
     private static func pattern(_ cue: Cue) -> [(at: Double, strength: Float, length: Double)] {
         switch cue {
-        case .pour, .stage: [(0, 1, 0.35)]
+        case .pour, .stage, .due(.wait), .due(.stage), .arriving: [(0, 1, 0.35)]
         case .stopPouring, .yieldReached: [(0, 1, 0), (0.12, 1, 0), (0.24, 1, 0)]
         case .soon: [(0, 0.5, 0)]
         case .handsOn: [(0, 0.5, 0.2), (0.25, 0.8, 0.2), (0.5, 0.5, 0.2)]
-        case .handsOff, .wait, .drawdown: [(0, 0.6, 0)]
+        case .handsOff, .wait, .drawdown, .due(.handsOn), .seemsOver: [(0, 0.6, 0)]
         case .tooFast: [(0, 0.9, 0), (0.09, 0.9, 0)]
         case .tooSlow: [(0, 0.6, 0.25)]
         case .finished: [(0, 0.8, 0), (0.15, 0.8, 0), (0.3, 1, 0.4)]

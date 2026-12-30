@@ -82,6 +82,27 @@ public struct UsedAccessory: Codable, Hashable, Sendable {
     public var words: String { setting.map { "\(name), \($0)" } ?? name }
 }
 
+public extension Setup {
+    /// Adds what is always used with these grinders and brewers. What was chosen by hand stays.
+    mutating func addUsual(_ things: [UUID], from all: [Accessory]) {
+        for a in all where a.isUsual && !a.isArchived && a.goesWith.contains(where: { l in l.id.map(things.contains) ?? false }) {
+            if a.use == .slowFeeder { slowFeeding = slowFeeding ?? SlowFeeding(a) } else if a.isForBrewing, !uses(a) { accessories.append(UsedAccessory(a)) }
+        }
+    }
+    /// Takes away what only belonged to a grinder or brewer that isn't used any more.
+    mutating func removeUsual(of thing: UUID, from all: [Accessory]) {
+        for a in all where a.isUsual && a.goesWith.contains(where: { $0.id == thing }) { remove(a) }
+    }
+    func uses(_ a: Accessory) -> Bool { a.use == .slowFeeder ? slowFeeding?.feeder == a.name : accessories.contains { $0.id == a.id } }
+    mutating func add(_ a: Accessory) { if a.use == .slowFeeder { slowFeeding = SlowFeeding(a) } else if !uses(a) { accessories.append(UsedAccessory(a)) } }
+    mutating func remove(_ a: Accessory) { if a.use == .slowFeeder { if uses(a) { slowFeeding = nil } } else { accessories.removeAll { $0.id == a.id } } }
+}
+
+public extension Accessory {
+    /// Meters measure a brew afterwards. The rest takes part in it.
+    var isForBrewing: Bool { ![.tdsMeter, .colorMeter].contains(use) }
+}
+
 public extension SlowFeeding {
     init(_ a: Accessory) { self.init(feeder: a.name, setting: a.setting, rate: a.rate); rateIsMeasured = a.rateIsMeasured }
     var words: String {

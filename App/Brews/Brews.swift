@@ -4,7 +4,7 @@ import SwiftUI
 
 enum BrewWords {
     static func numbers(_ b: Brew) -> String {
-        [b.dose.map(Say.grams), (b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.finalWeight).map { "\(Say.number($0, 0)) g" }, b.duration > 0 ? Say.clock(b.duration) : nil].compactMap { $0 }.joined(separator: " · ")
+        [b.dose.map(Say.grams), (b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.finalWeight).map { "\(Say.weight($0)) g" }, b.duration > 0 ? Say.clock(b.duration) : nil].compactMap { $0 }.joined(separator: " · ")
     }
     static func quality(_ q: Tasting.Quality) -> String { q == .fruit ? "fruitiness" : q == .floral ? "florals" : q.rawValue }
     static func nature(_ n: Metric.Nature) -> String { switch n { case .measured: "measured"; case .calculated: "calculated"; case .interpreted: "interpreted" } }
@@ -67,6 +67,7 @@ struct BrewRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(brew.title).font(.serif(.headline)).lineLimit(2)
                 Text(BrewWords.numbers(brew)).font(.subheadline.monospacedDigit())
+                if let r = brew.recipe { let c = brew.differences; Text(c.isEmpty ? r.name : "\(r.name), changed: \(c.prefix(3).map(\.short).joined(separator: ", "))\(c.count > 3 ? " and more" : "")").font(.footnote).lineLimit(2) }
                 HStack(spacing: 6) {
                     Text(Say.day(brew.started))
                     if brew.simulated { Label("simulated", systemImage: "theatermasks") }
@@ -159,6 +160,9 @@ struct BrewPage: View {
                         if b.simulated { SimulatedTag() }
                         Text(b.title).font(.serif(.largeTitle)).accessibilityAddTraits(.isHeader)
                         Text([b.recipe.map { "\($0.name)\($0.version > 1 ? ", version \($0.version)" : "")" }, Say.day(b.started)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.quiet)
+                        if let v = b.variation { if library.variation(v.id) != nil, let id = v.id { NavigationLink(value: RecipesScreen.Place.variation(id)) { Text("with the variation \(Text(v.name).underline())") }.buttonStyle(.plain) } else { Text("with the variation \(v.name)") } }
+                        if !b.differences.isEmpty { Text("changed from the recipe").font(.footnote).foregroundStyle(.quiet).padding(.top, 4); ChangeChips(changes: b.differences, most: 8) }
+                        else if b.recipe == nil { Text(["no recipe", b.targetRatio.map { "aimed for 1:\(Say.number($0))" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
                         if b.isArchived { Label("archived", systemImage: "archivebox").font(.subheadline) }
                     }
                     BrewResults(brew: b, correct: { correcting = true }) {
@@ -171,7 +175,7 @@ struct BrewPage: View {
                     setup(b)
                     FlowRow(spacing: 10) {
                         if b.recipe != nil, library.recipe(b.recipe?.id) == nil { Button("save its recipe") { var r = b.recipe!; r.archived = nil; Task { await library.save(r, saying: "the recipe is back in your list") } } }
-                        Button("replay") { var p = BrewPlan(again: b, in: library); p.recipe = b.recipe; p.kind = b.brewKind; p.source = .replay(b.id); navigator.brew(p) }
+                        Button("replay") { var p = BrewPlan(again: b, in: library); p.recipe = b.recipe; p.variation = nil; p.amount = nil; p.kind = b.brewKind; p.source = .replay(b.id); navigator.brew(p) }
                     }
                     .buttonStyle(ChipButton())
                 }
@@ -202,7 +206,8 @@ struct BrewPage: View {
 
 extension BrewPlan {
     init(again b: Brew, in library: Library) {
-        self.init(recipe: library.recipe(b.recipe?.id) ?? b.recipe, in: library)
+        let mine = library.recipe(b.recipe?.id)
+        self.init(recipe: mine ?? b.recipe, variation: mine == nil ? nil : library.variation(b.variation?.id).flatMap { $0.base.id == mine?.id ? $0 : nil }, in: library)
         method = b.method; methodName = b.methodName; coffee = library.coffee(b.coffee?.id)?.id
         use(b, in: library)
         chooseBag(in: library)
@@ -280,10 +285,10 @@ struct BrewResults<Middle: View>: View {
             // What was there before, and this pour on top of it.
             ZStack(alignment: .bottom) { Theme.paper; Theme.water.frame(height: 56 * min(max(p.total / max(all, 1), 0), 1)); Theme.soft.frame(height: 56 * min(max((p.total - p.added) / max(all, 1), 0), 1)) }.frame(width: 40, height: 56).clipShape(.rect(cornerRadii: .init(topLeading: 4, bottomLeading: 12, bottomTrailing: 12, topTrailing: 4))).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) { Text("\(n). \(Say.clock(p.from)) to \(Say.clock(p.to))").font(.headline.monospacedDigit()); Spacer(); Text("to \(Say.number(p.total, 0)) g").font(.serif(.title3)) }
-            Text("\(Say.number(p.added, 0)) g in \(Say.number(p.duration, 0)) s at \(Say.flow(p.averageFlow)) g/s, highest \(Say.flow(p.peakFlow))" + (p.flowVariation.map { ", varied by \(Say.flow($0))" } ?? "")).font(.subheadline).foregroundStyle(.quiet)
+            HStack(alignment: .firstTextBaseline) { Text("\(n). \(Say.clock(p.from)) to \(Say.clock(p.to))").font(.headline.monospacedDigit()); Spacer(); Text("to \(Say.weight(p.total)) g").font(.serif(.title3)) }
+            Text("\(Say.weight(p.added)) g in \(Say.number(p.duration, 0)) s at \(Say.flow(p.averageFlow)) g/s, highest \(Say.flow(p.peakFlow))" + (p.flowVariation.map { ", varied by \(Say.flow($0))" } ?? "")).font(.subheadline).foregroundStyle(.quiet)
             if let s = p.pause { Text("\(Say.number(s, 0)) s after the pour before it ended").font(.subheadline).foregroundStyle(.quiet) }
-            if let t = p.plannedTotal { Text("the recipe asked for \(Say.number(t, 0)) g" + (p.plannedStart.map { " from \(Say.clock($0))" } ?? "") + (p.plannedFlow.map { " at \(Say.flow($0)) g/s" } ?? "") + ": " + off(p.total - t, "g", "more", "less") + (p.plannedStart.map { ", " + off(p.from - $0, "s", "late", "early") } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
+            if let t = p.plannedTotal { Text("the recipe asked for \(Say.number(t)) g" + (p.plannedStart.map { " from \(Say.clock($0))" } ?? "") + (p.plannedFlow.map { " at \(Say.flow($0)) g/s" } ?? "") + ": " + off(p.total - t, "g", "more", "less") + (p.plannedStart.map { ", " + off(p.from - $0, "s", "late", "early") } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
         }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).block()

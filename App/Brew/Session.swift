@@ -9,6 +9,8 @@ import SwiftUI
 struct BrewPlan: Hashable {
     enum Source: Hashable { case devices, clock, simulated, replay(UUID) }
     var recipe: Recipe?
+    /// Small changes to the recipe that are kept under it.
+    var variation: Variation?
     var method: BrewMethod
     var methodName: String?
     var kind: BrewKind { get { BrewKind(method, name: methodName) } set { method = newValue.method; methodName = newValue.name } }
@@ -23,10 +25,16 @@ struct BrewPlan: Hashable {
     var temperature: Double?
     /// Water to pour or beverage wanted, when it isn't what the recipe says.
     var amount: Double?
+    /// Water or beverage for each gram of coffee, to aim for without a recipe.
+    var ratio: Double?
+    /// The brew these settings came from, when there is no recipe.
+    var lastMade: Date?
     var source = Source.devices
 
-    init(recipe: Recipe?, in library: Library) {
-        self.recipe = recipe; method = recipe?.method ?? .pourOver; methodName = recipe?.methodName
+    init(recipe base: Recipe?, variation: Variation? = nil, in library: Library) {
+        recipe = base; self.variation = base == nil ? nil : variation
+        let recipe = base.map { r in variation.map { r.with($0) } ?? r }
+        method = recipe?.method ?? .pourOver; methodName = recipe?.methodName
         coffee = library.coffee(recipe?.coffee?.id)?.id
         setup = recipe?.setup ?? Setup(); dose = recipe?.dose; temperature = recipe?.temperature
         grinder = library.grinder(setup.grinder?.id)?.id; brewer = library.brewer(setup.brewer?.id)?.id; water = library.water(setup.water?.id)?.id
@@ -34,15 +42,39 @@ struct BrewPlan: Hashable {
         chooseBag(in: library)
     }
 
+    /// The recipe with the variation in it.
+    var whole: Recipe? { recipe.map { r in variation.map { r.with($0) } ?? r } }
+    /// Grams to aim for without a recipe.
+    var aim: Double? { recipe == nil ? ratio.flatMap { r in dose.flatMap { r > 0 && $0 > 0 ? (r * $0 * 10).rounded() / 10 : nil } } : nil }
+    /// What the machine lets you set. Nil when it isn't a machine, or nobody has said what it can do.
+    func abilities(in library: Library) -> Abilities? { method.weighsBeverage ? library.brewer(brewer)?.abilities : nil }
+
     /// Without a recipe. Going from water to a cup or back also brings the equipment that was used last for it.
     mutating func change(to new: BrewKind, in library: Library) {
         let isOther = new.method.weighsBeverage != method.weighsBeverage; kind = new
         guard isOther else { return }
         let mine = (grinder, setup)
-        grinder = nil; brewer = nil; setup = Setup(); setup.water = mine.1.water; amount = nil; dose = nil; temperature = nil
+        grinder = nil; brewer = nil; setup = Setup(); setup.water = mine.1.water; amount = nil; dose = nil; temperature = nil; ratio = nil; lastMade = nil
         fillEquipment(in: library)
         if grinder == nil { grinder = mine.0; setup.grinder = mine.1.grinder; setup.burrs = mine.1.burrs }
+        takeLast(in: library)
     }
+
+    /// Without a recipe a coffee starts as it was made last, in the same way of brewing.
+    mutating func takeLast(in library: Library) {
+        guard recipe == nil, coffee != nil else { return }
+        guard let b = library.parcel.brews.first(where: { !$0.simulated && !$0.isArchived && $0.coffee?.id == coffee && $0.method.weighsBeverage == method.weighsBeverage }) else { if lastMade != nil { startEmpty(in: library) }; return }
+        setup = Setup(filling: b.setup, from: b.recipe?.setup ?? Setup()); dose = b.dose; temperature = b.temperature; ratio = b.targetRatio; amount = nil
+        grinder = library.grinder(b.grinder?.id)?.id; brewer = library.brewer(b.brewer?.id)?.id; water = library.water(b.water?.id)?.id
+        lastMade = b.started
+    }
+    mutating func startEmpty(in library: Library) {
+        let mine = setup.water; setup = Setup(); setup.water = mine; dose = nil; temperature = nil; ratio = nil; amount = nil; lastMade = nil; grinder = nil; brewer = nil
+        fillEquipment(in: library)
+    }
+
+    /// Accessories that are always used with this grinder and this brewer.
+    mutating func addUsual(in library: Library) { setup.addUsual([grinder, brewer].compactMap { $0 }, from: library.parcel.accessories) }
 
     private mutating func fillEquipment(in library: Library) {
         // A recipe that doesn't name the equipment is most likely made with what was used last.
@@ -51,26 +83,28 @@ struct BrewPlan: Hashable {
             if setup.brewer == nil, let b = library.brewer(last.brewer?.id), !b.isArchived { brewer = b.id; setup.brewer = Link(id: b.id, name: b.name); setup.filter = setup.filter ?? last.setup.filter }
             if setup.water == nil, let w = library.water(last.water?.id), !w.isArchived { water = w.id; setup.water = Link(id: w.id, name: w.name) }
         }
+        addUsual(in: library)
     }
 
     /// A coffee as it was made last, or with its newest recipe, or with the recipe used last.
     init(coffee c: Coffee, in library: Library) {
         let mine = library.recipes(for: c)
         if let last = library.lastBrew(coffee: c.id) { self = library.next(after: last) }
+        else if let v = library.parcel.variations.filter({ $0.coffee?.id == c.id && !$0.isArchived }).max(by: { $0.updated < $1.updated }), let base = library.recipe(v.base.id) { self.init(recipe: base, variation: v, in: library) }
         else { self.init(recipe: mine.first ?? library.usualRecipe, in: library) }
-        coffee = c.id; chooseBag(in: library)
+        coffee = c.id; takeLast(in: library); chooseBag(in: library)
     }
 
     /// The recipe with the amount chosen for this brew.
-    var used: Recipe? { amount.flatMap { recipe?.scaled(to: $0) } ?? recipe }
+    var used: Recipe? { amount.flatMap { whole?.scaled(to: $0) } ?? whole }
     var output: Double? {
-        get { amount ?? recipe?.output }
-        set { amount = newValue == recipe?.output ? nil : newValue }
+        get { amount ?? whole?.output }
+        set { amount = newValue == whole?.output ? nil : newValue }
     }
 
     /// Takes the settings of an earlier brew. The recipe and the coffee stay.
     mutating func use(_ b: Brew, in library: Library) {
-        dose = b.dose ?? dose; temperature = b.temperature ?? temperature; output = b.recipe?.output ?? output
+        dose = b.dose ?? dose; temperature = b.temperature ?? temperature; if recipe != nil { output = b.recipe?.output ?? output } else { ratio = b.targetRatio ?? ratio }
         setup = Setup(filling: b.setup, from: setup)
         grinder = library.grinder(b.grinder?.id)?.id ?? grinder; brewer = library.brewer(b.brewer?.id)?.id ?? brewer; water = library.water(b.water?.id)?.id ?? water
     }
@@ -87,12 +121,20 @@ struct BrewPlan: Hashable {
     /// The recipe with the dose, temperature and settings really used. The recipe itself doesn't change.
     func draft(in library: Library) -> Brew {
         var b = Brew()
-        b.recipe = recipe; b.method = method; b.methodName = methodName; b.dose = dose; b.temperature = temperature; b.setup = setup
+        b.recipe = used; b.targetRatio = recipe == nil ? ratio : nil
+        if let recipe, let used { b.changes = recipe.changes(to: used); b.variation = variation.map { Link(id: $0.id, name: $0.title) } }
+        b.method = method; b.methodName = methodName; b.dose = dose; b.temperature = temperature; b.setup = setup
         b.grinder = library.grinder(grinder); b.brewer = library.brewer(brewer); b.water = library.water(water)
         // The settings name what was really chosen, so a brew never carries the burrs of another grinder.
         b.setup.grinder = b.grinder.map { Link(id: $0.id, name: $0.name) } ?? b.setup.grinder
         b.setup.brewer = b.brewer.map { Link(id: $0.id, name: $0.name) } ?? b.setup.brewer
         b.setup.water = b.water.map { Link(id: $0.id, name: $0.name) } ?? b.setup.water
+        // What the machine can't do wasn't set, whatever a recipe asked for.
+        if let can = abilities(in: library) {
+            if !can.setsTemperature { b.temperature = nil }
+            if !can.setsPreinfusion { b.setup.preinfusion = nil }
+            if !can.setsPressure { b.setup.pressure = nil }
+        }
         if let c = library.coffee(coffee) { b.coffee = BrewCoffee(c, bag: c[bag: bag], container: container) }
         b.simulated = source == .simulated
         return b
@@ -101,8 +143,8 @@ struct BrewPlan: Hashable {
 
 extension Library {
     /// The newest real brew with a recipe or a coffee. Versions of one recipe count as different recipes.
-    func lastBrew(recipe: UUID? = nil, coffee: UUID? = nil) -> Brew? {
-        parcel.brews.first { b in !b.simulated && !b.isArchived && (recipe == nil || b.recipe?.id == recipe) && (coffee == nil || b.coffee?.id == coffee) }
+    func lastBrew(recipe: UUID? = nil, variation: UUID? = nil, coffee: UUID? = nil) -> Brew? {
+        parcel.brews.first { b in !b.simulated && !b.isArchived && (recipe == nil || b.recipe?.id == recipe) && (variation == nil || b.variation?.id == variation) && (coffee == nil || b.coffee?.id == coffee) }
     }
     /// Recipes written for a coffee, only the newest version of each, the ones brewed last first.
     func recipes(for c: Coffee) -> [Recipe] {
@@ -134,6 +176,11 @@ extension Library {
 @Observable final class Session: Identifiable {
     let id = UUID()
     let plan: BrewPlan
+    /// The recipe as it is followed: with the variation and the amount in it.
+    let recipe: Recipe?
+    let auto: Automatic
+    /// Without a pressure sensor the cup is the picture, unless the pressure is made by hand and read from a gauge.
+    let showsCup: Bool
     private(set) var brew: Brew
     private(set) var guide = BrewRun.Guide()
     private(set) var phase = BrewRun.Phase.preparing
@@ -166,17 +213,25 @@ extension Library {
     private(set) var tareNote: String?
 
     init(plan: BrewPlan, library: Library, radio: Radio, preferences: Preferences, replaying recording: Recording? = nil) {
-        self.plan = plan; self.radio = radio
+        self.plan = plan; self.radio = radio; recipe = plan.used
+        var auto = preferences.automatic(for: plan.method)
+        // A recording has its own hands.
+        if recording != nil { auto = .all }
+        self.auto = auto
         isSimulated = plan.source != .devices && plan.source != .clock
         let live = radio.connections.filter(\.isLive)
         let scales = live.filter { !$0.model.measuresPressure }
         scale = plan.source == .devices ? scales.first { $0.id == preferences.activeScale } ?? scales.first : nil
-        sensor = plan.source == .devices && plan.method.weighsBeverage ? live.first { $0.model.measuresPressure } : nil
+        let can = plan.abilities(in: library)
+        sensor = plan.source == .devices && plan.method.weighsBeverage && can?.takesSensor != false ? live.first { $0.model.measuresPressure } : nil
+        let measures = sensor != nil || isSimulated && plan.method.weighsBeverage && can?.takesSensor != false
+        hasSensor = measures
+        showsCup = plan.method.weighsBeverage && !measures && !(can.map { $0.setsPressure && $0.hasGauge } ?? false && recipe?.steps.contains { $0.pressure != nil } ?? false)
         var draft = plan.draft(in: library); draft.simulated = isSimulated
-        draft.devices = isSimulated ? [BrewDevice(name: "simulated scale", model: "simulated")] + (plan.method.weighsBeverage ? [BrewDevice(name: "simulated pressure sensor", model: "simulated")] : [])
+        draft.devices = isSimulated ? [BrewDevice(name: "simulated scale", model: "simulated")] + (measures ? [BrewDevice(name: "simulated pressure sensor", model: "simulated")] : [])
             : [scale, sensor].compactMap { $0 }.map { BrewDevice(name: $0.name, model: $0.model.name, firmware: $0.firmware) }
         brew = draft
-        run = BrewRun(recipe: plan.recipe, method: plan.method, usesScale: scale != nil || isSimulated, usesPressure: sensor != nil || isSimulated && plan.method.weighsBeverage)
+        run = BrewRun(recipe: recipe, method: plan.method, usesScale: scale != nil || isSimulated, usesPressure: measures, auto: auto, aim: plan.aim)
         if let recording { replay = (recording, 0, 0) }
         if plan.method.weighsBeverage { barista = Barista(vessel: 186.4) }
         let id = scale?.id
@@ -186,7 +241,11 @@ extension Library {
     }
 
     var hasScale: Bool { scale != nil || isSimulated }
-    var hasSensor: Bool { sensor != nil || isSimulated && plan.method.weighsBeverage }
+    let hasSensor: Bool
+    /// Nothing starts by itself: there's nothing to notice it with, or the person wants to.
+    var startsByHand: Bool { !auto.starts || !hasScale || plan.method.weighsBeverage && !hasSensor }
+    /// Something to aim for: a recipe, or a ratio.
+    var hasTarget: Bool { recipe != nil || plan.aim != nil }
     private var now: Double { isSimulated ? 500_000 + simulatedTime : steadyNow() }
 
     /// Starts watching. The brew itself begins with the first water or pressure.
@@ -252,13 +311,13 @@ extension Library {
                 if clock > max(recording.weight.last?.t ?? 0, recording.pressure.last?.t ?? 0) + 1 { run.finish(at: t) }
                 continue
             }
-            var world = barista.live(run.guide, method: plan.method, dt: 0.1)
+            var world = barista.live(run.guide, method: plan.method, dt: 0.1, waitsForStart: startsByHand)
             #if DEBUG
             if let at = Rehearsals.value("-touch").flatMap(Double.init), run.phase == .running, run.clock >= at, run.clock < at + 0.5 { world.grams += 185 }
             #endif
             // Through the same bytes and the same decoding a real scale uses.
             for r in scaleBytes.receive(Packets.scale(grams: world.grams, seconds: simulatedTime), at: t) { if case .weight(let g, let f, let d) = r { idleGrams = g; run.weight(g, flow: f, deviceTime: d, at: t) } }
-            if plan.method.weighsBeverage { for r in pressureBytes.receive(Packets.pressure(bar: world.bar), at: t) { if case .pressure(let bar) = r { run.pressure(bar, at: t) } } }
+            if hasSensor { for r in pressureBytes.receive(Packets.pressure(bar: world.bar), at: t) { if case .pressure(let bar) = r { run.pressure(bar, at: t) } } }
             run.tick(at: t)
         }
     }
@@ -317,6 +376,7 @@ extension Library {
     func note(_ text: String) { run.note(.note, text, at: now); settle() }
     func markFirstDrip() { run.note(.firstDrip, at: now); settle() }
     func finish() { run.finish(at: now); settle() }
+    func stillGoing() { run.stillGoing(at: now); settle() }
     func keepGoing() { run.keepGoing(); settle() }
 
     /// Before the dripper is on the scale, the empty weight isn't known yet.

@@ -141,7 +141,8 @@ struct UsedFields: View {
                 NumberDial(name: "temperature", unit: "°C", value: $brew.temperature, step: 1, usual: brew.recipe?.temperature ?? 93, isWide: isLarge)
             }
             GrindDial(grind: $brew.setup.grind, usual: brew.recipe?.setup.grind)
-            EquipmentBlock(choices: SetupChoices(setup: $brew.setup, grinder: Binding(get: { brew.grinder?.id }, set: { brew.grinder = library.grinder($0) }), brewer: Binding(get: { brew.brewer?.id }, set: { brew.brewer = library.brewer($0) }), water: Binding(get: { brew.water?.id }, set: { brew.water = library.water($0) }), library: library)).padding(.top, 16)
+            EquipmentBlock(choices: SetupChoices(setup: $brew.setup, grinder: Binding(get: { brew.grinder?.id }, set: { brew.grinder = library.grinder($0) }), brewer: Binding(get: { brew.brewer?.id }, set: { brew.brewer = library.brewer($0) }), water: Binding(get: { brew.water?.id }, set: { brew.water = library.water($0) }), library: library, isShot: brew.method.weighsBeverage)).padding(.top, 16)
+            AlsoUsed(setup: $brew.setup)
         }
         .sheet(isPresented: $isChoosing) {
             CoffeePicker(selected: brew.coffee?.id) { id in
@@ -189,21 +190,30 @@ struct NextSteps: View {
     var start: (BrewPlan) -> Void
     @Environment(Library.self) private var library
     @State private var version: Recipe?
+    @State private var variation: Variation?
     @State private var isSharing = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             FlowRow(spacing: 10) {
                 if let r = library.newer(than: brew) { Button("brew version \(r.version)", systemImage: "drop.fill") { start(library.next(after: brew)) } }
                 Button("brew it again", systemImage: "drop.fill") { start(BrewPlan(again: library.brew(brew.id) ?? brew, in: library)) }
+                if let v = keepable { Button("keep the change as a variation", systemImage: "arrow.triangle.branch") { variation = v } }
                 if brew.recipe != nil { Button("make a new version", systemImage: "square.and.pencil") { version = library.next(from: brew) } }
                 if let compare, let other = library.before(brew) { Button("compare with \(Say.day(other.started))", systemImage: "square.on.square") { compare(other.id) } }
                 Button("share or ask an assistant", systemImage: "sparkles") { isSharing = true }
             }
             .buttonStyle(ChipButton(rest: Theme.block))
-            if let words = changed { Text("this brew used \(words). a new version starts with that filled in.").font(.footnote).foregroundStyle(.quiet) }
+            if let words = changed { Text("this brew used \(words). a variation keeps the recipe and only this change. a new version replaces the recipe.").font(.footnote).foregroundStyle(.quiet) }
         }
         .sheet(item: $version) { RecipeEditor(recipe: $0, isNew: true) }
+        .sheet(item: $variation) { v in if let base = library.recipe(v.base.id) { VariationEditor(variation: v, base: base, isNew: true) } }
         .sheet(isPresented: $isSharing) { ShareSheet(items: [library.brew(brew.id) ?? brew]) }
+    }
+    /// Only when something differs that isn't kept already.
+    private var keepable: Variation? {
+        guard let v = library.variation(from: brew), !v.isPlain, let base = library.recipe(v.base.id) else { return nil }
+        let whole = base.with(v)
+        return library.parcel.variations(of: base.id).contains { $0.coffee?.id == v.coffee?.id && base.with($0).changes(to: whole).isEmpty } ? nil : v
     }
     private var changed: String? {
         guard let r = brew.recipe else { return nil }
