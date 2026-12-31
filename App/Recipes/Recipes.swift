@@ -23,7 +23,7 @@ enum RecipeWords {
         let s = p.step
         return Say.kept([s.kind == .pour || s.kind == .wait ? s.name : nil, s.temperature.map { "water at \(Say.number($0)) °C" }, s.kind == .pour && p.from > 0 && p.to > p.from ? "\(Say.number(p.to - p.from)) g more" : nil, s.flow.map { f in "\(Say.flow(f.target)) g/s" + (f.range.map { " (\(Say.flow($0.low))–\(Say.flow($0.high)))" } ?? "") },
                 s.pressure.map { c in c.points.map { Say.number($0.value) }.joined(separator: " to ") + " bar" + (c.along == .yield ? ", by weight" : "") }, s.flowCurve.map { c in c.points.map { Say.flow($0.value) }.joined(separator: " to ") + " g/s in the cup" },
-                s.kind != .pour ? s.duration.map { "\(Say.number($0)) s" } : nil, s.kind == .stage ? s.target.map { "until \(Say.number($0)) g" } : nil, s.style, s.height.map { "\(Say.number($0.low))–\(Say.number($0.high)) cm high" }, s.lever, s.note, s.machineNote.map { (machine.map { "on the \($0): " } ?? "") + $0 }].compactMap { $0 }.joined(separator: ", "))
+                s.kind == .stage ? p.ending : s.kind != .pour ? s.duration.map { "\(Say.number($0)) s" } : nil, s.style, s.height.map { "\(Say.number($0.low))–\(Say.number($0.high)) cm high" }, s.lever, s.note, s.machineNote.map { (machine.map { "on the \($0): " } ?? "") + $0 }].compactMap { $0 }.joined(separator: ", "))
     }
 }
 

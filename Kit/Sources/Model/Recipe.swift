@@ -165,23 +165,15 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
     public var advancePressure: Double?
     /// Seconds after which it goes on all the same, when what it waits for doesn't come.
     public var longest: Double?
+    /// For a stage: everything that ends it, when the fields above can't say it. The first is the main one, any is enough.
+    /// Where it is there, it alone counts. The fields above then hold the nearest thing they can.
+    public var until: [Ending] = []
     public var note: String?
     /// Only for the machine the recipe was made on.
     public var machineNote: String?
 
     public init(_ kind: Kind, name: String? = nil, start: Double? = nil, duration: Double? = nil, target: Double? = nil) {
         self.kind = kind; self.name = name; self.start = start; self.duration = duration; self.target = target
-    }
-
-    /// The most seconds a stage takes. What it waits for may never come, so without a length in the recipe there is a usual one.
-    public var limit: Double? {
-        switch ends {
-        case .time: duration
-        case .pressure: longest ?? duration ?? 15
-        case .firstDrip: longest ?? duration ?? 30
-        case .weight: longest ?? duration ?? 45
-        case .manual: nil
-        }
     }
 
     /// How it ends when the recipe doesn't say.
@@ -270,7 +262,8 @@ public extension Recipe {
             clock = end
             let from = reached
             if let target = step.target { reached = target }
-            return PlannedStep(step: step, start: start, end: end, from: from, to: reached)
+            var planned = PlannedStep(step: step, start: start, end: end, from: from, to: reached); planned.isLast = i == steps.count - 1
+            return planned
         }
     }
 
@@ -292,6 +285,12 @@ public extension Recipe {
             }
             if step.kind == .pour, step.target == nil, step.duration == nil { found.append("\(label) is a pour without a weight or a length") }
             if step.kind == .handsOn, step.duration == nil { found.append("\(label) needs a length in seconds") }
+            if !step.until.isEmpty {
+                if step.kind != .stage { found.append("\(label) isn't a stage, and only a stage can have a list of what ends it") }
+                if step.until.count > Ending.most { found.append("\(label) has more than \(Ending.most) things that end it") }
+                if Set(step.until.map(\.when)).count < step.until.count { found.append("\(label) says the same kind of ending twice") }
+                if step.until.contains(where: { $0.when.hasValue && $0.value == nil }) { found.append("\(label) waits for something without saying how much") }
+            }
             if let t = step.temperature, !(0...100).contains(t) { found.append("\(label) has a temperature that can't be right") }
             if let action = step.action, action.movesValve {
                 if action == valve { found.append("\(label) \(action == .openValve ? "opens" : "closes") the valve, but it is \(action == .openValve ? "open" : "closed") already") }
@@ -324,6 +323,10 @@ public struct PlannedStep: Hashable, Sendable {
     public var start, end: Double
     /// Grams before and after.
     public var from, to: Double
+    /// Nothing comes after it.
+    public var isLast = false
+    /// What ends a stage, in one sentence.
+    public var ending: String { step.endingWords(isLast: isLast) }
     public init(step: Step, start: Double, end: Double, from: Double, to: Double) {
         self.step = step; self.start = start; self.end = end; self.from = from; self.to = to
     }

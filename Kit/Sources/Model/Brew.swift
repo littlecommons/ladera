@@ -147,6 +147,8 @@ public struct BrewEvent: Codable, Hashable, Identifiable, Sendable {
     public var text: String?
     /// Grams, for tares and corrections.
     public var value: Double?
+    /// For a step: what ended the one before it. Nil when somebody went on by hand, or in an older brew.
+    public var ended: Ending?
     public init(_ kind: Kind, at: Double, step: Int? = nil, text: String? = nil, value: Double? = nil) {
         self.kind = kind; self.at = at; self.step = step; self.text = text; self.value = value
     }

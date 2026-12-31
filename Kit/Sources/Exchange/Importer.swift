@@ -59,12 +59,20 @@ public struct ImportPlan: Sendable {
         for e in entries where e.choice != .skip && (e.status == .new || e.status == .conflict) && !isOrphan(e) {
             var json = e.json.mapText { renamed[$0] ?? $0 }
             let recording = json["recording"]; json["recording"] = nil
-            func put<T: Item>(_ type: T.Type) throws { out.append(try .save(JSON.decoder().decode(T.self, from: json.data()))) }
+            func put<T: Item>(_ type: T.Type) throws { out.append(try .save(Self.settled(JSON.decoder().decode(T.self, from: json.data())))) }
             try put(Parcel.type(of: e.kind))
             if let recording, let id = json["id"]?.text.flatMap(UUID.init(uuidString:)) { out.append(try .save(JSON.decoder().decode(Recording.self, from: recording.data()), for: id)) }
             for p in e.pictures { if let data = pictures[p] { out.append(.putPicture(renamed[p.uuidString].flatMap(UUID.init(uuidString:)) ?? p, data)) } }
         }
         return out
+    }
+
+    /// Someone may write only the list of what ends a stage. The older fields then say the same.
+    static func settled<T: Item>(_ item: T) -> T {
+        func tidy(_ steps: [Step]) -> [Step] { steps.map { var s = $0; s.settle(); return s } }
+        if var r = item as? Recipe { r.steps = tidy(r.steps); return r as? T ?? item }
+        if var v = item as? Variation { v.ownSteps = tidy(v.ownSteps); return v as? T ?? item }
+        return item
     }
 
     /// A variation whose recipe is in this file but isn't being added. It says nothing without it.
@@ -467,7 +475,7 @@ private struct Reader {
     }
 
     private func decode(_ json: JSONValue, _ kind: ItemKind) throws -> any Item {
-        func one<T: Item>(_ type: T.Type) throws -> any Item { try JSON.decoder().decode(T.self, from: json.data()) }
+        func one<T: Item>(_ type: T.Type) throws -> any Item { try ImportPlan.settled(JSON.decoder().decode(T.self, from: json.data())) }
         if let r = json["recording"] { _ = try JSON.decoder().decode(Recording.self, from: r.data()) }
         return try one(Parcel.type(of: kind))
     }

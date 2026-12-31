@@ -154,12 +154,13 @@ public enum Exporter {
         for p in r.plan() {
             let s = p.step
             var parts = [s.kind == .handsOn ? s.handsWords : s.name ?? s.kind.rawValue]
-            if let g = s.target { parts.append("to \(short(g)) g") }
+            if s.kind != .stage, let g = s.target { parts.append("to \(short(g)) g") }
             if let f = s.flow { parts.append("at \(short(f.target)) g/s") }
             if let t = s.temperature { parts.append("with water at \(short(t)) °C") }
             if let c = s.pressure { parts.append(c.points.map { "\(short($0.value)) bar" }.joined(separator: " → ") + (c.along == .yield ? " by weight in the cup" : "")) }
-            if let d = s.duration, s.kind != .pour { parts.append("\(short(d)) s") }
-            if let d = s.longest { parts.append("at the latest after \(short(d)) s") }
+            if s.kind == .stage { parts.append(p.ending) }
+            else if let d = s.duration, s.kind != .pour { parts.append("\(short(d)) s") }
+            if s.kind != .stage, let d = s.longest { parts.append("at the latest after \(short(d)) s") }
             if let h = s.height { parts.append("\(short(h.low))–\(short(h.high)) cm high") }
             for extra in [s.style, s.lever, s.note, s.machineNote.map { "on the \(r.madeOn?.name ?? "machine it was made for"): \($0)" }] { if let extra { parts.append(extra) } }
             t += "\(clock(p.start)) · \(parts.joined(separator: ", "))  \n"
@@ -191,7 +192,7 @@ public enum Exporter {
             for m in a.metrics { let isTime = m.unit == "s" && m.value >= 60; func say(_ v: Double) -> String { isTime ? clock(v) : "\(short(v))\(m.unit.isEmpty ? "" : " \(m.unit)")" }; t += "| \(m.name) | \(say(m.value)) | \(m.planned.map(say) ?? "") | \(m.nature.rawValue) |\n" }
         }
         if !a.pours.isEmpty { t += "\n## pours\n\n" + a.pours.enumerated().map { i, p in "\(i + 1). \(clock(p.from - b.from)) to \(clock(p.to - b.from)), \(short(p.added)) g at \(short(p.averageFlow)) g/s" }.joined(separator: "\n") + "\n" }
-        if !a.stages.isEmpty { t += "\n## stages\n\n" + a.stages.map { s in "\(s.id + 1). \(s.name ?? "stage"), \(clock(s.from - b.from)) to \(clock(s.to - b.from))" + (s.averagePressure.map { ", \(short($0)) bar on average" } ?? "") + (s.gained.map { ", \(short($0)) g into the cup" } ?? "") }.joined(separator: "\n") + "\n" }
+        if !a.stages.isEmpty { t += "\n## stages\n\n" + a.stages.map { s in "\(s.id + 1). \(s.name ?? "stage"), \(clock(s.from - b.from)) to \(clock(s.to - b.from))" + (s.averagePressure.map { ", \(short($0)) bar on average" } ?? "") + (s.gained.map { ", \(short($0)) g into the cup" } ?? "") + (s.why.map { ". \($0)" } ?? "") }.joined(separator: "\n") + "\n" }
         let marks = b.events.filter { $0.kind == .note || $0.kind == .firstDrip }
         if !marks.isEmpty { t += "\n## marked while brewing\n\n" + marks.map { "- \(clock(max($0.at - b.from, 0))): \($0.kind == .firstDrip ? "first drip" : $0.text ?? "a moment")" }.joined(separator: "\n") + "\n" }
         if let taste = b.tasting, !taste.isEmpty {

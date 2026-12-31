@@ -6,7 +6,7 @@ No accounts, no ads, no tracking, no third-party code. It works offline and ever
 
 ## What it does
 
-- **Brewing.** The whole screen is the water. It climbs to the line where you stop, and the stream is as wide as you pour, between two posts that show what's right. Large numbers, sounds and taps, so you can follow it from an arm away. The steps go on by themselves, at their weight, their time or their pressure, and you can always go on early or back. You start and end with one big button, or let the app do that too.
+- **Brewing.** The whole screen is the water. It climbs to the line where you stop, and the stream is as wide as you pour, between two posts that show what's right. Large numbers, sounds and taps, so you can follow it from an arm away. The steps go on by themselves, at their weight, their time, a pressure or the first drops, whichever comes first, and you can always go on early or back. You start and end with one big button, or let the app do that too.
 - **Espresso.** Your pressure is a block that meets the recipe's line as it arrives from the right. The cup fills below.
 - **Without a recipe** the app watches and draws the graph. Give it a target ratio and it shows the weight to stop at. A coffee starts with the settings it was made with last.
 - **On the lock screen** and in the Dynamic Island while you brew: time, weight, the step and what comes next. When nothing new arrives, the numbers go away instead of getting old.

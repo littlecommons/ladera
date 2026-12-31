@@ -55,6 +55,8 @@ public struct StepChange: Codable, Hashable, Sendable {
     public var lever: String?
     public var advance: Step.Advance?
     public var advancePressure, longest: Double?
+    /// Everything that ends the stage. An empty list goes back to the fields above.
+    public var until: [Ending]?
     public var note, machineNote: String?
     public init(_ step: UUID) { self.step = step }
     var isEmpty: Bool { self == StepChange(step) }
@@ -64,6 +66,15 @@ public struct StepChange: Codable, Hashable, Sendable {
         s.name = name ?? s.name; s.target = target ?? s.target; s.flow = flow ?? s.flow; s.temperature = temperature ?? s.temperature; s.style = style ?? s.style; s.height = height ?? s.height
         s.action = action ?? s.action; s.strength = strength ?? s.strength; s.pressure = pressure ?? s.pressure; s.flowCurve = flowCurve ?? s.flowCurve
         s.lever = lever ?? s.lever; s.advance = advance ?? s.advance; s.advancePressure = advancePressure ?? s.advancePressure; s.longest = longest ?? s.longest; s.note = note ?? s.note; s.machineNote = machineNote ?? s.machineNote
+        s.duration = duration ?? s.duration
+        // Whoever changes one of the older fields means it, also where the recipe has a whole list.
+        if let until {
+            // A new list says everything. What the recipe's own said is gone with it.
+            if !until.isEmpty { s.target = target; s.longest = longest; s.advancePressure = advancePressure }
+            s.until = until; s.settle()
+        }
+        else if advance != nil { s.until = [] }
+        else { s.settle(changed: Set([(target != nil, Ending.When.weight), (advancePressure != nil, .pressureOver), (longest != nil || duration != nil && s.until.first?.when == .time, .time)].filter(\.0).map(\.1))) }
     }
 }
 
@@ -136,7 +147,7 @@ public extension Variation {
                     func own<T: Equatable>(_ a: T?, _ b: T?) -> T? { a == b ? nil : b }
                     c.name = own(old.name, s.name); c.target = own(old.target, s.target); c.flow = own(old.flow, s.flow); c.temperature = own(old.temperature, s.temperature); c.style = own(old.style, s.style); c.height = own(old.height, s.height)
                     c.action = own(old.action, s.action); c.strength = own(old.strength, s.strength); c.pressure = own(old.pressure, s.pressure); c.flowCurve = own(old.flowCurve, s.flowCurve)
-                    c.lever = own(old.lever, s.lever); c.advance = own(old.advance, s.advance); c.advancePressure = own(old.advancePressure, s.advancePressure); c.longest = own(old.longest, s.longest); c.note = own(old.note, s.note); c.machineNote = own(old.machineNote, s.machineNote)
+                    c.lever = own(old.lever, s.lever); c.advance = own(old.advance, s.advance); c.advancePressure = own(old.advancePressure, s.advancePressure); c.longest = own(old.longest, s.longest); c.until = own(old.until, s.until); c.note = own(old.note, s.note); c.machineNote = own(old.machineNote, s.machineNote)
                     if old.start.map({ tenth($0 + late) }) != s.start { c.start = s.start; if let was = old.start, let now = s.start { late = now - was } }
                     if old.duration != s.duration { c.duration = s.duration; if let was = old.duration, let now = s.duration { late += now - was } }
                     if !c.isEmpty { steps.append(c) }
@@ -208,7 +219,9 @@ public extension Recipe {
             }
             func step(_ x: String?, _ y: String?, _ what: String = "") { if x != y { out.append(FieldChange(what.isEmpty ? label : "\(label) \(what)", from: x, to: y)) } }
             step(a.name, b.name, "name")
-            step(n(a.target, "g"), n(b.target, "g"), "to")
+            // A list of endings is one thing, also where it changes several fields.
+            let hasList = !a.until.isEmpty || !b.until.isEmpty
+            if hasList { step(a.endings.words, b.endings.words, "goes on") } else { step(n(a.target, "g"), n(b.target, "g"), "to") }
             if a.kind != .drawdown, a.start.map({ tenth($0 + late) }) != b.start { step(a.start.map(Words.clock), b.start.map(Words.clock), "at"); if let x = a.start, let y = b.start { late = y - x } }
             step(n(a.duration, "s"), n(b.duration, "s")); if let x = a.duration, let y = b.duration { late += y - x }
             step(a.flow.map { n($0.target, "g/s")! }, b.flow.map { n($0.target, "g/s")! }, "flow")
@@ -217,7 +230,7 @@ public extension Recipe {
             func curve(_ c: Curve?, _ unit: String) -> String? { c.map { $0.points.map { n($0.value, "")! }.joined(separator: " to ") + " " + unit } }
             step(curve(a.pressure, "bar"), curve(b.pressure, "bar"), "pressure"); step(curve(a.flowCurve, "g/s"), curve(b.flowCurve, "g/s"), "flow in the cup")
             step(a.handsWords, b.handsWords, "how")
-            step(a.style, b.style, "style"); step(a.lever, b.lever, "lever"); step(a.advance?.rawValue, b.advance?.rawValue, "ends"); step(n(a.longest, "s"), n(b.longest, "s"), "at the latest after"); step(a.note, b.note, "note"); step(a.machineNote, b.machineNote, "on the machine")
+            step(a.style, b.style, "style"); step(a.lever, b.lever, "lever"); if !hasList { step(a.advance?.rawValue, b.advance?.rawValue, "ends"); step(n(a.longest, "s"), n(b.longest, "s"), "at the latest after") }; step(a.note, b.note, "note"); step(a.machineNote, b.machineNote, "on the machine")
         }
         return out
     }
@@ -302,7 +315,7 @@ public extension Variation {
         tries.append { $0.setup.accessories = [] }
         for i in steps.indices {
             tries += [{ $0.steps[i].name = nil }, { $0.steps[i].start = nil }, { $0.steps[i].duration = nil }, { $0.steps[i].target = nil }, { $0.steps[i].flow = nil }, { $0.steps[i].temperature = nil }, { $0.steps[i].style = nil }, { $0.steps[i].height = nil },
-                      { $0.steps[i].action = nil; $0.steps[i].strength = nil }, { $0.steps[i].pressure = nil }, { $0.steps[i].flowCurve = nil }, { $0.steps[i].lever = nil }, { $0.steps[i].advance = nil }, { $0.steps[i].note = nil }, { $0.steps[i].machineNote = nil }, { $0.steps[i].skip = false }]
+                      { $0.steps[i].action = nil; $0.steps[i].strength = nil }, { $0.steps[i].pressure = nil }, { $0.steps[i].flowCurve = nil }, { $0.steps[i].lever = nil }, { $0.steps[i].advance = nil }, { $0.steps[i].longest = nil }, { $0.steps[i].until = nil; $0.steps[i].target = nil; $0.steps[i].advance = nil; $0.steps[i].advancePressure = nil; $0.steps[i].longest = nil }, { $0.steps[i].note = nil }, { $0.steps[i].machineNote = nil }, { $0.steps[i].skip = false }]
         }
         tries += [{ $0.steps = [] }, { $0.ownSteps = [] }, { $0.steps = []; $0.ownSteps = [] }]
         // The try that takes away this change and the fewest others.

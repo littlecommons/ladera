@@ -130,12 +130,14 @@ struct GoingOnTests {
         #expect(run.guide.index == 2 && run.events.contains { $0.kind == .pressureLost })
     }
 
-    @Test func `where nothing says when, the person is asked`() {
+    @Test func `without a device and without a time it goes on after the usual one, and only the last stage asks`() {
         var r = LiftedCupTests.recipe(); r.steps[1].duration = nil; r.steps[2].pressure = nil
         var run = BrewRun(recipe: r, usesScale: false, usesPressure: false, auto: .none); run.start(at: 1)
-        for i in 1...300 { run.tick(at: 1 + Double(i) / 10) }
-        #expect(run.guide.index == 1 && run.guide.isDue && run.takeCues().contains(.due(.stage)))
-        run.next(at: 32); #expect(run.guide.index == 2 && !run.events.contains { $0.kind == .skipped })
+        for i in 1...240 { run.tick(at: 1 + Double(i) / 10) }
+        #expect(run.guide.index == 1 && !run.guide.isDue)
+        for i in 241...300 { run.tick(at: 1 + Double(i) / 10) }
+        #expect(run.guide.index == 2 && run.guide.isDue && run.takeCues().contains(.due(.stage)))
+        #expect(!run.events.contains { $0.kind == .skipped })
     }
 
     @Test func `a pressure nobody named a time for has a usual limit`() {

@@ -60,6 +60,9 @@ public enum Format {
         Field("heatLevel", .text, "the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature"),
     ]
 
+    static let ending: Shape = .group([Field("when", .choice(Ending.When.allCases.map(\.rawValue)), "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup", required: true),
+                                        Field("value", .number(0...86400), "always, except with firstDrip")])
+
     static let step: [Field] = [
         Field("id", .id, fill: .newID), Field("kind", .choice(Step.Kind.allCases.map(\.rawValue)), "pour, wait, handsOn (swirl or stir: the scale is ignored), drawdown, or stage (part of an espresso shot)", required: true),
         Field("name", .text, "short, lowercase"), Field("start", .amount(0...86400, "s"), "seconds from the start of the brew. without it, the step begins when the one before ends"),
@@ -72,7 +75,8 @@ public enum Format {
         Field("pressure", curve("bar"), "for stage: target pressure"), Field("flowCurve", curve("g/s"), "for stage: target beverage flow, never flow into the puck"),
         Field("lever", .text, "for stage: what to do with the lever"),
         Field("advance", .choice(Step.Advance.allCases.map(\.rawValue)), "what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown"),
-        Field("advancePressure", .amount(0...20, "bar"), "with advance: pressure"), Field("longest", .amount(0...86400, "s"), "for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight"), Field("note", .text), Field("machineNote", .text, "only what holds for the machine the recipe is made for. hidden on any other"),
+        Field("advancePressure", .amount(0...20, "bar"), "with advance: pressure"), Field("longest", .amount(0...86400, "s"), "for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight"),
+        Field("until", .list(ending), "for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts"), Field("note", .text), Field("machineNote", .text, "only what holds for the machine the recipe is made for. hidden on any other"),
     ]
 
     static let common: [Field] = [Field("created", .moment, fill: .now), Field("updated", .moment, fill: .now), Field("archived", .moment, "only when put away")]
@@ -158,7 +162,7 @@ public enum Format {
         Field("dose", .amount(0...500, "g")), Field("temperature", .amount(0...100, "°C")), Field("started", .moment, required: true), Field("duration", .amount(0...86400, "s"), required: true), Field("simulated", .flag, "true when readings came from the simulator. never treat it as a real brew"),
         Field("devices", .list(.group([Field("name", .text, required: true), Field("model", .text, required: true), Field("firmware", .text)]))),
         Field("finalWeight", .amount(-1000...10_000, "g"), "pour-over: water poured. espresso: beverage in the cup"), Field("ice", weighed, "in the server before the brew"), Field("addedWater", weighed, "put into the finished coffee"), Field("beverage", .amount(0...10_000, "g"), "beverage weighed by hand"), Field("cupWeight", .group([Field("vessel", link), Field("full", .amount(0...20_000, "g"), required: true), Field("empty", .amount(0...20_000, "g"), required: true)]), "how it was weighed"), Field("tds", .amount(0...40, "%"), "measured with a refractometer"), Field("tdsMeter", link),
-        Field("events", .list(.group([Field("id", .id, fill: .newID), Field("at", .amount(-10...86400, "s"), required: true), Field("kind", .choice(BrewEvent.Kind.allCases.map(\.rawValue)), required: true), Field("step", .whole(0...1000), "counted from 0"), Field("text", .text), Field("value", .number())]))),
+        Field("events", .list(.group([Field("id", .id, fill: .newID), Field("at", .amount(-10...86400, "s"), required: true), Field("kind", .choice(BrewEvent.Kind.allCases.map(\.rawValue)), required: true), Field("step", .whole(0...1000), "counted from 0"), Field("text", .text), Field("value", .number()), Field("ended", ending, "for a step: what ended the one before it, when nobody went on by hand")]))),
         Field("excluded", .list(.group([Field("from", .amount(-10...86400, "s"), required: true), Field("to", .amount(-10...86400, "s"), required: true), Field("reason", .choice(Exclusion.Reason.allCases.map(\.rawValue)), required: true)])), "stretches that don't count, because someone was holding the dripper"),
         Field("marks", .group([Field("firstPressure", .number(0...86400), "when pressure began to build"), Field("flowEnd", .number(0...86400), "when coffee stopped running into the cup"), Field("begin", .number(0...86400), "where the person says it began. duration and finalWeight already follow it"), Field("end", .number(0...86400), "where the person says it ended"),
             Field("measured", .group([Field("duration", .amount(0...86400, "s"), required: true), Field("finalWeight", .amount(-1000...10_000, "g"))]), "what was measured before the person moved anything")]), "seconds of the recording. everything else in a brew counts from the start of the recording too"),

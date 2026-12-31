@@ -23,7 +23,10 @@ public struct Classic: Identifiable, Sendable {
         func shot(_ n: Int, _ name: String, _ method: BrewMethod, _ dose: Double, _ yield: Double, _ heat: Double, _ time: Span, grind: String, _ source: Source, _ line: String, _ stages: [(String, Double, Double?, Double?, Step.Advance?, String?)]) -> Classic {
             var r = Recipe(name: name, method: method, dose: dose); r.id = Seeds.id(5000 + n * 10); r.yield = yield; r.temperature = heat; r.time = time; r.intent = line; r.source = source; r.setup.grind = grind
             r.steps = stages.enumerated().map { i, s in
-                var step = Step(.stage, name: s.0, duration: s.2, target: s.3); step.id = Seeds.id(5000 + n * 10 + i + 1); step.pressure = .constant(s.1); step.advance = s.4; step.note = s.5; return step
+                var step = Step(.stage, name: s.0, duration: s.2, target: s.3); step.id = Seeds.id(5000 + n * 10 + i + 1); step.pressure = .constant(s.1); step.advance = s.4; step.note = s.5
+                // Ten seconds is how long it usually takes. Drops that come a little later aren't cut short.
+                if s.4 == .firstDrip { step.longest = 20 }
+                return step
             }
             return Classic(recipe: r, line: line)
         }

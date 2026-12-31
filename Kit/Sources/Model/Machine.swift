@@ -246,11 +246,16 @@ public extension Recipe {
                     var s = old
                     if let c = old.pressure { s.pressure?.points = c.points.map { .init($0.at, min($0.value, high)) } }
                     s.advancePressure = old.advancePressure.map { min($0, high) }
+                    s.until = old.until.map { $0.when.needsPressure ? Ending($0.when, $0.value.map { min($0, high) }) : $0 }
                     return s
                 }
                 lines.append(.init(.known, "no more than \(Words.number(high)) bar, the most it goes to"))
             } else if !a.setsPressure, bars != nil {
-                for i in r.steps.indices { r.steps[i].pressure = nil; if r.steps[i].advance == .pressure { r.steps[i].duration = r.steps[i].target == nil ? r.steps[i].limit : r.steps[i].duration; r.steps[i].advance = nil; r.steps[i].advancePressure = nil; r.steps[i].longest = nil } }
+                for i in r.steps.indices {
+                    r.steps[i].pressure = nil
+                    if !r.steps[i].until.isEmpty { let rest = r.steps[i].endings.filter { !$0.when.needsPressure }; r.steps[i].end(when: rest); continue }
+                    if r.steps[i].advance == .pressure { r.steps[i].duration = r.steps[i].target == nil ? r.steps[i].limit : r.steps[i].duration; r.steps[i].advance = nil; r.steps[i].advancePressure = nil; r.steps[i].longest = nil }
+                }
                 lines.append(.init(.known, "no pressure to follow, because this machine can't set it"))
             }
             if a.setsTemperature, !machine.takesKettle, let t = r.temperature, let range = a.temperature, !range.contains(t) { let to = min(max(t, range.low), range.high); r.temperature = to; lines.append(.init(.known, "\(Words.number(to)) °C, its nearest to \(Words.number(t)) °C")) }

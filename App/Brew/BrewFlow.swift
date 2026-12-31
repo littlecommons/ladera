@@ -304,6 +304,16 @@ struct PrepareScreen: View {
     private var usualGrind: String? { library.parcel.brews.first { !$0.simulated && $0.setup.grind != nil && $0.grinder?.id == plan.grinder && $0.method.weighsBeverage == plan.method.weighsBeverage }?.setup.grind }
     private var usualHeat: Double { library.parcel.brews.first { !$0.simulated && $0.temperature != nil && $0.method.weighsBeverage == plan.method.weighsBeverage }?.temperature ?? 93 }
 
+    /// What a stage waits for that no device can see today, and what it does instead.
+    private var unseen: [String] {
+        guard plan.source != .simulated, let steps = plan.used?.steps else { return [] }
+        return steps.dropLast().compactMap { s in
+            guard let main = s.endings.first, let limit = s.limit, let name = s.name ?? s.pressure?.points.last.map({ "\(Say.number($0.value)) bar" }) else { return nil }
+            let needsSensor = main.when.needsPressure && (plan.source == .clock || sensor == nil), needsScale = main.when.needsScale && (plan.source == .clock || scale == nil)
+            guard needsSensor || needsScale else { return nil }
+            return "“\(name)” goes on after \(Say.number(limit)) seconds. \(main.when == .firstDrip ? "seeing the first drops" : "waiting for \(Say.number(main.value ?? 0)) \(needsSensor ? "bar" : "g")") needs a \(needsSensor ? "pressure sensor" : "scale")."
+        }
+    }
     private var source: some View {
         Block("measured by") {
             VStack(alignment: .leading, spacing: 12) {
@@ -315,6 +325,7 @@ struct PrepareScreen: View {
                         Button("just the clock") { plan.source = .clock }.buttonStyle(ChipButton(isOn: plan.source == .clock, rest: Theme.block)).accessibilityAddTraits(plan.source == .clock ? .isSelected : [])
                         Button("simulated") { plan.source = .simulated }.buttonStyle(ChipButton(isOn: plan.source == .simulated, rest: Theme.block)).accessibilityAddTraits(plan.source == .simulated ? .isSelected : [])
                     }
+                    ForEach(unseen, id: \.self) { Text($0).font(.footnote).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true) }
                     if plan.source == .simulated { Text("nobody pours. the app plays a pretend brew, so you can see how it goes. it uses no coffee and is marked as simulated.").font(.footnote).foregroundStyle(.quiet) }
                 }
             }
@@ -466,7 +477,7 @@ private struct NextPanel: View {
             if g.canGoBack { arrow("backward.end.fill", "back to the step before") { session.back() } }
             VStack(alignment: .leading, spacing: 1) {
                 Text(g.next.map { "then \(LiveWords.short($0.step, on: g.drain) ?? "the next step")" } ?? "the last step").font(.number(isWide ? 20 : 26))
-                if let when = LiveWords.when(g, measures: session.hasScale) { Text(when).font(.system(size: isWide ? 13 : 16, weight: .medium)).monospacedDigit() }
+                if let when = LiveWords.when(g, measures: session.hasScale) { Text(when).font(.system(size: isWide ? 13 : 16, weight: .medium)).monospacedDigit().lineLimit(isWide ? 1 : 2) }
             }
             .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, g.canGoBack ? 2 : 18)
             if g.next != nil { arrow("forward.end.fill", "go on now") { session.next() } }

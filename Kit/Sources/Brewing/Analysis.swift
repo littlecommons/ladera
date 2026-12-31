@@ -52,6 +52,8 @@ public struct StageMeasure: Codable, Hashable, Sendable, Identifiable {
     /// Average gap to the recipe's targets, whichever way it went.
     public var pressureError, flowError: Double?
     public var plannedDuration, plannedTotal: Double?
+    /// What it went on for, when that wasn't what it waited for: "went on after 10 s. 7.5 bar didn't come, the most was 6.1".
+    public var why: String?
     public var duration: Double { to - from }
 }
 
@@ -182,6 +184,30 @@ public struct Analysis: Sendable, Hashable {
         }
     }
 
+    /// Why a stage ended by something else than what it waited for first. Nothing to say when that came.
+    private static func why(_ step: Step, _ ended: Ending, _ bars: [Double], _ grams: Double?) -> String? {
+        guard let main = step.endings.first, main.when != ended.when else { return nil }
+        func n(_ v: Double?) -> String { Words.number(v ?? 0) }
+        let went = switch ended.when {
+        case .time: "went on after \(n(ended.value)) s"
+        case .weight: "went on at \(n(ended.value)) g"
+        case .pressureOver: "went on at \(n(ended.value)) bar"
+        case .pressureUnder: "went on under \(n(ended.value)) bar"
+        case .firstDrip: "went on at the first drops"
+        }
+        guard let v = main.value else { return main.when == .firstDrip ? "\(went). the first drops didn't come" : went }
+        switch main.when {
+        case .pressureOver:
+            guard let most = bars.max() else { return "\(went). there was no pressure to see" }
+            return most >= v ? "\(went). \(n(v)) bar didn't last" : "\(went). \(n(v)) bar didn't come, the most was \(n(most))"
+        case .pressureUnder:
+            guard let least = bars.min() else { return "\(went). there was no pressure to see" }
+            return least < v ? "\(went). it wasn't under \(n(v)) bar for long enough" : "\(went). it didn't fall under \(n(v)) bar, the least was \(n(least))"
+        case .weight: return grams.map { "\(went). \(n(v)) g weren't there yet, only \(n($0))" } ?? went
+        case .time, .firstDrip: return went
+        }
+    }
+
     /// Stages begin where the brew went on to them, not where the recipe planned it.
     static func stages(_ brew: Brew, _ recording: Recording, _ curve: [CurvePoint]) -> [StageMeasure] {
         guard let recipe = brew.recipe else { return [] }
@@ -194,6 +220,7 @@ public struct Analysis: Sendable, Hashable {
             var m = StageMeasure(id: i, name: plan[i].step.name, from: start, to: end)
             let bars = steady.filter { $0.t >= start && $0.t <= end }, inside = curve.filter { $0.t >= start && $0.t <= end && $0.grams != nil }
             m.averagePressure = average(bars.map { ($0.t, $0.bar) }); m.highestPressure = bars.map(\.bar).max()
+            if n + 1 < begun.count, let ended = begun[n + 1].ended { m.why = why(plan[i].step, ended, bars.map(\.bar), inside.last?.grams) }
             if let a = inside.first?.grams, let b = inside.last?.grams { m.gained = max(b - a, 0); m.total = b; m.averageFlow = max(b - a, 0) / (end - start) }
             let misses = bars.compactMap { b in pressureTarget(at: b.t, brew: brew, grams: grams(at: b.t, in: inside)).map { abs($0 - b.bar) } }
             if !misses.isEmpty { m.pressureError = misses.reduce(0, +) / Double(misses.count) }

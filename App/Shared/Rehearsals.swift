@@ -17,6 +17,8 @@ import SwiftUI
 ///                        machine, accessory, vessel, new-variation, cup, times, delete, ask; -n which one
 ///   -classic n           adds classic recipe n of the ways to pour and uses it for -brew, -open recipe and -sheet recipe; -ice stays while the ice goes in
 ///   -brewer name         adds that brewer from the list and uses it in the classic recipe
+///   -endings             adds a shot whose stages end in several ways and uses it for -brew; -open ending, -sheet ending -n which stage
+///                        -weak, with -fresh: a pressure that never comes, and a cup that takes too long
 ///   -on-scale 614.2      what a pretend scale says on the pages that weigh something
 ///   -look dark           light or dark for this start only
 ///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test
@@ -71,6 +73,7 @@ nonisolated enum Rehearsals {
         case "later-water": LaterWaterSheet(wanted: 60) { _ in }
         case "brewer": if let b = p.brewers.first(where: { !$0.isMachine }) { ThingEditor(item: b) }
         case "recipe": if p.recipes.indices.contains(n) { RecipeEditor(recipe: p.recipes[n], isNew: false) }
+        case "ending": if let r = p.recipes.first(where: { $0.name == "slow fill, long fall" }), r.steps.indices.contains(n) { StepEditor(step: r.steps[n], method: r.method, isLast: n == r.steps.count - 1) { _ in } }
         case "step": if p.recipes.indices.contains(n), let s = p.recipes[n].steps.first { StepEditor(step: s, method: p.recipes[n].method) { _ in } }
         case "made-for": if let r = p.recipes.first(where: \.isParticular) { RecipeEditor(recipe: r, isNew: false) }
         case "fit": if let r = p.recipes.first(where: \.isParticular) { FitScreen(base: r, whole: r, machine: p.brewers.first { $0.isMachine && !$0.isSame(as: r.madeOn) }?.id) { _ in } }
@@ -114,6 +117,7 @@ nonisolated enum Rehearsals {
             await library.save(r)
         }
         // The example the owner gave: a recipe made for one machine, with what goes into its basket.
+        if has("-endings"), !library.parcel.recipes.contains(where: { $0.name == "slow fill, long fall" }) { await Demo.endings(library) }
         if has("-made-for"), !library.parcel.recipes.contains(where: { $0.name == "deep and narrow" }) { await Demo.madeFor(library) }
         if has("-drawings") {
             for name in ["Hario V60 02", "Hario Switch 03", "Flair 58 Plus 2", "DF83V"] { if let i = (Preset.brewers + Preset.machines + Preset.grinders).first(where: { $0.name == name })?.item { if let b = i as? Brewer { await library.save(b) } else if let g = i as? Grinder { await library.save(g) } } }
@@ -143,6 +147,7 @@ nonisolated enum Rehearsals {
                 if library.brewer(i.id) == nil { await library.save(i) }
                 plan.brewer = i.id; plan.grinder = library.parcel.grinders.first?.id
             }
+            if has("-endings"), let r = library.parcel.recipes.first(where: { $0.name == "slow fill, long fall" }) { let how = plan.source; plan = BrewPlan(recipe: r, in: library); plan.source = how }
             if has("-made-for"), let r = library.parcel.recipes.first(where: \.isParticular) {
                 let how = plan.source, other = plan.brewer; plan = BrewPlan(recipe: r, in: library); plan.source = how
                 if has("-with") { plan.brewer = other; plan.setup.brewer = library.brewer(other).map { Link(id: $0.id, name: $0.name) } }
@@ -157,6 +162,7 @@ nonisolated enum Rehearsals {
             case "bag": if let c = library.parcel.coffees.first(where: { !$0.bags.isEmpty }) { navigator.open(BagPlace(coffee: c.id, bag: c.bags[0].id)) }
             case "kinds": navigator.open(SettingsScreen.Place.kinds)
             case "recipe" where classic(library) != nil: navigator.open(RecipesScreen.Place.recipe(classic(library)!.id))
+            case "ending": if let r = library.parcel.recipes.first(where: { $0.name == "slow fill, long fall" }) { navigator.open(RecipesScreen.Place.recipe(r.id)) }
             case "made-for": if let r = library.parcel.recipes.first(where: \.isParticular) { navigator.open(RecipesScreen.Place.recipe(r.id)) }
             case "recipe": if let r = library.parcel.recipes.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(RecipesScreen.Place.recipe(r.id)) }
             case "variation": if let v = library.parcel.variations.first { navigator.open(RecipesScreen.Place.variation(v.id)) }

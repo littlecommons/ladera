@@ -38,7 +38,7 @@ struct RecipeEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("save") { save() }.disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty || recipe.dose <= 0) }
             }
             .confirmationDialog("leave without saving?", isPresented: $isLeaving, titleVisibility: .visible) { Button("don't save", role: .destructive) { dismiss() }; Button("keep editing", role: .cancel) {} }
-            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s), hands: hands, drain: drain, machine: recipe.madeOn?.name) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
+            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s), hands: hands, drain: drain, machine: recipe.madeOn?.name, isLast: recipe.steps.last?.id == s.id) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
         }
         .tint(.ink)
         .interactiveDismissDisabled(recipe != original)
@@ -260,6 +260,8 @@ struct StepEditor: View {
     var drain: Brewer.Drain?
     /// The machine the recipe is made for. A step can say something that only holds there.
     var machine: String?
+    /// Nothing comes after it. Then a stage goes on to its weight.
+    var isLast = false
     let done: (Step?) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -267,10 +269,10 @@ struct StepEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     ChipChoice("what happens", selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, "stage")] : []) + [(.pour, "pour"), (.wait, "wait"), (.handsOn, hands.contains { $0.movesValve || $0 == .press } ? "something by hand" : "swirl or stir"), (.drawdown, "let it drain")])
-                    if step.kind != .drawdown { dials }
+                    if step.kind == .stage { EndingsEditor(step: $step, before: before, isLast: isLast) } else if step.kind != .drawdown { dials }
                     if step.kind == .handsOn { what }
                     if step.kind == .stage { CurveEditor(title: "pressure", unit: "bar", curve: $step.pressure); CurveEditor(title: "flow in the cup", unit: "g/s", curve: $step.flowCurve) }
-                    if step.kind != .drawdown { goesOn }
+                    if step.kind != .drawdown, step.kind != .stage { goesOn }
                     Block("more") { FactFields(fields: more) }
                     Button("remove this step", role: .destructive) { done(nil); dismiss() }.foregroundStyle(.alert).frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -287,7 +289,7 @@ struct StepEditor: View {
     /// The number this kind of step is about comes first and largest.
     private var dials: some View {
         VStack(spacing: 8) {
-            if step.kind == .pour || step.kind == .stage { NumberDial(name: step.kind == .pour ? "pour to a total of" : "until the cup has", unit: "g", value: $step.target, step: step.kind == .pour ? 5 : 1, usual: before + 50, tone: .water, isMain: true) }
+            if step.kind == .pour { NumberDial(name: "pour to a total of", unit: "g", value: $step.target, step: 5, usual: before + 50, tone: .water, isMain: true) }
             else { NumberDial(name: "lasts", unit: "s", value: $step.duration, step: 1, usual: 10, isMain: true) }
             if step.kind == .pour {
                 DialRow { isLarge in
@@ -295,7 +297,6 @@ struct StepEditor: View {
                     NumberDial(name: "flow", unit: "g/s", value: flow, step: 0.5, usual: 5, isWide: isLarge)
                 }
             }
-            if step.kind == .stage { NumberDial(name: "or for", unit: "s", value: $step.duration, step: 1, usual: 8, isWide: true) }
         }
     }
 
@@ -309,12 +310,7 @@ struct StepEditor: View {
 
     private var goesOn: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ChipChoice("goes on", selection: $step.advance, options: [(nil, "by itself"), (.time, "after its time"), (.weight, "at its weight")] + (step.kind == .stage ? [(.pressure, "at a pressure"), (.firstDrip, "at the first drip")] : []) + [(.manual, "when i tap")])
-            if step.advance == .pressure { NumberDial(name: "that pressure", unit: "bar", value: $step.advancePressure, step: 0.5, usual: 3, isWide: true) }
-            if step.kind == .stage, [.pressure, .firstDrip, .weight].contains(step.ends) {
-                NumberDial(name: "at the latest after", unit: "s", value: Binding(get: { step.longest ?? step.limit }, set: { step.longest = $0 }), step: 1, usual: step.limit, isWide: true)
-                Text("if it hasn't come by then, the next step begins all the same.").font(.footnote).foregroundStyle(.quiet)
-            }
+            ChipChoice("goes on", selection: $step.advance, options: [(nil, "by itself"), (.time, "after its time"), (.weight, "at its weight")] + [(.manual, "when i tap")])
         }
     }
 
@@ -325,8 +321,70 @@ struct StepEditor: View {
             if step.flow != nil { f.append(.span("flow that's still right", "g/s", Binding(get: { step.flow?.range }, set: { step.flow?.range = $0 }))) }
             f.append(.long("how to pour", $step.style))
         }
+        if step.kind == .stage, step.endings.first?.when != .time { f.append(.number("usually lasts", "s", $step.duration)) }
         if step.kind == .stage { f.append(.long("what to do with the lever", $step.lever)) }
         return f + [.long("note", $step.note)] + (machine != nil || step.machineNote != nil ? [.long("only on the \(machine ?? "machine it's made for")", $step.machineNote)] : [])
+    }
+}
+
+/// What ends a stage: one thing first, a time in case it never comes, and one more when someone wants it.
+/// The sentence above it is the one the recipe, the brew screen and the files use.
+private struct EndingsEditor: View {
+    @Binding var step: Step
+    /// Grams in the cup when the stage begins.
+    let before: Double, isLast: Bool
+    @State private var list: [Ending]
+    /// A number that is being typed may be empty for a moment. Only whole endings go into the recipe.
+    init(step: Binding<Step>, before: Double, isLast: Bool) { _step = step; self.before = before; self.isLast = isLast; _list = State(initialValue: step.wrappedValue.endings) }
+
+    private var main: Ending.When? { list.first?.when }
+    var body: some View {
+        Block("how it ends") {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(step.endingWords(isLast: isLast)).font(.serif(.title2)).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
+                ChipChoice("when", selection: Binding(get: { main }, set: choose), options: [(.time, "after a time"), (.weight, "at a weight"), (.pressureOver, "over a pressure"), (.pressureUnder, "under a pressure"), (.firstDrip, "at the first drops"), (nil, "when i tap")])
+                if let first = list.first, first.when.hasValue { dial(first.when, isMain: true) }
+                if let main, main != .time { VStack(alignment: .leading, spacing: 8) { dial(.time); Text(isLast && has(.weight) ? "the last stage goes on to its weight. after this it says that it takes longer than planned." : "if it hasn't come by then, the next stage begins all the same.").font(.footnote).foregroundStyle(.quiet) } }
+                if main != nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("or sooner").font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true)
+                        FlowRow { ForEach(others, id: \.self) { w in Button(name(w)) { withAnimation(.snappy) { toggle(w) } }.buttonStyle(ChipButton(isOn: has(w), rest: Theme.block)).disabled(!has(w) && list.count >= Ending.most).accessibilityAddTraits(has(w) ? .isSelected : []) } }
+                        ForEach(others.filter { has($0) && $0.hasValue }, id: \.self) { dial($0) }
+                    }
+                    .accessibilityElement(children: .contain).accessibilityLabel("or sooner")
+                }
+            }
+        }
+        .onChange(of: list) { step.end(when: list.filter { !$0.when.hasValue || $0.value != nil }) }
+    }
+
+    private var others: [Ending.When] { [.weight, .pressureOver, .pressureUnder, .firstDrip].filter { $0 != main } }
+    private func has(_ w: Ending.When) -> Bool { list.contains { $0.when == w } }
+    private func name(_ w: Ending.When) -> String { switch w { case .time: "after a time"; case .weight: "at a weight"; case .pressureOver: "over a pressure"; case .pressureUnder: "under a pressure"; case .firstDrip: "at the first drops" } }
+    private func usual(_ w: Ending.When) -> Double? {
+        switch w {
+        case .time: step.limit ?? 10
+        case .weight: step.target ?? before + 10
+        case .pressureOver: step.pressure?.points.last?.value ?? 6
+        case .pressureUnder: 4
+        case .firstDrip: nil
+        }
+    }
+    private func choose(_ w: Ending.When?) {
+        guard let w else { list = []; return }
+        let old = list.first { $0.when == w } ?? Ending(w, usual(w)), time = list.first { $0.when == .time } ?? Ending(.time, usual(.time))
+        // The one that was first makes room. The time stays, for when the new one never comes.
+        list = [old] + (w == .time ? [] : [time]) + list.dropFirst().filter { $0.when != w && $0.when != .time }.prefix(1)
+    }
+    private func toggle(_ w: Ending.When) {
+        if let i = list.firstIndex(where: { $0.when == w }) { list.remove(at: i); return }
+        // The time is said last, as in the sentence.
+        let e = Ending(w, usual(w)); if main != .time, let i = list.firstIndex(where: { $0.when == .time }) { list.insert(e, at: i) } else { list.append(e) }
+    }
+    private func dial(_ w: Ending.When, isMain: Bool = false) -> some View {
+        let words = switch w { case .time: isMain ? "after" : isLast && has(.weight) ? "should take at most" : "at the latest after"; case .weight: "in the cup, all together"; case .pressureOver: "over"; case .pressureUnder: "under"; case .firstDrip: "" }
+        return NumberDial(name: words, unit: w == .time ? "s" : w == .weight ? "g" : "bar", value: Binding(get: { list.first { $0.when == w }?.value }, set: { v in if let i = list.firstIndex(where: { $0.when == w }) { list[i].value = v } else { list.append(Ending(w, v)) } }),
+                          step: w.needsPressure ? 0.5 : 1, usual: usual(w), tone: isMain ? .water : .plain, isWide: true, isMain: isMain)
     }
 }
 

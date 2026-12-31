@@ -33,6 +33,7 @@ Only one espresso shot has been brewed with this app and real devices so far. Go
 
 18. Add the pressure sensor. It should read about 0 without pressure.
 19. Pull a shot with the sensor and the scale together. Do both lines start at the right moment? Do the stages go on when they should?
+- Give one stage a pressure you won't reach, and a time. Does it go on after the time, and does the brew say afterwards what didn't come? Is the dashed line for the pressure and the large countdown easy to see while you press?
 - Lift the cup before you touch end, and put it back. The weight in the result should be the one from before. Then open the brew: are first pressure and the end of the flow where you'd put them?
 - With a recipe made for your machine: does “get ready” name the right lights, basket, paper and screen, and are the words for the lever easy to read while you press?
 

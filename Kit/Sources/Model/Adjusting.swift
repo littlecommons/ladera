@@ -15,6 +15,7 @@ public extension Recipe {
         new.ice = ice.map { ($0 * part).rounded() }; new.addedWater = addedWater.map { ($0 * part).rounded() }
         for i in new.steps.indices {
             new.steps[i].target = steps[i].target.map(grams)
+            new.steps[i].until = steps[i].until.map { $0.when == .weight ? Ending(.weight, $0.value.map(grams)) : $0 }
             if let c = steps[i].pressure, c.along == .yield { new.steps[i].pressure?.points = c.points.map { .init($0.at * part, $0.value) } }
             if let c = steps[i].flowCurve, c.along == .yield { new.steps[i].flowCurve?.points = c.points.map { .init($0.at * part, $0.value) } }
             guard !method.weighsBeverage else { continue }

@@ -114,8 +114,8 @@ final class BrewOnLockScreen {
         n.missing = hadScale && !g.scaleIsFresh ? "no weight from the scale" : hadSensor && !g.pressureIsFresh ? "no pressure from the sensor" : nil
         if let next = g.next, s.recipe != nil {
             n.next = LiveWords.short(next.step, on: g.drain)
-            let time = !g.scaleIsFresh && !g.pressureIsFresh || g.step?.ends == .time || g.step?.kind == .wait || g.step?.kind == .handsOn || g.step?.kind == .drawdown
-            if time, let left = g.left, left > 0, !g.isDue, !g.awaitsPressure { n.until = .now + left; n.from = .now - max((g.step?.duration ?? left) - left, 0) } else { n.when = LiveWords.when(g, measures: s.hasScale) }
+            let time = !g.scaleIsFresh && !g.pressureIsFresh || g.endings.first?.when == .time || g.step?.kind == .wait || g.step?.kind == .handsOn || g.step?.kind == .drawdown
+            if time, let left = g.left, left > 0, !g.isDue, !g.awaitsPressure { n.until = .now + left; n.from = .now - max((g.endings.first { $0.when == .time }?.value ?? g.step?.duration ?? left) - left, 0) } else { n.when = LiveWords.when(g, measures: s.hasScale) }
         }
         if g.isDue, let i = g.index, g.next != nil { n.ask = .next(i); n.word = "go on when you're ready" }
         else if g.ended != nil || g.isDue || g.hasReached || g.moment == .stop && g.next == nil { n.ask = .end }

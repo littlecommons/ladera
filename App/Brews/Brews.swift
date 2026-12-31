@@ -316,6 +316,7 @@ private extension BrewResults {
             HStack(alignment: .firstTextBaseline) { Text("\(s.id + 1). \(s.name ?? "stage")").font(.headline); Spacer(); Text("\(Say.number(s.duration, 0)) s").font(.serif(.title3)) }
             Text(["\(Say.clock(s.from - brew.from)) to \(Say.clock(s.to - brew.from))", s.averagePressure.map { "\(Say.flow($0)) bar on average" }, s.highestPressure.map { "highest \(Say.flow($0))" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet)
             if let g = s.gained, let f = s.averageFlow { Text("\(Say.number(g)) g into the cup at \(Say.flow(f)) g/s" + (s.total.map { ", \(Say.number($0)) g in all" } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
+            if let why = s.why { Text(why).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
             let off = [s.pressureError.map { "\(Say.flow($0)) bar" }, s.flowError.map { "\(Say.flow($0)) g/s" }].compactMap { $0 }
             if !off.isEmpty { Text("on average \(off.joined(separator: " and ")) from the target").font(.subheadline).foregroundStyle(.quiet) }
         }

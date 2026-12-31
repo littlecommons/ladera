@@ -140,7 +140,7 @@ struct AssistantsScreen: View {
 
 private struct HelpScreen: View {
     private static let parts: [(String, String)] = [
-        ("brewing", "choose a recipe, put the brewer on the scale, tap start and pour. the steps go on by themselves: a pour at its weight, a wait after its time. the screen says what comes next, and two small arrows go on early or back. starting and ending can happen by themselves too, that's for you to choose."),
+        ("brewing", "choose a recipe, put the brewer on the scale, tap start and pour. the steps go on by themselves: a pour at its weight, a wait after its time, a stage of a shot at whatever its recipe names first. the screen says what comes next, and two small arrows go on early or back. starting and ending can happen by themselves too, that's for you to choose."),
         ("reading the screen", "the water climbs to the line where you stop. the stream is as wide as you pour: keep it between the two posts. if it spills over in red, pour slower. the small mark on the left shows where the water should be by now."),
         ("waiting", "the next line comes down to the surface. when it arrives, pour."),
         ("swirling and stirring", "when you hold the brewer, the scale's numbers mean nothing, so they aren't counted. the graph has a gap there. you can start a swirl yourself whenever you want."),

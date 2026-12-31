@@ -100,6 +100,15 @@ enum Demo {
 
 #if DEBUG
 extension Demo {
+    /// Stages that end in more than one way, with a falling pressure that only the newer list can say.
+    static func endings(_ library: Library) async {
+        func stage(_ name: String, _ points: [Curve.Point], usual: Double?, _ until: Ending...) -> Step { var s = Step(.stage, name: name, duration: usual); s.pressure = Curve(points, tolerance: 0.6); s.end(when: until); if until.first?.when != .time { s.duration = usual }; return s }
+        let isWeak = Rehearsals.has("-weak"), out = isWeak ? 90.0 : 40
+        var r = Recipe(name: "slow fill, long fall", method: .lever, dose: 18); r.yield = out; r.temperature = 93; r.time = Span(30, 45)
+        r.steps = [stage("soak", [.init(0, 2)], usual: 8, Ending(.firstDrip), Ending(.time, 15)), stage("press", [.init(0, 2), .init(6, 8)], usual: 6, Ending(.pressureOver, isWeak ? 9.5 : 7.5), Ending(.weight, isWeak ? 50 : 14), Ending(.time, 12)),
+                   stage("let it fall", [.init(0, 8), .init(12, 3)], usual: 10, Ending(.pressureUnder, 4), Ending(.weight, isWeak ? 60 : 32), Ending(.time, 20)), stage("ease off", [.init(0, 3)], usual: nil, Ending(.weight, out))]
+        await library.save(r)
+    }
     static func madeFor(_ library: Library) async {
         func preset<T: Item>(_ all: [Preset], _ name: String) -> T? { all.first { $0.name == name }?.item as? T }
         guard let flair: Brewer = preset(Preset.machines, "Flair 58 Plus 2"), let box: Brewer = preset(Preset.machines, "Breville Bambino Plus") else { return }

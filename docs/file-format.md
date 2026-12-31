@@ -57,7 +57,7 @@ Version 2 added variations, accessories, vessels with their empty weight, what a
 3. Numbers are plain numbers without units: 15, not "15 g". Units are always grams, seconds, °C, bar, g/s, cm, rpm, mg/L.
 4. A step's "target" is the TOTAL on the scale when the step is done, not what that step adds. In a 240 g pour-over with three pours it could be 50, 150, 240.
 5. In pour-over, weight is water poured. In espresso, weight is beverage in the cup.
-6. Swirls and stirs are steps of their own, kind "handsOn", with a "duration" of 5 to 10 seconds, placed after a pour. Nobody can pour during them. The app goes from step to step by itself, so every step needs something that ends it: a "target", a "duration", or "advance". A stage that waits for a pressure, a weight or the first drip can say in "longest" after how many seconds it goes on all the same.
+6. Swirls and stirs are steps of their own, kind "handsOn", with a "duration" of 5 to 10 seconds, placed after a pour. Nobody can pour during them. The app goes from step to step by itself, so every step needs something that ends it: a "target", a "duration", or "advance". A stage that waits for a pressure, a weight or the first drip can say in "longest" after how many seconds it goes on all the same. When a stage needs more than that, such as “until it falls under 4 bar, or at 30 g”, give it "until": one to three endings, the main one first, and the first that comes true ends the stage. Always add a "time" when the main one is a pressure or the first drops. Flow into the puck and volume don't exist here.
 7. “water” is what is poured over the coffee, and the pours add up to it. Ice in the server goes in “ice”, and water put into the finished coffee in “addedWater”. The ratio counts all three. Opening or closing a valve is a "handsOn" step with "action": "openValve" or "closeValve". A pour with cooler or hotter water than the rest says so in its own "temperature".
 8. Leave out what you don't know. Never invent tasting notes, dates, minerals, grind settings or results.
 9. Set "source": {"kind": "ai", "credit": "your name"}. Leave out "validated": only the person can say a recipe works.
@@ -118,7 +118,7 @@ An espresso recipe uses "stage" steps:
   },
   "machineNotes": ["turn it up to three lights"],
   "steps": [
-    { "kind": "stage", "name": "fill", "duration": 8, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }] } },
+    { "kind": "stage", "name": "fill", "duration": 8, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }] }, "until": [{ "when": "firstDrip" }, { "when": "time", "value": 15 }] },
     { "kind": "stage", "name": "press", "duration": 6, "pressure": { "along": "time", "points": [{ "at": 0, "value": 2 }, { "at": 6, "value": 8 }], "tolerance": 0.5 } },
     { "kind": "stage", "name": "ease off", "target": 45, "advance": "weight", "pressure": { "along": "yield", "points": [{ "at": 10, "value": 8 }, { "at": 45, "value": 4 }] } }
   ]
@@ -276,6 +276,9 @@ A star means it is required.
   - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown
   - `advancePressure`: number in bar, 0 to 20. with advance: pressure
   - `longest`: number in s, 0 to 86400. for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight
+  - `until`: list of groups. for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts
+    - `when`*: one of `time`, `weight`, `pressureOver`, `pressureUnder`, `firstDrip`. time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup
+    - `value`: number, 0 to 86400. always, except with firstDrip
   - `note`: text
   - `machineNote`: text. only what holds for the machine the recipe is made for. hidden on any other
 - `source`: group
@@ -361,6 +364,9 @@ A star means it is required.
   - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown
   - `advancePressure`: number in bar, 0 to 20. with advance: pressure
   - `longest`: number in s, 0 to 86400. for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight
+  - `until`: list of groups. for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts
+    - `when`*: one of `time`, `weight`, `pressureOver`, `pressureUnder`, `firstDrip`. time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup
+    - `value`: number, 0 to 86400. always, except with firstDrip
   - `note`: text
   - `machineNote`: text. only what holds for the machine the recipe is made for. hidden on any other
 - `ownSteps`: list of groups. only when steps are added or moved: all of them, in full. they replace the recipe's
@@ -390,6 +396,9 @@ A star means it is required.
   - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown
   - `advancePressure`: number in bar, 0 to 20. with advance: pressure
   - `longest`: number in s, 0 to 86400. for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight
+  - `until`: list of groups. for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts
+    - `when`*: one of `time`, `weight`, `pressureOver`, `pressureUnder`, `firstDrip`. time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup
+    - `value`: number, 0 to 86400. always, except with firstDrip
   - `note`: text
   - `machineNote`: text. only what holds for the machine the recipe is made for. hidden on any other
 - `machineNotes`: list of text. what to do on its machine before the brew, when that differs
@@ -476,6 +485,9 @@ A star means it is required.
     - `advance`: one of `time`, `weight`, `pressure`, `firstDrip`, `manual`. what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown
     - `advancePressure`: number in bar, 0 to 20. with advance: pressure
     - `longest`: number in s, 0 to 86400. for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight
+    - `until`: list of groups. for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts
+      - `when`*: one of `time`, `weight`, `pressureOver`, `pressureUnder`, `firstDrip`. time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup
+      - `value`: number, 0 to 86400. always, except with firstDrip
     - `note`: text
     - `machineNote`: text. only what holds for the machine the recipe is made for. hidden on any other
   - `source`: group
@@ -601,6 +613,9 @@ A star means it is required.
   - `step`: whole number. counted from 0
   - `text`: text
   - `value`: number
+  - `ended`: group. for a step: what ended the one before it, when nobody went on by hand
+    - `when`*: one of `time`, `weight`, `pressureOver`, `pressureUnder`, `firstDrip`. time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup
+    - `value`: number, 0 to 86400. always, except with firstDrip
 - `excluded`: list of groups. stretches that don't count, because someone was holding the dripper { from*: number in s, -10 to 86400, to*: number in s, -10 to 86400, reason*: one of `handsOn`, `settling`, `lifted`, `bump` }
 - `marks`: group. seconds of the recording. everything else in a brew counts from the start of the recording too
   - `firstPressure`: number, 0 to 86400. when pressure began to build

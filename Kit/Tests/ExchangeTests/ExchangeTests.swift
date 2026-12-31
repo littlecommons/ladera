@@ -189,6 +189,18 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         #expect(shot.problems.isEmpty && (shot.entries[0].item as? Recipe)?.problems().isEmpty == true)
     }
 
+    @Test func aStageCanEndInSeveralWays() throws {
+        let plan = Importer.plan(text(#"{"format": "little-commons-coffee", "version": 2, "recipes": [{"name": "falling", "method": "lever", "dose": 18, "yield": 36, "steps": [{"kind": "stage", "name": "press", "until": [{"when": "pressureOver", "value": 8}, {"when": "time", "value": 12}]}, {"kind": "stage", "name": "let it fall", "until": [{"when": "pressureUnder", "value": 4}, {"when": "weight", "value": 30}]}, {"kind": "stage", "name": "finish", "target": 36, "advance": "weight"}]}]}"#), into: Parcel())
+        #expect(problems(plan) == "")
+        let r = try #require(plan.entries.first?.item as? Recipe)
+        #expect(r.problems().isEmpty && r.steps.map(\.endings.words) == ["until 8 bar, or after 12 seconds", "until it falls under 4 bar, at 30 g, or after 15 seconds", "until 36 g are in the cup, or after 45 seconds"])
+        // What an older ladera would follow.
+        #expect(r.steps[0].advance == .pressure && r.steps[0].advancePressure == 8 && r.steps[1].advance == .weight && r.steps[1].target == 30)
+        let words = Exporter.markdown(r); #expect(words.contains("falls under 4 bar"), "\(words)")
+        let bad = Importer.plan(text(#"{"format": "little-commons-coffee", "version": 2, "recipes": [{"name": "x", "method": "lever", "dose": 18, "steps": [{"kind": "stage", "until": [{"when": "volume", "value": 8}]}]}]}"#), into: Parcel())
+        #expect(!bad.entries[0].issues.isEmpty)
+    }
+
     @Test func messyButClear() throws {
         let plan = Importer.plan(text("""
         Sure! Here is your recipe [adapted]:
