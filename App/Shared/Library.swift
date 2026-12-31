@@ -84,6 +84,41 @@ import SwiftUI
         }
     }
 
+    /// Saves what an import brings. Photos of another app can be hundreds, so they go in a few at a time, and only then
+    /// the items that show them, all at once. Stopped or failed, nothing stays.
+    func bring(_ plan: ImportPlan, saying text: String, progress: (Int, Int) -> Void) async -> [Change]? {
+        guard let store else { return nil }
+        let photos = plan.chosenPhotos
+        var undo: [Change] = [], lost: Set<UUID> = [], at = 0
+        do {
+            while at < photos.count {
+                progress(at, photos.count)
+                try Task.checkCancellation()
+                let some = photos[at..<min(at + 4, photos.count)]
+                let ready = await withTaskGroup(of: (UUID, Data?).self) { g in
+                    for id in some { g.addTask { (id, plan.photo(id)) } }
+                    var out: [(UUID, Data?)] = []
+                    for await one in g { out.append(one) }
+                    return out
+                }
+                lost.formUnion(ready.filter { $0.1 == nil }.map(\.0))
+                undo = try await store.apply(ready.compactMap { id, data in data.map { .putPicture(id, $0) } }) + undo
+                at += some.count
+            }
+            let gone = lost
+            let changes = try await Task.detached { try plan.changes(without: gone) }.value
+            try Task.checkCancellation()
+            undo = try await store.apply(changes) + undo
+            try await reload()
+            withAnimation { notice = Notice(text: text + (lost.isEmpty ? "" : lost.count == 1 ? ". one picture couldn't be read" : ". \(lost.count) pictures couldn't be read"), undo: undo) }
+            return changes
+        } catch {
+            if !undo.isEmpty { _ = try? await store.apply(undo); try? await reload() }
+            if !(error is CancellationError) { log.error("importing: \(error)"); withAnimation { notice = Notice(text: "that couldn't be imported. nothing was changed", undo: []) } }
+            return nil
+        }
+    }
+
     func undo(_ notice: Notice) async { withAnimation { self.notice = nil }; await apply(notice.undo) }
 
     @discardableResult
@@ -132,6 +167,8 @@ import SwiftUI
     func vessel(_ id: UUID?) -> Vessel? { id.flatMap { id in parcel.vessels.first { $0.id == id } } }
     func water(_ id: UUID?) -> Water? { id.flatMap { id in parcel.waters.first { $0.id == id } } }
 
+    /// The brews that have readings.
+    func measured() async -> Set<UUID> { (try? await store?.recordingIDs()) ?? [] }
     func recording(_ brew: UUID) async -> Recording? { try? await store?.recording(for: brew) }
     func pictureData(_ id: UUID, fresh: [UUID: Data] = [:]) async -> Data? { if let d = fresh[id] { return d }; return try? await store?.picture(id) }
 

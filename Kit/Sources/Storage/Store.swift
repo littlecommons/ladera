@@ -91,6 +91,7 @@ public actor Store {
     private func recordingData(_ brew: UUID) throws -> Data? {
         try db.run("SELECT json FROM recordings WHERE brew = ?", [.text(brew.uuidString)]) { Database.blob($0, 0) }.first
     }
+    public func recordingIDs() throws -> Set<UUID> { Set(try db.run("SELECT brew FROM recordings") { Database.text($0, 0) }.compactMap(UUID.init(uuidString:))) }
     public func picture(_ id: UUID) throws -> Data? {
         try db.run("SELECT jpeg FROM pictures WHERE id = ?", [.text(id.uuidString)]) { Database.blob($0, 0) }.first
     }

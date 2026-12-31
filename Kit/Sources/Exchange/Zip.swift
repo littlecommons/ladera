@@ -31,42 +31,73 @@ public enum Zip {
 
     public static func isZip(_ data: Data) -> Bool { data.starts(with: [0x50, 0x4B, 0x03, 0x04]) }
 
+    /// Everything in it at once. Too much is refused before anything is unpacked.
     public static func read(_ data: Data) throws -> [String: Data] {
-        guard isZip(data) else { throw ZipError.notAZip }
-        let b = [UInt8](data)
-        guard b.count >= 22 else { throw ZipError.damaged }
-        // The end record is last, before a comment of up to 65535 bytes.
-        guard let end = stride(from: b.count - 22, through: max(b.count - 22 - 65535, 0), by: -1).first(where: { b.u32($0) == 0x06054B50 }),
-              let count = b.u16(end + 10), let start = b.u32(end + 16) else { throw ZipError.damaged }
-        var at = Int(start), files: [String: Data] = [:], total = 0
-        for _ in 0..<count {
-            guard b.u32(at) == 0x02014B50, let flags = b.u16(at + 8), let method = b.u16(at + 10), let crc = b.u32(at + 16), var packed = b.u32(at + 20), var size = b.u32(at + 24),
-                  let nameLength = b.u16(at + 28), let extra = b.u16(at + 30), let comment = b.u16(at + 32), var offset = b.u32(at + 42),
-                  at + 46 + Int(nameLength) <= b.count else { throw ZipError.damaged }
-            let name = String(decoding: b[(at + 46)..<(at + 46 + Int(nameLength))], as: UTF8.self)
-            // Some programs write sizes in the longer form even for small files. The real ones are then in the extra field.
-            if [packed, size, offset].contains(.max) {
-                var x = at + 46 + Int(nameLength)
-                let last = x + Int(extra)
-                while x + 4 <= last, let id = b.u16(x), let length = b.u16(x + 2), id != 1 { x += 4 + Int(length) }
-                x += 4
-                func long(_ v: inout UInt32) throws { if v == .max { guard x + 8 <= last, let low = b.u32(x), b.u32(x + 4) == 0 else { throw ZipError.unsupported }; v = low; x += 8 } }
-                try long(&size); try long(&packed); try long(&offset)
-            }
-            at += 46 + Int(nameLength) + Int(extra) + Int(comment)
-            if name.hasSuffix("/") || name.hasPrefix("__MACOSX") { continue }
-            guard flags & 1 == 0, method == 0 || method == 8 else { throw ZipError.unsupported }
-            total += Int(size)
-            guard total <= limit else { throw ZipError.tooBig }
-            let local = Int(offset)
-            guard b.u32(local) == 0x04034B50, let n = b.u16(local + 26), let e = b.u16(local + 28) else { throw ZipError.damaged }
-            let from = local + 30 + Int(n) + Int(e)
-            guard from + Int(packed) <= b.count else { throw ZipError.damaged }
-            let body = Data(b[from..<(from + Int(packed))])
-            guard let plain = method == 0 ? (packed == size ? body : nil) : inflate(body, to: Int(size)), crc32(plain) == crc else { throw ZipError.damaged }
-            files[name] = plain
-        }
+        let zip = try Archive(data)
+        guard zip.size <= limit else { throw ZipError.tooBig }
+        var files: [String: Data] = [:]
+        for name in zip.names { files[name] = try zip.file(name) }
         return files
+    }
+
+    /// Only the list of what is inside is read at first, and each file when it is asked for. A folder full of photos
+    /// would otherwise have to fit into memory whole.
+    public struct Archive: Sendable {
+        private struct Place: Sendable { var offset, packed, size: Int; var isPacked: Bool; var crc: UInt32 }
+        private let data: Data
+        private var places: [String: Place] = [:]
+        public private(set) var names: [String] = []
+        /// How much all of it is, unpacked.
+        public private(set) var size = 0
+
+        public init(_ data: Data) throws {
+            guard isZip(data) else { throw ZipError.notAZip }
+            self.data = data
+            guard data.count >= 22 else { throw ZipError.damaged }
+            // The end record is last, before a comment of up to 65535 bytes.
+            let tail = max(data.count - 22 - 65535, 0), last = Self.bytes(data, tail, data.count)
+            guard let end = stride(from: last.count - 22, through: 0, by: -1).first(where: { last.u32($0) == 0x06054B50 }),
+                  let count = last.u16(end + 10), let start = last.u32(end + 16), Int(start) <= tail + end else { throw ZipError.damaged }
+            let b = Self.bytes(data, Int(start), tail + end)
+            var at = 0
+            for _ in 0..<count {
+                guard b.u32(at) == 0x02014B50, let flags = b.u16(at + 8), let method = b.u16(at + 10), let crc = b.u32(at + 16), var packed = b.u32(at + 20), var size = b.u32(at + 24),
+                      let nameLength = b.u16(at + 28), let extra = b.u16(at + 30), let comment = b.u16(at + 32), var offset = b.u32(at + 42),
+                      at + 46 + Int(nameLength) <= b.count else { throw ZipError.damaged }
+                let name = String(decoding: b[(at + 46)..<(at + 46 + Int(nameLength))], as: UTF8.self)
+                // Some programs write sizes in the longer form even for small files. The real ones are then in the extra field.
+                if [packed, size, offset].contains(.max) {
+                    var x = at + 46 + Int(nameLength)
+                    let last = x + Int(extra)
+                    while x + 4 <= last, let id = b.u16(x), let length = b.u16(x + 2), id != 1 { x += 4 + Int(length) }
+                    x += 4
+                    func long(_ v: inout UInt32) throws { if v == .max { guard x + 8 <= last, let low = b.u32(x), b.u32(x + 4) == 0 else { throw ZipError.unsupported }; v = low; x += 8 } }
+                    try long(&size); try long(&packed); try long(&offset)
+                }
+                at += 46 + Int(nameLength) + Int(extra) + Int(comment)
+                if name.hasSuffix("/") || name.hasPrefix("__MACOSX") { continue }
+                guard flags & 1 == 0, method == 0 || method == 8 else { throw ZipError.unsupported }
+                if places.updateValue(Place(offset: Int(offset), packed: Int(packed), size: Int(size), isPacked: method == 8, crc: crc), forKey: name) == nil { names.append(name) }
+                self.size += Int(size)
+            }
+        }
+
+        public func contains(_ name: String) -> Bool { places[name] != nil }
+        public func size(of name: String) -> Int { places[name]?.size ?? 0 }
+
+        public func file(_ name: String) throws -> Data? {
+            guard let p = places[name] else { return nil }
+            guard p.size <= limit else { throw ZipError.tooBig }
+            let head = Self.bytes(data, p.offset, min(p.offset + 30, data.count))
+            guard head.u32(0) == 0x04034B50, let n = head.u16(26), let e = head.u16(28) else { throw ZipError.damaged }
+            let from = p.offset + 30 + Int(n) + Int(e)
+            guard from + p.packed <= data.count else { throw ZipError.damaged }
+            let body = Data(data[(data.startIndex + from)..<(data.startIndex + from + p.packed)])
+            guard let plain = p.isPacked ? inflate(body, to: p.size) : (p.packed == p.size ? body : nil), crc32(plain) == p.crc else { throw ZipError.damaged }
+            return plain
+        }
+
+        private static func bytes(_ data: Data, _ from: Int, _ to: Int) -> [UInt8] { from < to ? [UInt8](data[(data.startIndex + from)..<(data.startIndex + to)]) : [] }
     }
 
     /// Never makes more than the size the file promised, so a small file can't fill the phone.

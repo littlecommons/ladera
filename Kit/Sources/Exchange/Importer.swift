@@ -7,6 +7,8 @@ import Storage
 public struct ImportPlan: Sendable {
     public enum Status: Equatable, Sendable {
         case new, identical
+        /// The library has it, without the graph or the pictures that are here.
+        case grows
         /// The library has another one with the same id.
         case conflict
         /// A variation whose recipe has to be pointed out first.
@@ -33,7 +35,7 @@ public struct ImportPlan: Sendable {
         /// Recipes a variation could belong to, when the file doesn't make that clear.
         public var candidates: [Link] = []
         public var choices: [Choice] {
-            switch status { case .new: [.add, .skip]; case .identical, .invalid, .needsRecipe: [.skip]; case .conflict: [.keepBoth, .replace, .skip] }
+            switch status { case .new, .grows: [.add, .skip]; case .identical, .invalid, .needsRecipe: [.skip]; case .conflict: [.keepBoth, .replace, .skip] }
         }
     }
 
@@ -41,6 +43,14 @@ public struct ImportPlan: Sendable {
     /// About the file as a whole.
     public var issues: [Issue] = []
     public var pictures: [UUID: Data] = [:]
+    /// Readings that came in files of their own, by brew.
+    var recordings: [UUID: Data] = [:]
+    /// Photos that are still in the other app's folder, and where. There can be hundreds, so each is opened when it is
+    /// saved and not before.
+    var photos: [UUID: String] = [:]
+    var folder: BeanconquerorFolder?
+    /// Whether the other app has graphs or pictures and this file has none of them.
+    public var isPartial = false
     /// The other app this comes from.
     public var origin: String?
     /// How many of its coffees were bought more than once and could be one coffee with several bags.
@@ -55,17 +65,33 @@ public struct ImportPlan: Sendable {
             + problems.map { "- \($0.place.isEmpty ? "file" : $0.place): \($0.text)" }.joined(separator: "\n") + "\n"
     }
 
+    /// The photos of everything that was chosen. Each has to be opened and stored by itself, before `changes`.
+    public var chosenPhotos: [UUID] {
+        var seen: Set<UUID> = []
+        return entries.filter { $0.choice != .skip }.flatMap(\.pictures).filter { photos[$0] != nil && seen.insert($0).inserted }
+    }
+    /// One of them, made ready like any picture someone adds, or nil when it can't be read.
+    public func photo(_ id: UUID) -> Data? { autoreleasepool { photos[id].flatMap { try? folder?.zip.file($0) }.flatMap { Pictures.isReady($0) ? $0 : Pictures.prepare($0) } } }
+
     /// The changes to store, all of them or none.
-    public func changes() throws -> [Change] {
+    /// - Parameter lost: photos that couldn't be read. Their items come without them.
+    public func changes(without lost: Set<UUID> = []) throws -> [Change] {
         var renamed: [String: String] = [:]
         for e in entries where e.choice == .keepBoth { for id in Self.ownIDs(e.json, .group(Format.fields(of: e.kind))) { renamed[id] = UUID().uuidString } }
+        // Photos are stored before, under the id they have.
+        for id in photos.keys { renamed[id.uuidString] = nil }
         var out: [Change] = []
-        for e in entries where e.choice != .skip && (e.status == .new || e.status == .conflict) && !isOrphan(e) {
+        for e in entries where e.choice != .skip && [.new, .grows, .conflict].contains(e.status) && !isOrphan(e) {
             var json = e.json.mapText { renamed[$0] ?? $0 }
+            if !lost.isEmpty, let shown = json["pictures"]?.list {
+                let left = shown.filter { p in p["id"]?.text.flatMap(UUID.init(uuidString:)).map(lost.contains) != true }
+                json["pictures"] = left.isEmpty ? nil : .array(left)
+            }
             let recording = json["recording"]; json["recording"] = nil
             func put<T: Item>(_ type: T.Type) throws { out.append(try .save(Self.settled(JSON.decoder().decode(T.self, from: json.data())))) }
             try put(Parcel.type(of: e.kind))
             if let recording, let id = json["id"]?.text.flatMap(UUID.init(uuidString:)) { out.append(try .save(JSON.decoder().decode(Recording.self, from: recording.data()), for: id)) }
+            else if let own = e.item?.id, let recording = recordings[own], e.hasRecording, let id = json["id"]?.text.flatMap(UUID.init(uuidString:)) { out.append(.putRecording(id, recording)) }
             for p in e.pictures { if let data = pictures[p] { out.append(.putPicture(renamed[p.uuidString].flatMap(UUID.init(uuidString:)) ?? p, data)) } }
         }
         return out
@@ -109,6 +135,28 @@ public struct ImportPlan: Sendable {
     }
 }
 
+private extension ImportPlan {
+    /// An item of another app that was brought over before is the person's own by now. It only gets what it never had:
+    /// its graph, and its pictures when it has none.
+    mutating func compare(_ i: Int, with library: Parcel, _ measured: Set<UUID>) {
+        guard let item = entries[i].item else { return }
+        if recordings[item.id] != nil { entries[i].hasRecording = true }
+        guard entries[i].status == .conflict || entries[i].status == .identical, let mine = library[entries[i].kind].first(where: { $0.id == item.id }) else { return }
+        entries[i].choice = .skip
+        func bare(_ item: any Item) -> JSONValue? { var v = try? Parcel.json(item); for key in ["updated", "created", "pictures", "duration"] { v?[key] = nil }; return v }
+        if bare(mine) == bare(item) { entries[i].status = .identical }
+        let graph = recordings[item.id] != nil && !measured.contains(item.id), shown = mine.shownPictures.isEmpty ? item.shownPictures : []
+        guard graph || !shown.isEmpty, var json = try? Parcel.json(mine) else { entries[i].hasRecording = false; return }
+        if !shown.isEmpty { json["pictures"] = entries[i].json["pictures"] }
+        if graph, (mine as? Brew)?.duration == 0 { json["duration"] = entries[i].json["duration"] }
+        json["updated"] = .string(JSON.string(.now))
+        guard let grown = try? JSON.decoder().decode(Parcel.type(of: entries[i].kind), from: json.data()) else { return }
+        entries[i].status = .grows; entries[i].choice = .add; entries[i].differences = []; entries[i].issues = []
+        entries[i].json = json; entries[i].item = grown; entries[i].title = grown.title
+        entries[i].pictures = shown.map(\.id); entries[i].hasRecording = graph
+    }
+}
+
 extension ImportPlan.Entry {
     /// Finds the steps a variation names in its recipe, and works out what it changes.
     mutating func settle(over recipe: Recipe, given: [String: String] = [:]) {
@@ -139,22 +187,30 @@ extension ImportPlan.Entry {
 }
 
 public enum Importer {
-    public static let sizeLimit = 300 * 1024 * 1024
+    /// A zip is read piece by piece, so it may be much larger than text.
+    public static let sizeLimit = 2000 * 1024 * 1024
+    static let textLimit = 300 * 1024 * 1024
 
     /// - Parameter joining: only for a file of another app where every purchase is a coffee: makes them bags of one.
-    public static func plan(_ data: Data, into library: Parcel, joining: Bool = false) -> ImportPlan {
+    /// - Parameter measured: brews in the library that have readings.
+    public static func plan(_ data: Data, into library: Parcel, joining: Bool = false, measured: Set<UUID> = []) -> ImportPlan {
         var plan = ImportPlan()
-        guard data.count <= sizeLimit else { plan.issues = [Issue(.problem, "", "the file is too big")]; return plan }
-        var files: [String: Data] = [:], text = data, other: String?
+        guard data.count <= (Zip.isZip(data) ? sizeLimit : textLimit) else { plan.issues = [Issue(.problem, "", "the file is too big")]; return plan }
+        var files: [String: Data] = [:], text = data, folder: BeanconquerorFolder?
         if Zip.isZip(data) {
-            do { files = try Zip.read(data) } catch {
+            do {
+                let zip = try Zip.Archive(data)
+                if !zip.contains("export.json") { folder = try BeanconquerorFolder(zip) }
+                if let folder { text = try folder.lists.file(folder.main) ?? Data() } else {
+                    files = try Zip.read(data)
+                    guard let main = files["export.json"] ?? files.filter({ $0.key.lowercased().hasSuffix(".json") }).min(by: { $0.key.count < $1.key.count })?.value else {
+                        plan.issues = [Issue(.problem, "", "the zip has no export.json in it")]; return plan
+                    }
+                    text = main
+                }
+            } catch {
                 plan.issues = [Issue(.problem, "", error as? ZipError == .tooBig ? "the zip holds too much" : "the zip is damaged")]; return plan
             }
-            other = Beanconqueror.main(in: files)
-            guard let main = files["export.json"] ?? other.flatMap({ files[$0] }) ?? files.filter({ $0.key.lowercased().hasSuffix(".json") }).min(by: { $0.key.count < $1.key.count })?.value else {
-                plan.issues = [Issue(.problem, "", "the zip has no export.json in it")]; return plan
-            }
-            text = main
         }
         var found: JSONValue
         switch Repair.read(text) {
@@ -163,17 +219,19 @@ public enum Importer {
         }
         if Beanconqueror.isOne(found) {
             do {
-                if let other { found = try Beanconqueror.whole(found, main: other, files: files) }
-                let theirs = Beanconqueror(found, joining: joining, isWhole: other != nil)
-                plan.issues += theirs.issues; plan.origin = Beanconqueror.name; plan.twins = theirs.twins
+                if let folder { found = try folder.whole(found) }
+                let theirs = Beanconqueror(found, joining: joining, folder: folder)
+                plan.issues += theirs.issues; plan.origin = Beanconqueror.name; plan.twins = theirs.twins; plan.isPartial = theirs.isPartial
+                plan.recordings = theirs.recordings; plan.photos = theirs.photos; plan.folder = folder
                 found = try Exporter.document(theirs.parcel, readings: .none, picturesInside: false, on: .now)
+                found["picturesLeftOut"] = nil
             } catch { plan.issues = [Issue(.problem, "", "a part of it is damaged")]; return plan }
         }
         var reader = Reader(library: library, files: files, plan: plan)
         reader.read(found)
         plan = reader.plan
         // What is already here may have been changed since. A second import only brings what is new.
-        if plan.origin != nil { for i in plan.entries.indices where plan.entries[i].status == .conflict { plan.entries[i].choice = .skip } }
+        if plan.origin != nil { for i in plan.entries.indices { plan.compare(i, with: library, measured) } }
         return plan
     }
 }
@@ -435,7 +493,7 @@ private struct Reader {
     private mutating func keepPictures(_ value: JSONValue, at place: String, _ issues: inout [Issue]) -> JSONValue {
         guard let list = value["pictures"]?.list else { return value }
         var value = value, kept: [JSONValue] = [], lost = 0, known = Set(library.pictureIDs.map(\.uuidString))
-        known.formUnion(plan.pictures.keys.map(\.uuidString))
+        known.formUnion(plan.pictures.keys.map(\.uuidString)); known.formUnion(plan.photos.keys.map(\.uuidString))
         for var p in list {
             let id = p["id"]?.text ?? UUID().uuidString
             var data: Data?

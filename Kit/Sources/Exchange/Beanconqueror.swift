@@ -15,35 +15,31 @@ struct Beanconqueror {
     var issues: [Issue] = []
     /// Coffees that were bought more than once, each time written down as a coffee of its own.
     var twins = 0
+    /// Readings of the brews, ready to be stored.
+    var recordings: [UUID: Data] = [:]
+    /// Which file of the folder each picture is. They are only opened once someone wants them.
+    var photos: [UUID: String] = [:]
+    /// Whether this is the list alone, and the whole folder would have graphs or pictures.
+    var isPartial = false
 
     static func isOne(_ v: JSONValue) -> Bool {
         guard case .object(let o) = v, o["format"] == nil else { return false }
         return o["BREWS"]?.list != nil && o["BEANS"]?.list != nil || o["PREPARATION"]?.list != nil && o["MILL"]?.list != nil
     }
 
-    /// The main file of a zip. Long lists go on in files of their own, and without those brews would be lost silently.
-    static func main(in files: [String: Data]) -> String? { files.keys.filter { $0.split(separator: "/").last == "Beanconqueror.json" }.min { $0.count < $1.count } }
-    static func whole(_ v: JSONValue, main: String, files: [String: Data]) throws -> JSONValue {
-        var v = v
-        let folder = main.dropLast("Beanconqueror.json".count)
-        for (key, file) in [("BREWS", "Brews"), ("BEANS", "Beans")] {
-            var all = v[key]?.list ?? [], i = 1
-            while let more = files["\(folder)Beanconqueror_\(file)_\(i).json"] { all += try JSONValue(data: more).list ?? []; i += 1 }
-            v[key] = .array(all)
-        }
-        return v
-    }
-
     // MARK: Reading
 
     /// How each brewer works, as the file says it.
     private var styles: [UUID: String] = [:]
+    private let folder: BeanconquerorFolder?
     private var places: [String: (coffee: UUID, bag: UUID, container: UUID?)] = [:]
     /// Things that were left out or need a word, counted, so a long history doesn't become a long list of notes.
-    private var pictures = 0, graphs = 0, flavors = 0, untimed = 0, millilitres = 0, unclear = 0
+    private var pictures = 0, extra = 0, graphs = 0, damaged = 0, other = 0, flavors = 0, untimed = 0, millilitres = 0, unclear = 0
 
     /// - Parameter joining: puts purchases of the same coffee together as bags of one.
-    init(_ file: JSONValue, joining: Bool, isWhole: Bool) {
+    /// - Parameter folder: the zip it came in. Without one there is only the list itself.
+    init(_ file: JSONValue, joining: Bool, folder: BeanconquerorFolder?) {
+        self.folder = folder
         // The settings can hold keys and tokens. The highest rating is all that is ever read from them.
         let settings = file["SETTINGS"]?.list?.first
         let top = settings?.amount("brew_rating") ?? 5, beanTop = settings?.amount("bean_rating") ?? 5
@@ -56,15 +52,19 @@ struct Beanconqueror {
         for b in brews { brew(b, top: top) }
 
         func note(_ n: Int, _ one: String, _ many: String, _ level: Issue.Level = .note) { if n > 0 { issues.append(Issue(level, "", n == 1 ? one : "\(n) \(many)")) } }
-        if !isWhole, brews.count == 500 || file["BEANS"]?.list?.count == 500 { issues.append(Issue(.warning, "", "it stops at exactly 500, so there may be more in the other files of the zip. choose the whole zip instead")) }
+        if folder == nil, brews.count == 500 || file["BEANS"]?.list?.count == 500 { issues.append(Issue(.warning, "", "it stops at exactly 500, so there may be more in the other files of the zip. choose the whole zip instead")) }
         note(graphs, "one brew has a graph that isn't in this file", "brews have a graph that isn't in this file", .warning)
+        note(damaged, "one graph couldn't be read. its brew comes without it", "graphs couldn't be read. their brews come without them", .warning)
         note(pictures, "one picture isn't in this file", "pictures aren't in this file", .warning)
+        note(extra, "one picture is left out, because water has none here and equipment has one each", "pictures are left out, because water has none here and equipment has one each")
+        note(other, "one graph also held temperatures or other readings, which have no place here", "graphs also held temperatures or other readings, which have no place here")
+        isPartial = graphs + pictures > 0 && recordings.isEmpty && photos.isEmpty && damaged == 0
         note(flavors, "one flavor picked from Beanconqueror's own list is left out. flavors you typed yourself are here", "flavors picked from Beanconqueror's own list are left out. flavors you typed yourself are here", .warning)
         note(unclear, "one shot only has an amount that can be water or coffee. it's in its notes", "shots only have an amount that can be water or coffee. it's in their notes")
         note(untimed, "one brew has no time", "brews have no time")
         note(millilitres, "one amount was in millilitres and counts as grams", "amounts were in millilitres and count as grams")
-        let other = ["GREEN_BEANS", "ROASTING_MACHINES"].reduce(0) { $0 + (file[$1]?.list?.count ?? 0) }
-        note(other, "one thing for roasting at home is left out", "things for roasting at home are left out")
+        let roasting = ["GREEN_BEANS", "ROASTING_MACHINES"].reduce(0) { $0 + (file[$1]?.list?.count ?? 0) }
+        note(roasting, "one thing for roasting at home is left out", "things for roasting at home are left out")
     }
 
     private func id(_ v: JSONValue, _ what: String) -> UUID { v["config"]?.said("uuid").map { UUID(uuidString: $0) ?? Self.derived($0, what) } ?? Self.derived("\(v)", what) }
@@ -74,7 +74,25 @@ struct Beanconqueror {
         return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6] & 0x0F | 0x80, b[7], b[8] & 0x3F | 0x80, b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
     }
     private func made(_ v: JSONValue) -> Date { v["config"]?.amount("unix_timestamp").map(Date.init(timeIntervalSince1970:)) ?? Date(timeIntervalSince1970: 0) }
-    private mutating func count(_ v: JSONValue) { pictures += v["attachments"]?.list?.filter { !($0.text ?? "").isEmpty }.count ?? 0 }
+    /// The pictures of one thing, the first one first. A path is only a place to look, and it isn't kept.
+    private mutating func shown(_ v: JSONValue, most: Int = .max) -> [Picture] {
+        var out: [Picture] = []
+        for path in v["attachments"]?.list?.compactMap(\.text) ?? [] where !path.isEmpty {
+            guard let file = folder?.place(of: path) else { pictures += 1; continue }
+            guard out.count < most else { extra += 1; continue }
+            let id = Self.derived(path, "picture")
+            photos[id] = file; out.append(Picture(id: id))
+        }
+        return out
+    }
+    private mutating func readings(_ v: JSONValue) -> Recording? {
+        guard let path = v.said("flow_profile") else { return nil }
+        let own = v["config"]?.said("uuid") ?? ""
+        guard let folder, let file = [path, "brews/\(own)_flow_profile.json", "importedGraph/\(own)_flow_profile.json"].lazy.compactMap(folder.place).first else { graphs += 1; return nil }
+        guard let data = try? folder.zip.file(file), let read = BeanconquerorFolder.recording(data) else { damaged += 1; return nil }
+        if read.hasMore { other += 1 }
+        return read.recording
+    }
     private static func lines(_ all: [String?]) -> String? { let t = all.compactMap { $0 }.joined(separator: "\n"); return t.isEmpty ? nil : t }
     private static func number(_ v: Double) -> String { Words.number(v, 2) }
 
@@ -85,7 +103,7 @@ struct Beanconqueror {
         g.id = id(v, "grinder"); g.notes = v.said("note"); g.adjustableSpeed = v.isOn("has_adjustable_speed")
         g.created = made(v); g.updated = g.created
         if v.isOn("finished") { g.archived = g.created }
-        count(v); parcel.grinders.append(g)
+        g.pictures = shown(v, most: 1).nonEmpty; parcel.grinders.append(g)
     }
 
     private mutating func brewer(_ v: JSONValue) {
@@ -93,7 +111,7 @@ struct Beanconqueror {
         b.id = id(v, "brewer"); b.notes = v.said("note"); b.created = made(v); b.updated = b.created
         if v.isOn("finished") { b.archived = b.created }
         styles[b.id] = v.said("style_type")
-        count(v); parcel.brewers.append(b)
+        b.pictures = shown(v, most: 1).nonEmpty; parcel.brewers.append(b)
         for t in v["tools"]?.list ?? [] {
             var a = Accessory(name: t.said("name") ?? "accessory")
             a.id = id(t, "accessory"); a.goesWith = [Link(id: b.id, name: b.name)]
@@ -141,7 +159,7 @@ struct Beanconqueror {
         }
         w.dissolvedSolids = v.amount("tds")
         w.notes = Self.lines([v.said("note"), rest.isEmpty ? nil : rest.joined(separator: ", ")])
-        count(v); parcel.waters.append(w)
+        _ = shown(v, most: 0); parcel.waters.append(w)
     }
     private static func tidy(_ v: Double) -> Double { (v * 100).rounded() / 100 }
 
@@ -169,6 +187,7 @@ struct Beanconqueror {
                 guard let i = first[key] else { first[key] = joined.count; joined.append(c); continue }
                 let old = joined[i], own = c.id
                 c.id = old.id; c.created = old.created; c.bags = old.bags + c.bags; c.favorite = c.favorite || old.favorite
+                c.pictures += old.pictures.filter { p in !c.pictures.contains { $0.id == p.id } }
                 joined[i] = c
                 for (k, p) in places where p.coffee == own { places[k] = (old.id, p.bag, p.container) }
             }
@@ -218,7 +237,7 @@ struct Beanconqueror {
         if !costs.isEmpty { bag.price = Self.tidy(costs.reduce(0, +)) }
 
         for b in beans {
-            count(b)
+            for p in shown(b) where !c.pictures.contains(where: { $0.id == p.id }) { c.pictures.append(p) }
             let key = b["config"]?.said("uuid") ?? "", brews = uses[key] ?? []
             func grams(_ u: JSONValue) -> Double? { u.amount("bean_weight_in") ?? u.amount("grind_weight") }
             let used = brews.compactMap(grams).reduce(0, +), weight = b.amount("weight") ?? (beans.count > 1 ? 0 : nil)
@@ -284,6 +303,10 @@ struct Beanconqueror {
         b.dose = v.amount("grind_weight") ?? v.amount("bean_weight_in"); b.temperature = v.amount("brew_temperature")
         func seconds(_ key: String) -> Double? { let s = (v.amount(key) ?? 0) + (v.amount("\(key)_milliseconds") ?? 0) / 1000; return s > 0 ? s : nil }
         b.duration = seconds("brew_time") ?? 0
+        if let r = readings(v) {
+            recordings[b.id] = try? JSON.encoder().encode(r)
+            if b.duration == 0 { b.duration = max(r.weight.last?.t ?? 0, r.pressure.last?.t ?? 0) }
+        }
         if b.duration == 0 { untimed += 1 }
 
         var rest: [String] = []
@@ -312,10 +335,12 @@ struct Beanconqueror {
         if v.isOn("best_brew") { rest.append("marked as the best brew of this coffee") }
         b.notes = Self.lines([v.said("note"), rest.isEmpty ? nil : rest.joined(separator: ", ")])
         b.favorite = v.isOn("favourite")
-        if v.said("flow_profile") != nil { graphs += 1 }
-        count(v); parcel.brews.append(b)
+        b.pictures = shown(v)
+        parcel.brews.append(b)
     }
 }
+
+private extension [Picture] { var nonEmpty: [Picture]? { isEmpty ? nil : self } }
 
 private extension BlendPart {
     init(_ v: JSONValue) {

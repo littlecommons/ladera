@@ -293,7 +293,7 @@ struct BrewResults<Middle: View>: View {
                     if let time { Button("move the beginning or end", systemImage: "arrow.left.and.right", action: time) }
                 }.buttonStyle(ChipButton(rest: Theme.block)) }
             }
-            else if isReady { Text(brew.recordedIn.map { "there's no graph, because the file from \($0) didn't hold one." } ?? "there's no graph, because no scale or sensor was measuring.").foregroundStyle(.quiet) }
+            else if isReady { Text(brew.recordedIn.map { "there's no graph, because the file from \($0) didn't hold one. its whole folder may, and bringing that in adds it here." } ?? "there's no graph, because no scale or sensor was measuring.").foregroundStyle(.quiet) }
             else { Color.clear.frame(height: 210) }
             middle
             if let a = result?.analysis {

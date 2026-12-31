@@ -67,7 +67,7 @@ struct CoffeeApp: App {
         let isOutside = url.startAccessingSecurityScopedResource()
         defer { if isOutside { url.stopAccessingSecurityScopedResource() } }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-        guard size <= Importer.sizeLimit, let data = try? Data(contentsOf: url) else { withAnimation { library.notice = .init(text: size > Importer.sizeLimit ? "that file is too big" : "that file couldn't be read", undo: []) }; return }
+        guard size <= Importer.sizeLimit, let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { withAnimation { library.notice = .init(text: size > Importer.sizeLimit ? "that file is too big" : "that file couldn't be read", undo: []) }; return }
         importing = Incoming(data: data)
     }
 }

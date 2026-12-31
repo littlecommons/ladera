@@ -13,17 +13,19 @@ struct ImportScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var plan: ImportPlan?
     @State private var copied = false
-    @State private var isSaving = false
+    /// Saving can take a while with many photos, and can be stopped.
+    @State private var saving: Task<Void, Never>?
+    @State private var progress: (done: Int, of: Int)?
     @State private var isPicking = false
     @State private var trouble: String?
     /// Purchases of one coffee become bags of it. Only for a file where each is a coffee of its own.
     @State private var joining = false
-    private struct Reading: Equatable { var data: Data?; var joining: Bool }
+    private struct Reading: Equatable { var size: Int?; var joining: Bool }
 
     /// Apple's own paste button gives the text without asking for permission each time.
     private var start: some View {
         VStack(alignment: .leading, spacing: 26) {
-            Text("copy what an assistant wrote, all of its answer is fine, and paste it here. or choose a file: one from this app, or the zip you exported from Beanconqueror.").font(.serif(.title3))
+            Text("copy what an assistant wrote, all of its answer is fine, and paste it here. or choose a file: one from this app, or the zip from Beanconqueror.").font(.serif(.title3))
             HStack(spacing: 12) {
                 PasteButton(supportedContentTypes: [.json, .utf8PlainText, .plainText, .zip]) { providers in
                     Task {
@@ -45,7 +47,7 @@ struct ImportScreen: View {
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.json, .zip, .plainText]) { r in
             guard case .success(let url) = r else { return }
             let mine = url.startAccessingSecurityScopedResource(); defer { if mine { url.stopAccessingSecurityScopedResource() } }
-            if let d = try? Data(contentsOf: url) { data = d } else { trouble = "that file couldn't be opened." }
+            if let d = try? Data(contentsOf: url, options: .mappedIfSafe) { data = d } else { trouble = "that file couldn't be opened." }
         }
     }
     private func copy(_ words: String, _ task: AssistantGuide.Task) -> some View {
@@ -66,6 +68,11 @@ struct ImportScreen: View {
                             Text(headline(plan)).font(.serif(.title)).accessibilityAddTraits(.isHeader)
                             if let origin = plan.origin { Text("from \(origin). nothing changes there, and what you already have here stays as it is.").foregroundStyle(.quiet) }
                         }
+                        if plan.isPartial { Block("graphs and photos") { VStack(alignment: .leading, spacing: 12) {
+                            Text("they aren't in this file. Beanconqueror keeps them in its own folder. to bring them too:")
+                            Folder()
+                            Text("you can also do this later. what you bring now only gets its graphs and photos then.").font(.subheadline).foregroundStyle(.quiet)
+                        } } }
                         if plan.twins > 0 {
                             SwitchBlock("put purchases of one coffee together", isOn: $joining)
                             Text("\(plan.twins == 1 ? "one coffee was" : "\(plan.twins) coffees were") bought more than once. \(joining ? "each purchase is a bag of it now." : "each purchase is a coffee of its own, as it was there.")").font(.subheadline).foregroundStyle(.quiet).padding(.horizontal, 18)
@@ -88,13 +95,14 @@ struct ImportScreen: View {
                 .column().padding(.vertical, 16)
             }
             .page().navigationTitle("import").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(saving == nil ? "cancel" : "stop") { if let saving { saving.cancel() } else { dismiss() } } } }
+            .interactiveDismissDisabled(saving != nil)
             .safeAreaInset(edge: .bottom) {
-                if let plan, plan.canImport { let n = plan.entries.count { $0.choice != .skip && !plan.isOrphan($0) }; Button("import \(n) \(n == 1 ? "item" : "items")") { save(plan) }.buttonStyle(BigButton()).disabled(isSaving).column().padding(.vertical, 10).background(.paper) }
+                if let plan, plan.canImport { let n = plan.entries.count { $0.choice != .skip && !plan.isOrphan($0) }; Button(progress.map { "photo \($0.done + 1) of \($0.of)" } ?? "import \(n) \(n == 1 ? "item" : "items")") { save(plan) }.buttonStyle(BigButton()).monospacedDigit().disabled(saving != nil).column().padding(.vertical, 10).background(.paper) }
             }
         }
         .tint(.ink)
-        .task(id: Reading(data: data, joining: joining)) { guard let d = data else { return }; let now = library.parcel, joins = joining; let new = await Task.detached { Importer.plan(d, into: now, joining: joins) }.value; if !Task.isCancelled { plan = new } }
+        .task(id: Reading(size: data?.count, joining: joining)) { guard let d = data else { return }; let now = library.parcel, joins = joining, measured = await library.measured(); let new = await Task.detached { Importer.plan(d, into: now, joining: joins, measured: measured) }.value; if !Task.isCancelled { plan = new } }
     }
 
     private func card(_ i: Int, _ plan: ImportPlan) -> some View {
@@ -104,7 +112,7 @@ struct ImportScreen: View {
     private func choose(_ kind: ItemKind, _ isIn: Bool) {
         for i in plan!.entries.indices where plan!.entries[i].kind == kind {
             let e = plan!.entries[i]
-            plan!.entries[i].choice = isIn && e.status == .new ? .add : isIn && e.status == .conflict && plan!.origin == nil ? .keepBoth : .skip
+            plan!.entries[i].choice = isIn && (e.status == .new || e.status == .grows) ? .add : isIn && e.status == .conflict && plan!.origin == nil ? .keepBoth : .skip
         }
     }
 
@@ -123,11 +131,10 @@ struct ImportScreen: View {
     }
 
     private func save(_ p: ImportPlan) {
-        isSaving = true
-        Task {
+        saving = Task {
             let chosen = p.entries.filter { $0.choice != .skip && !p.isOrphan($0) }
-            if let changes = try? p.changes(), await library.apply(changes, saying: chosen.count == 1 ? "“\(chosen[0].title)” was imported" : "\(chosen.count) items were imported") { dismiss(); open(changes) }
-            else { withAnimation { library.notice = .init(text: "that couldn't be imported. nothing was changed", undo: []) }; isSaving = false }
+            if let changes = await library.bring(p, saying: chosen.count == 1 ? "“\(chosen[0].title)” was imported" : "\(chosen.count) items were imported", progress: { progress = ($0, $1) }) { dismiss(); open(changes) }
+            saving = nil; progress = nil
         }
     }
 }
@@ -144,12 +151,12 @@ private struct Pile<Card: View>: View {
     private func count(_ status: ImportPlan.Status) -> Int { all.count { plan.entries[$0].status == status } }
     private var line: String {
         let n = all.count, taken = all.count { plan.entries[$0].choice != .skip }
-        let parts = [count(.new) == n ? n == 1 ? "new" : "all new" : count(.new) > 0 ? "\(count(.new)) new" : nil, count(.identical) == n ? n == 1 ? "you have it" : "you have all of them" : count(.identical) > 0 ? "\(count(.identical)) you have" : nil,
+        let parts = [count(.new) == n ? n == 1 ? "new" : "all new" : count(.new) > 0 ? "\(count(.new)) new" : nil, count(.grows) > 0 ? "\(count(.grows)) getting \(kind == .brew ? "a graph or pictures" : "pictures")" : nil, count(.identical) == n ? n == 1 ? "you have it" : "you have all of them" : count(.identical) > 0 ? "\(count(.identical)) you have" : nil,
                      count(.conflict) > 0 ? "\(count(.conflict)) different from yours" : nil, count(.needsRecipe) > 0 ? "\(count(.needsRecipe)) need a recipe" : nil, count(.invalid) > 0 ? "\(count(.invalid)) with problems" : nil]
-        return (parts.compactMap { $0 } + (taken < count(.new) ? [taken == 0 ? "left out" : "\(taken) coming in"] : [])).joined(separator: ", ")
+        return (parts.compactMap { $0 } + (taken < count(.new) + count(.grows) ? [taken == 0 ? "left out" : "\(taken) coming in"] : [])).joined(separator: ", ")
     }
     var body: some View {
-        let some = all, taken = some.contains { plan.entries[$0].choice != .skip }, canChange = count(.new) + count(.conflict) > 0
+        let some = all, taken = some.contains { plan.entries[$0].choice != .skip }, canChange = count(.new) + count(.grows) + count(.conflict) > 0
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
                 Button { withAnimation { isOpen.toggle() } } label: {
@@ -166,6 +173,17 @@ private struct Pile<Card: View>: View {
             }
             .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
             if isOpen { LazyVStack(alignment: .leading, spacing: 12) { ForEach(some, id: \.self) { card($0) } }.padding(.leading, 14) }
+        }
+    }
+}
+
+/// How to get at another app's folder, in the words the Files app uses.
+private struct Folder: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(["open the Files app and go to “On My iPhone” or “On My iPad”", "hold down the folder “Beanconqueror” and choose “Compress”", "come back here and choose the new “Beanconqueror.zip”"].enumerated()), id: \.offset) { n, line in
+                HStack(alignment: .firstTextBaseline, spacing: 12) { Text("\(n + 1)").font(.serif(.title3)).foregroundStyle(.water); Text(line) }
+            }
         }
     }
 }
@@ -192,7 +210,7 @@ private struct EntryView: View {
                 Spacer()
                 Text(status).font(.footnote.weight(.semibold)).foregroundStyle(entry.status == .invalid ? Theme.alert : Theme.quiet)
             }
-            preview
+            if entry.status == .grows { Text(gain).font(.subheadline) } else { preview }
             if !entry.differences.isEmpty { Differences(rows: entry.differences, names: entry.kind == .variation && entry.status != .conflict ? ["recipe", "variation"] : [entry.status == .conflict ? "yours" : "before", entry.status == .conflict ? "this file" : "now"], isBare: true) }
             let serious = entry.issues.filter { $0.level != .note }, notes = entry.issues.filter { $0.level == .note }
             ForEach(serious, id: \.self) { IssueLine(issue: $0) }
@@ -210,7 +228,11 @@ private struct EntryView: View {
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
     }
-    private var status: String { switch entry.status { case .new: "new"; case .identical: "you have it"; case .conflict: "different from yours"; case .invalid: "has problems"; case .needsRecipe: "which recipe?" } }
+    private var status: String { switch entry.status { case .new: "new"; case .identical: "you have it"; case .grows: "you have it, without this"; case .conflict: "different from yours"; case .invalid: "has problems"; case .needsRecipe: "which recipe?" } }
+    private var gain: String {
+        let n = entry.pictures.count, parts = [entry.hasRecording ? "its graph" : nil, n == 0 ? nil : n == 1 ? "its picture" : "its \(n) pictures"].compactMap { $0 }
+        return "gets \(parts.joined(separator: " and ")). everything else stays as you have it."
+    }
     private func words(_ c: ImportPlan.Choice) -> String { switch c { case .add: "add"; case .keepBoth: "keep both"; case .replace: "replace mine"; case .skip: "leave it out" } }
 
     @ViewBuilder private var preview: some View {
@@ -228,7 +250,7 @@ private struct EntryView: View {
         } else if let c = entry.item as? Coffee {
             Text([c.roaster, c.country, c.variety, c.process, c.bags.isEmpty ? nil : "\(c.bags.count) \(c.bags.count == 1 ? "bag" : "bags")", entry.pictures.isEmpty ? nil : "\(entry.pictures.count) \(entry.pictures.count == 1 ? "picture" : "pictures")"].compactMap { $0 }.joined(separator: ", ")).font(.subheadline)
         } else if let b = entry.item as? Brew {
-            Text([Say.day(b.started), BrewWords.numbers(b), entry.hasRecording ? "with its graph" : "without a graph"].joined(separator: ", ")).font(.subheadline)
+            Text([Say.day(b.started), BrewWords.numbers(b), entry.hasRecording ? "with its graph" : "without a graph", entry.pictures.isEmpty ? nil : "\(entry.pictures.count) \(entry.pictures.count == 1 ? "picture" : "pictures")"].compactMap { $0 }.joined(separator: ", ")).font(.subheadline)
         }
     }
 }
