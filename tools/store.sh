@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Makes the signed file for TestFlight and the App Store in build/store. It uploads nothing: that is done by hand
-# in Transporter. Apple keeps the store certificate, and Xcode signs with it while exporting.
+# in Transporter. The first time, Xcode adds the ids of the app and its widgets and their app group to the Apple
+# account, and later on only renews their profiles. Apple keeps the store certificate, and Xcode signs with it while exporting.
 # `tools/store.sh simulator` makes the same version for a simulator, to try it first.
 set -o pipefail
 cd "${0:h}/.."
@@ -14,7 +15,7 @@ fi
 name=$(awk -F' = ' '/^MARKETING_VERSION/{v=$2} /^CURRENT_PROJECT_VERSION/{b=$2} END{print "ladera-" v "-" b}' Store.xcconfig)
 [[ -e $out/$name.ipa ]] && { echo "$out/$name.ipa is already there. raise the build number, or move it away"; exit 1 }
 work=$out/$name-$(date +%H%M%S); mkdir -p $work
-xcodebuild -project Project.xcodeproj -scheme App -destination 'generic/platform=iOS' -xcconfig Store.xcconfig -configuration Release -derivedDataPath build/store/device -archivePath $work/ladera.xcarchive archive > $work/archive.log 2>&1 || { say $work/archive.log; echo "FAILED: $work/archive.log"; exit 1 }
+xcodebuild -project Project.xcodeproj -scheme App -destination 'generic/platform=iOS' -xcconfig Store.xcconfig -configuration Release -derivedDataPath build/store/device -archivePath $work/ladera.xcarchive -allowProvisioningUpdates archive > $work/archive.log 2>&1 || { say $work/archive.log; echo "FAILED: $work/archive.log"; exit 1 }
 cat > $work/export.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
