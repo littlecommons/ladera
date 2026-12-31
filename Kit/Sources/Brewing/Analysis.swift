@@ -89,6 +89,10 @@ public struct Analysis: Sendable, Hashable {
         pours = beverage ? [] : Self.measure(detected, on: curve, recipe: brew.recipe)
         stages = beverage ? Self.stages(brew, recording, curve) : []
         metrics = beverage ? Self.shot(brew, recording, curve) : Self.pourOver(brew, pours, curve)
+        // Another app wrote these down, and it doesn't say which came from a scale.
+        if brew.duration <= 0, brew.recordedIn != nil { metrics.removeAll { $0.id == "time" } }
+        if beverage, !metrics.contains(where: { $0.id == "firstDrip" }), let t = brew.events.first(where: { $0.kind == .firstDrip })?.at { metrics.append(Metric("firstDrip", "first drip", t - brew.from, "s", .measured, how: "when you marked it")) }
+        if let app = brew.recordedIn, recording.weight.isEmpty { for i in metrics.indices where metrics[i].nature == .measured { metrics[i].how = "as it was written down in \(app)" } }
         if let r = brew.ratio { metrics.append(Metric("ratio", "ratio", r, "", .calculated, how: beverage ? "beverage in the cup divided by dry coffee" : brew.besides > 0 ? "all the water divided by dry coffee: poured, \([brew.ice.map { _ in "ice" }, brew.addedWater.map { _ in "added afterwards" }].compactMap { $0 }.joined(separator: " and "))" : "water poured divided by dry coffee", planned: brew.recipe?.ratio)) }
         if brew.besides > 0, let w = brew.finalWeight, let d = brew.dose, d > 0 { metrics.append(Metric("pouredRatio", "ratio through the coffee", w / d, "", .calculated, how: "only the water that was poured, divided by dry coffee", planned: brew.recipe?.pouredRatio)) }
         if let e = brew.extraction { metrics.append(Metric("extraction", "extraction yield", e, "%", .calculated, how: "measured strength (TDS)\(brew.tdsMeter.map { " from \($0.name)" } ?? "") times the coffee in the cup, divided by dry coffee")) }

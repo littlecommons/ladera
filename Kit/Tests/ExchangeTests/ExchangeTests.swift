@@ -393,6 +393,21 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         #expect(task.terminationStatus == 0)
     }
 
+    /// Some programs write the sizes of small files in the long form too.
+    @Test func longSizesAreRead() throws {
+        let plain = try Zip.make([("a.json", text("{\"hello\": 1}"))]), b = [UInt8](plain)
+        let end = b.count - 22, start = Int(b.u32(end + 16)!), name = Int(b.u16(start + 28)!)
+        func bytes(_ v: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
+        var entry = Array(b[start..<(start + 46 + name)])
+        let extra: [UInt8] = [0x55, 0x54, 1, 0, 9] + [1, 0, 16, 0] + bytes(UInt64(b.u32(start + 24)!)) + bytes(UInt64(b.u32(start + 20)!))
+        entry.replaceSubrange(20..<28, with: Array(repeating: 0xFF, count: 8)); entry[30] = UInt8(extra.count)
+        var tail = Array(b[end...]); tail[12] = UInt8(entry.count + extra.count)
+        #expect(try Zip.read(Data(b[..<start] + entry + extra + tail)) == ["a.json": text("{\"hello\": 1}")])
+        // Cut short, it is refused and never guessed.
+        entry[30] = 9
+        #expect(throws: ZipError.self) { try Zip.read(Data(b[..<start] + entry + extra.prefix(9) + tail)) }
+    }
+
     @Test func damageIsNoticed() throws {
         let good = try Zip.make([("export.json", text(String(repeating: "abc", count: 500))), ("pictures/a.jpg", Data(repeating: 7, count: 400))])
         #expect(try Zip.read(good)["export.json"]?.count == 1500)

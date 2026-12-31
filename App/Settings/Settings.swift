@@ -101,7 +101,7 @@ struct FilesScreen: View {
                         FlowRow { ForEach(ItemKind.allCases.filter { $0 != .device && !library.parcel[$0].isEmpty }, id: \.self) { k in Button("\(library.parcel[k].count) \(library.parcel[k].count == 1 ? k.rawValue : k.plural)") { navigator.sharing = .init(items: library.parcel[k]) }.buttonStyle(ChipButton()) } }
                     }
                 }
-                Block("bring something in") { VStack(alignment: .leading, spacing: 12) { Text("a file from this app, or what an assistant wrote. you'll see what's in it first.").foregroundStyle(.quiet); FlowRow { ImportButtons() }.buttonStyle(ChipButton()) } }
+                Block("bring something in") { VStack(alignment: .leading, spacing: 12) { Text("a file from this app, the zip you exported from Beanconqueror, or what an assistant wrote. you'll see what's in it first.").foregroundStyle(.quiet); FlowRow { ImportButtons() }.buttonStyle(ChipButton()) } }
             }
             .column().padding(.vertical, 8)
         }

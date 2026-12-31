@@ -41,6 +41,10 @@ public struct ImportPlan: Sendable {
     /// About the file as a whole.
     public var issues: [Issue] = []
     public var pictures: [UUID: Data] = [:]
+    /// The other app this comes from.
+    public var origin: String?
+    /// How many of its coffees were bought more than once and could be one coffee with several bags.
+    public var twins = 0
 
     public var canImport: Bool { entries.contains { $0.choice != .skip } }
     public var problems: [Issue] { issues.filter { $0.level == .problem } + entries.flatMap { $0.issues.filter { $0.level == .problem } } }
@@ -137,27 +141,40 @@ extension ImportPlan.Entry {
 public enum Importer {
     public static let sizeLimit = 300 * 1024 * 1024
 
-    public static func plan(_ data: Data, into library: Parcel) -> ImportPlan {
+    /// - Parameter joining: only for a file of another app where every purchase is a coffee: makes them bags of one.
+    public static func plan(_ data: Data, into library: Parcel, joining: Bool = false) -> ImportPlan {
         var plan = ImportPlan()
         guard data.count <= sizeLimit else { plan.issues = [Issue(.problem, "", "the file is too big")]; return plan }
-        var files: [String: Data] = [:], text = data
+        var files: [String: Data] = [:], text = data, other: String?
         if Zip.isZip(data) {
             do { files = try Zip.read(data) } catch {
                 plan.issues = [Issue(.problem, "", error as? ZipError == .tooBig ? "the zip holds too much" : "the zip is damaged")]; return plan
             }
-            guard let main = files["export.json"] ?? files.filter({ $0.key.lowercased().hasSuffix(".json") }).min(by: { $0.key.count < $1.key.count })?.value else {
+            other = Beanconqueror.main(in: files)
+            guard let main = files["export.json"] ?? other.flatMap({ files[$0] }) ?? files.filter({ $0.key.lowercased().hasSuffix(".json") }).min(by: { $0.key.count < $1.key.count })?.value else {
                 plan.issues = [Issue(.problem, "", "the zip has no export.json in it")]; return plan
             }
             text = main
         }
-        let found: JSONValue
+        var found: JSONValue
         switch Repair.read(text) {
         case .failure(let issue): plan.issues = [issue]; return plan
         case .success(let read): found = read.value; plan.issues = read.notes
         }
+        if Beanconqueror.isOne(found) {
+            do {
+                if let other { found = try Beanconqueror.whole(found, main: other, files: files) }
+                let theirs = Beanconqueror(found, joining: joining, isWhole: other != nil)
+                plan.issues += theirs.issues; plan.origin = Beanconqueror.name; plan.twins = theirs.twins
+                found = try Exporter.document(theirs.parcel, readings: .none, picturesInside: false, on: .now)
+            } catch { plan.issues = [Issue(.problem, "", "a part of it is damaged")]; return plan }
+        }
         var reader = Reader(library: library, files: files, plan: plan)
         reader.read(found)
-        return reader.plan
+        plan = reader.plan
+        // What is already here may have been changed since. A second import only brings what is new.
+        if plan.origin != nil { for i in plan.entries.indices where plan.entries[i].status == .conflict { plan.entries[i].choice = .skip } }
+        return plan
     }
 }
 

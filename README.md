@@ -19,7 +19,7 @@ No accounts, no ads, no tracking, no third-party code. It works offline and ever
 - **Variations.** Small changes to a recipe for one coffee or one day of a calendar, kept under the recipe and not as another one. Classic recipes to add: espresso, pour-over, soaked, pressed and on ice. Steps can open a valve, press a plunger or change the water's temperature.
 - **Made for a machine.** A recipe can name its basket, paper and top screen, and what to do on that machine. You see it as a short list before the brew. On another machine the app says what differs and offers a version that fits.
 - **Recipes** with versions, **tasting**, and **comparison** of up to four brews on one graph.
-- **Files.** One, some or all of your things as files that you, this app and AI assistants can read. Imports are checked and shown before anything is saved. The format is in [docs/file-format.md](docs/file-format.md).
+- **Files.** One, some or all of your things as files that you, this app and AI assistants can read. Imports are checked and shown before anything is saved, also the zip you can export from Beanconqueror. The format is in [docs/file-format.md](docs/file-format.md).
 - **Without a scale** it runs by the clock. Simulated brews let you try everything, and are marked as simulated everywhere.
 
 ## Devices

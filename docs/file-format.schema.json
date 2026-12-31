@@ -1882,6 +1882,10 @@
             ],
             "type": "object"
           },
+          "recordedIn": {
+            "description": "the app it was written down in, when that wasn't this one",
+            "type": "string"
+          },
           "recording": {
             "properties": {
               "offsets": {

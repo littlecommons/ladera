@@ -13,7 +13,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
   - `Devices`: turns bytes from scales and sensors into readings. The Timemore part comes from dot remote (MIT).
   - `Brewing`: the brew engine (`BrewRun`), weight and flow, analysis, comparison.
   - `Storage`: one SQLite file with one JSON document for each item, undo for every change, the journal of the running brew.
-  - `Exchange`: files in and out, checking, the guide for assistants, what a deletion affects.
+  - `Exchange`: files in and out, checking, reading another app's export (`Beanconqueror.swift`), the guide for assistants, what a deletion affects.
   - `Glance`: the small copy the widgets read, the links they open, what the lock screen is told during a brew and how often.
   - `Simulation`: a pretend person with a pretend scale and sensor.
   - `Assistant`: builds requests to an AI service and reads the answers. It never uses the network itself; `App/Share/Ask.swift` does that and keeps the key in the Keychain.
@@ -79,6 +79,11 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - The soak of the built-in soup recipe waits up to 20 seconds for the first drops. That number is a guess of this app.
 - The coffee's page shows the brew that got the highest number, pour-overs and shots apart, the latest of equals. Under 5 of 10 nothing is shown, and simulated brews never count. It says "you liked this most" and gives no reason.
 - How dark a roast is "as the bag says" (`Coffee.roast`) and a measured color (`Bag.color`) are two things. "filter" or "espresso" alone on a bag isn't read as what it is meant for, because it could be anything.
+- An export from Beanconqueror is read into this app's own format first and then goes through the same checks and preview. Beanconqueror is GPL: only the names of its fields are known here, and none of its code, words, lists or presets. Its settings can hold keys, so only the highest rating is read from them, and the places of brews never are.
+- In such an export a zero means that nobody filled it in. It becomes unknown. What has no field here goes into the notes in plain words, and what is left out is counted and said on the import page. A shot whose only amount could be water or coffee gets no weight.
+- Brews from another app say so (`Brew.recordedIn`), and their numbers say "as it was written down in" it. They are the person's real brews, so they count for "you liked this most" and "last time". Importing again only brings what is new and leaves alone what was changed here.
+- Frozen portions of one purchase become containers of its bag. Purchases of the same coffee stay apart unless the person puts them together with the switch on the import page.
+- More than ten items to import are shown as one line for each kind, which opens.
 - Every step has a way on (`Step.limit`). One that waits for a pressure, a weight or the first drip goes on after `longest`, or after a usual time when the recipe names none. Without the device it needs, the recipe's time leads. A stage without its device goes on after its time, or the usual one. Only where nothing can say it (a pour without a scale and without a time, a valve, a hand on the brewer, the last stage of a shot without a scale and a time) the person is asked. A pour is never cut short because its time is over: later times move along, and a wait takes up at most half of its own length.
 - Starting and ending by itself are two switches, off on a new install and remembered apart for pour-over and espresso (the owner, 29 December 2026). Off means one big button. Cues that only inform stay on. Someone who brewed before the switches existed is asked once.
 - The result of a brew is the weight when the flow ended, before the cup was lifted. What the scale says after that never counts, whether the cup comes back heavier, lighter or not at all. A brew saved with a wrong weight by build 6 or older is never changed silently: its page offers the right one.
@@ -243,6 +248,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | A documented format with versions, for every kind of item | Done |
 | Import by pasting, from files and by sharing a file to the app, checked and shown first | Done. Sharing from another app is untried |
 | Sharing selected text (not a file) from another app | Not built. It needs a share extension. Pasting covers it |
+| Bringing coffees, equipment, water and brews over from Beanconqueror's exported zip | Done with a made-up export. A real one is untried. Graphs and photos aren't read yet |
 | Export as JSON, CSV, text to read, graph picture, or everything in a zip | Done |
 | Share a brew with an assistant, with earlier brews when wanted, thinning said out loud | Done |
 | The names of the equipment go along with a question, and a recipe named in it is found | Built |

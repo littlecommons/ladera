@@ -16,11 +16,14 @@ struct ImportScreen: View {
     @State private var isSaving = false
     @State private var isPicking = false
     @State private var trouble: String?
+    /// Purchases of one coffee become bags of it. Only for a file where each is a coffee of its own.
+    @State private var joining = false
+    private struct Reading: Equatable { var data: Data?; var joining: Bool }
 
     /// Apple's own paste button gives the text without asking for permission each time.
     private var start: some View {
         VStack(alignment: .leading, spacing: 26) {
-            Text("copy what an assistant wrote, all of its answer is fine, and paste it here. or choose a file from this app.").font(.serif(.title3))
+            Text("copy what an assistant wrote, all of its answer is fine, and paste it here. or choose a file: one from this app, or the zip you exported from Beanconqueror.").font(.serif(.title3))
             HStack(spacing: 12) {
                 PasteButton(supportedContentTypes: [.json, .utf8PlainText, .plainText, .zip]) { providers in
                     Task {
@@ -59,15 +62,27 @@ struct ImportScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if let plan {
-                        Text(headline(plan)).font(.serif(.title)).accessibilityAddTraits(.isHeader)
-                        ForEach(plan.issues, id: \.self) { IssueLine(issue: $0) }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(headline(plan)).font(.serif(.title)).accessibilityAddTraits(.isHeader)
+                            if let origin = plan.origin { Text("from \(origin). nothing changes there, and what you already have here stays as it is.").foregroundStyle(.quiet) }
+                        }
+                        if plan.twins > 0 {
+                            SwitchBlock("put purchases of one coffee together", isOn: $joining)
+                            Text("\(plan.twins == 1 ? "one coffee was" : "\(plan.twins) coffees were") bought more than once. \(joining ? "each purchase is a bag of it now." : "each purchase is a coffee of its own, as it was there.")").font(.subheadline).foregroundStyle(.quiet).padding(.horizontal, 18)
+                        }
+                        if plan.origin == nil || !plan.canImport { ForEach(plan.issues, id: \.self) { IssueLine(issue: $0) } }
                         if !plan.problems.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("if an assistant wrote this, it can fix it. copy the problems and paste them back to it.").foregroundStyle(.quiet)
                                 Button(copied ? "copied" : "copy the problems") { UIPasteboard.general.string = plan.report; copied = true }.buttonStyle(ChipButton(rest: Theme.block))
                             }
                         }
-                        ForEach(plan.entries.indices, id: \.self) { i in EntryView(entry: Binding(get: { self.plan!.entries[i] }, set: { self.plan!.entries[i] = $0 }), isOrphan: plan.isOrphan(plan.entries[i])) { r in withAnimation { self.plan?.choose(r, for: plan.entries[i].id) } } }
+                        if plan.entries.count > 10 {
+                            ForEach(ItemKind.allCases.filter { k in plan.entries.contains { $0.kind == k } }, id: \.self) { kind in
+                                Pile(kind: kind, plan: plan, set: { choose(kind, $0) }) { i in card(i, plan) }
+                            }
+                        } else { ForEach(plan.entries.indices, id: \.self) { i in card(i, plan) } }
+                        if plan.origin != nil, plan.canImport, !plan.issues.isEmpty { Block("good to know") { VStack(alignment: .leading, spacing: 12) { ForEach(plan.issues, id: \.self) { IssueLine(issue: $0) } } } }
                     } else if data == nil { start } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
                 }
                 .column().padding(.vertical, 16)
@@ -79,7 +94,18 @@ struct ImportScreen: View {
             }
         }
         .tint(.ink)
-        .task(id: data) { guard let d = data else { return }; let now = library.parcel; plan = await Task.detached { Importer.plan(d, into: now) }.value }
+        .task(id: Reading(data: data, joining: joining)) { guard let d = data else { return }; let now = library.parcel, joins = joining; let new = await Task.detached { Importer.plan(d, into: now, joining: joins) }.value; if !Task.isCancelled { plan = new } }
+    }
+
+    private func card(_ i: Int, _ plan: ImportPlan) -> some View {
+        EntryView(entry: Binding(get: { self.plan!.entries[i] }, set: { self.plan!.entries[i] = $0 }), isOrphan: plan.isOrphan(plan.entries[i])) { r in withAnimation { self.plan?.choose(r, for: plan.entries[i].id) } }
+    }
+    /// All of one kind in or out. In means what was suggested for each at first.
+    private func choose(_ kind: ItemKind, _ isIn: Bool) {
+        for i in plan!.entries.indices where plan!.entries[i].kind == kind {
+            let e = plan!.entries[i]
+            plan!.entries[i].choice = isIn && e.status == .new ? .add : isIn && e.status == .conflict && plan!.origin == nil ? .keepBoth : .skip
+        }
     }
 
     private func headline(_ p: ImportPlan) -> String {
@@ -102,6 +128,44 @@ struct ImportScreen: View {
             let chosen = p.entries.filter { $0.choice != .skip && !p.isOrphan($0) }
             if let changes = try? p.changes(), await library.apply(changes, saying: chosen.count == 1 ? "“\(chosen[0].title)” was imported" : "\(chosen.count) items were imported") { dismiss(); open(changes) }
             else { withAnimation { library.notice = .init(text: "that couldn't be imported. nothing was changed", undo: []) }; isSaving = false }
+        }
+    }
+}
+
+/// All items of one kind as one line, because a long history would be hundreds of cards. Open, it shows each.
+private struct Pile<Card: View>: View {
+    let kind: ItemKind
+    let plan: ImportPlan
+    let set: (Bool) -> Void
+    @ViewBuilder let card: (Int) -> Card
+    @State private var isOpen = false
+
+    private var all: [Int] { plan.entries.indices.filter { plan.entries[$0].kind == kind } }
+    private func count(_ status: ImportPlan.Status) -> Int { all.count { plan.entries[$0].status == status } }
+    private var line: String {
+        let n = all.count, taken = all.count { plan.entries[$0].choice != .skip }
+        let parts = [count(.new) == n ? n == 1 ? "new" : "all new" : count(.new) > 0 ? "\(count(.new)) new" : nil, count(.identical) == n ? n == 1 ? "you have it" : "you have all of them" : count(.identical) > 0 ? "\(count(.identical)) you have" : nil,
+                     count(.conflict) > 0 ? "\(count(.conflict)) different from yours" : nil, count(.needsRecipe) > 0 ? "\(count(.needsRecipe)) need a recipe" : nil, count(.invalid) > 0 ? "\(count(.invalid)) with problems" : nil]
+        return (parts.compactMap { $0 } + (taken < count(.new) ? [taken == 0 ? "left out" : "\(taken) coming in"] : [])).joined(separator: ", ")
+    }
+    var body: some View {
+        let some = all, taken = some.contains { plan.entries[$0].choice != .skip }, canChange = count(.new) + count(.conflict) > 0
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                Button { withAnimation { isOpen.toggle() } } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("\(some.count)").font(.serif(.largeTitle)).monospacedDigit()
+                        VStack(alignment: .leading, spacing: 2) { Text(some.count == 1 ? kind.rawValue : kind.plural).font(.serif(.title3)); Text(line).font(.subheadline).foregroundStyle(count(.invalid) > 0 ? Theme.alert : Theme.quiet) }
+                        Spacer()
+                        Image(systemName: "chevron.down").rotationEffect(.degrees(isOpen ? 180 : 0)).foregroundStyle(.quiet).accessibilityHidden(true)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityHint(isOpen ? "closes the list" : "shows each one")
+                if canChange, isOpen || !taken { Button(taken ? some.count == 1 ? "leave it out" : "leave them all out" : some.count == 1 ? "bring it in" : "bring them in") { withAnimation { set(!taken) } }.buttonStyle(ChipButton(rest: Theme.paper)).accessibilityLabel("\(taken ? "leave out" : "bring in") the \(some.count == 1 ? kind.rawValue : kind.plural)") }
+            }
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
+            if isOpen { LazyVStack(alignment: .leading, spacing: 12) { ForEach(some, id: \.self) { card($0) } }.padding(.leading, 14) }
         }
     }
 }

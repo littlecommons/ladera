@@ -40,10 +40,19 @@ public enum Zip {
               let count = b.u16(end + 10), let start = b.u32(end + 16) else { throw ZipError.damaged }
         var at = Int(start), files: [String: Data] = [:], total = 0
         for _ in 0..<count {
-            guard b.u32(at) == 0x02014B50, let flags = b.u16(at + 8), let method = b.u16(at + 10), let crc = b.u32(at + 16), let packed = b.u32(at + 20), let size = b.u32(at + 24),
-                  let nameLength = b.u16(at + 28), let extra = b.u16(at + 30), let comment = b.u16(at + 32), let offset = b.u32(at + 42),
+            guard b.u32(at) == 0x02014B50, let flags = b.u16(at + 8), let method = b.u16(at + 10), let crc = b.u32(at + 16), var packed = b.u32(at + 20), var size = b.u32(at + 24),
+                  let nameLength = b.u16(at + 28), let extra = b.u16(at + 30), let comment = b.u16(at + 32), var offset = b.u32(at + 42),
                   at + 46 + Int(nameLength) <= b.count else { throw ZipError.damaged }
             let name = String(decoding: b[(at + 46)..<(at + 46 + Int(nameLength))], as: UTF8.self)
+            // Some programs write sizes in the longer form even for small files. The real ones are then in the extra field.
+            if [packed, size, offset].contains(.max) {
+                var x = at + 46 + Int(nameLength)
+                let last = x + Int(extra)
+                while x + 4 <= last, let id = b.u16(x), let length = b.u16(x + 2), id != 1 { x += 4 + Int(length) }
+                x += 4
+                func long(_ v: inout UInt32) throws { if v == .max { guard x + 8 <= last, let low = b.u32(x), b.u32(x + 4) == 0 else { throw ZipError.unsupported }; v = low; x += 8 } }
+                try long(&size); try long(&packed); try long(&offset)
+            }
             at += 46 + Int(nameLength) + Int(extra) + Int(comment)
             if name.hasSuffix("/") || name.hasPrefix("__MACOSX") { continue }
             guard flags & 1 == 0, method == 0 || method == 8 else { throw ZipError.unsupported }
@@ -81,7 +90,7 @@ private extension Data {
     mutating func put(_ v: UInt16) { append(UInt8(v & 255)); append(UInt8(v >> 8)) }
     mutating func put(_ v: UInt32) { put(UInt16(v & 0xFFFF)); put(UInt16(v >> 16)) }
 }
-private extension [UInt8] {
+extension [UInt8] {
     func u16(_ i: Int) -> UInt16? { i >= 0 && i + 2 <= count ? UInt16(self[i]) | UInt16(self[i + 1]) << 8 : nil }
     func u32(_ i: Int) -> UInt32? { u16(i).flatMap { low in u16(i + 2).map { UInt32(low) | UInt32($0) << 16 } } }
 }

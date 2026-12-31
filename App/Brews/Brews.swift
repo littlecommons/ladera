@@ -20,6 +20,7 @@ struct BrewCurve: View {
     @State private var points: [CGPoint] = []
     var body: some View {
         CurveShape(points: points).fill(brew.simulated ? Theme.soft : Theme.water)
+            .overlay { if brew.recordedIn != nil, points.isEmpty { Image(systemName: brew.method.weighsBeverage ? "cup.and.saucer" : "drop").font(.title3).foregroundStyle(.quiet) } }
             .task(id: brew.updated) { points = await library.outline(of: brew) }
             .accessibilityHidden(true)
     }
@@ -164,6 +165,7 @@ struct BrewPage: View {
                         if let v = b.variation { if library.variation(v.id) != nil, let id = v.id { NavigationLink(value: RecipesScreen.Place.variation(id)) { Text("with the variation \(Text(v.name).underline())") }.buttonStyle(.plain) } else { Text("with the variation \(v.name)") } }
                         if !b.differences.isEmpty { Text("changed from the recipe").font(.footnote).foregroundStyle(.quiet).padding(.top, 4); ChangeChips(changes: b.differences, most: 8) }
                         else if b.recipe == nil { Text(["no recipe", b.targetRatio.map { "aimed for 1:\(Say.number($0))" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
+                        if let app = b.recordedIn { Text("brought over from \(app)").font(.subheadline).foregroundStyle(.quiet) }
                         if b.isArchived { Label("archived", systemImage: "archivebox").font(.subheadline) }
                     }
                     VStack(alignment: .leading, spacing: 0) { WeightRepair(brew: b) { new in Task { await library.save(new, saying: "the weight was corrected") } }
@@ -173,7 +175,7 @@ struct BrewPage: View {
                     }
                     }
                     LaterWater(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } }))
-                    if !b.method.weighsBeverage, b.beverage == nil { CupButton(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } })) }
+                    if !b.method.weighsBeverage, b.beverage == nil, b.recordedIn == nil { CupButton(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } })) }
                     if !b.pictures.isEmpty { PictureStrip(pictures: b.pictures) }
                     if let n = b.notes { Block("notes") { Text(n) } }
                     WhatHappened(brew: b) { id, words in var x = b; x.rename(id, words); let y = x; Task { await library.save(y) } }
@@ -201,6 +203,7 @@ struct BrewPage: View {
 
     @ViewBuilder private func tasting(_ b: Brew) -> some View {
         if let t = b.tasting, !t.isEmpty { Block("how it tasted") { TastingSummary(tasting: t) } }
+        else if b.recordedIn != nil { Button("write down how it tasted") { editing = true }.buttonStyle(ChipButton()) }
         else { Button("write down how it tasted") { editing = true }.buttonStyle(BigButton()) }
     }
 
@@ -244,7 +247,7 @@ struct BrewResults<Middle: View>: View {
             if let result, result.hasReadings {
                 VStack(alignment: .leading, spacing: 14) { BrewGraph(trace: result.trace, height: 210); if let time { Button("move the beginning or end", systemImage: "arrow.left.and.right", action: time).buttonStyle(ChipButton(rest: Theme.block)) } }
             }
-            else if isReady { Text("there's no graph, because no scale or sensor was measuring.").foregroundStyle(.quiet) }
+            else if isReady { Text(brew.recordedIn.map { "there's no graph, because the file from \($0) didn't hold one." } ?? "there's no graph, because no scale or sensor was measuring.").foregroundStyle(.quiet) }
             else { Color.clear.frame(height: 210) }
             middle
             if let a = result?.analysis {
