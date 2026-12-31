@@ -31,6 +31,8 @@ public struct Brew: Item {
     public var simulated = false
     /// The app it was written down in, when that wasn't this one. Its numbers are what that app says.
     public var recordedIn: String?
+    /// The earlier brew whose line stood behind the graph.
+    public var followed: Link?
     public var devices: [BrewDevice] = []
     /// Last settled weight on the scale: water poured, or beverage for espresso.
     public var finalWeight: Double?

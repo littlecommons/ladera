@@ -57,6 +57,8 @@ struct BrewFlow: View {
 
     private func again(_ next: BrewPlan, _ wasSimulated: Bool) {
         var p = next; if wasSimulated { p.source = .simulated }
+        // The next try follows the same one.
+        p.following = p.following ?? plan.following
         session?.seen()
         withAnimation { plan = p; session = nil; finished = nil }
     }
@@ -102,6 +104,7 @@ struct PrepareScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     recipeBlock
+                    following
                     coffeeBlock
                     amounts
                     EquipmentBlock(choices: SetupChoices(setup: $plan.setup, grinder: $plan.grinder, brewer: $plan.brewer, water: $plan.water, library: library, isForBrew: true, isShot: plan.method.weighsBeverage))
@@ -122,7 +125,7 @@ struct PrepareScreen: View {
             .navigationTitle("brew").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("close", systemImage: "xmark", action: close) } }
             .navigationDestination(isPresented: $isChoosingRecipe) { RecipePicker(selected: plan.recipe?.id, variation: plan.variation?.id) { r, v in
-                var p = BrewPlan(recipe: r, variation: v, in: library); p.source = plan.source
+                var p = BrewPlan(recipe: r, variation: v, in: library); p.source = plan.source; p.following = plan.following
                 if r == nil { p.change(to: plan.kind, in: library) }
                 if let c = plan.coffee, p.whole?.coffee == nil { p.coffee = c; p.takeLast(in: library); p.chooseBag(in: library) }
                 plan = p; isChoosingRecipe = false
@@ -130,6 +133,23 @@ struct PrepareScreen: View {
             .sheet(isPresented: $isChoosingCoffee) { CoffeePicker(selected: plan.coffee) { id in plan.coffee = id; plan.takeLast(in: library); plan.chooseBag(in: library) } }
         }
         .tint(.ink)
+    }
+
+    /// The brew whose line is followed, and a way to leave it.
+    @ViewBuilder private var following: some View {
+        if let b = plan.model(in: library) {
+            let isBlind = plan.source == .clock || plan.source == .devices && scale?.isLive != true && sensor?.isLive != true
+            HStack(spacing: 12) {
+                BrewCurve(brew: b).padding(.top, 6).frame(width: 52, height: 52).background(Theme.block, in: .rect(cornerRadius: 12)).clipShape(.rect(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("following your brew, \(Say.day(b.started))").font(.subheadline.weight(.medium))
+                    Text(isBlind ? "its line needs a scale or a sensor, because the graph does." : plan.recipe == nil ? "its line stands behind the graph." : "its line stands behind the graph. the steps come from the recipe.").font(.footnote).foregroundStyle(.quiet)
+                }
+                Spacer(minLength: 0)
+                Button("don't follow it", systemImage: "xmark") { withAnimation { plan.following = nil } }.labelStyle(.iconOnly).font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect).buttonStyle(.plain)
+            }
+            .padding(.leading, 12).padding(.vertical, 10).padding(.trailing, 4).block()
+        }
     }
 
     private var startWords: String {
@@ -364,7 +384,11 @@ private struct LiveScreen: View {
     let session: Session
     let leave: () -> Void
     @Environment(Preferences.self) private var preferences
+    @Environment(Library.self) private var library
     @State private var isAsking = false
+    /// Someone who follows a line wants to see it, whatever the switch for other brews says.
+    @State private var showsFollowed = true
+    @State private var followed: (lines: Followed, name: String)?
 
     var body: some View {
         GeometryReader { g in
@@ -375,10 +399,11 @@ private struct LiveScreen: View {
                     .overlay(alignment: .top) { if session.isSimulated { SimulatedTag().dynamicTypeSize(...DynamicTypeSize.large).padding(.top, 2) } }
                     .overlay { if session.phase == .ready, session.hasScale { TareControl(session: session, lift: lift) } }
                     .overlay(alignment: .bottom) { controls(isWide) }
-                if showsGraph { LiveGraph(session: session).frame(width: isWide ? g.size.width * 0.46 : nil, height: isWide ? nil : g.size.height * (session.plan.method.weighsBeverage ? session.recipe == nil ? 0.42 : 0.34 : 0.3)) }
+                if showsGraph { LiveGraph(session: session, followed: followed).frame(width: isWide ? g.size.width * 0.46 : nil, height: isWide ? nil : g.size.height * (session.plan.method.weighsBeverage ? session.recipe == nil ? 0.42 : 0.34 : 0.3)) }
             }
         }
         .background(.field)
+        .task { followed = await library.followed(session.brew.followed?.id) }
         .overlay { if session.phase == .ready, !session.hasScale { Color.clear.contentShape(.rect).onTapGesture { session.start() }.padding(.bottom, 120).accessibilityHidden(true) } }
         .confirmationDialog("stop here?", isPresented: $isAsking, titleVisibility: .visible) {
             Button("finish and save") { session.finish() }
@@ -391,7 +416,7 @@ private struct LiveScreen: View {
 
     /// Without a scale or a sensor there is nothing to draw.
     private var canGraph: Bool { session.hasScale || session.hasSensor }
-    private var showsGraph: Bool { canGraph && (session.hasTarget ? preferences.showsGraph : preferences.showsGraphFreely) }
+    private var showsGraph: Bool { canGraph && (session.brew.followed != nil ? showsFollowed : session.hasTarget ? preferences.showsGraph : preferences.showsGraphFreely) }
 
     /// The next thing to do, large enough for wet hands. Only where the app doesn't do it by itself.
     private struct Big { var name: String, detail: String?, isNow: Bool, act: () -> Void }
@@ -449,7 +474,7 @@ private struct LiveScreen: View {
                 else if !session.plan.method.weighsBeverage { control("swirl", "arrow.trianglehead.2.clockwise") { session.swirl() } }
             }
             if session.phase == .running { notes }
-            if canGraph { control("graph", "chart.xyaxis.line", isOn: showsGraph) { withAnimation(.snappy) { if session.hasTarget { preferences.showsGraph.toggle() } else { preferences.showsGraphFreely.toggle() } } } }
+            if canGraph { control("graph", "chart.xyaxis.line", isOn: showsGraph) { withAnimation(.snappy) { if session.brew.followed != nil { showsFollowed.toggle() } else if session.hasTarget { preferences.showsGraph.toggle() } else { preferences.showsGraphFreely.toggle() } } } }
         }
     }
 
@@ -530,6 +555,7 @@ private struct TareControl: View {
 /// The recipe behind and what is happening in front, for those who like to see the line grow.
 private struct LiveGraph: View {
     let session: Session
+    let followed: (lines: Followed, name: String)?
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             // Made here and not further in: a closure that only holds the session looks unchanged to SwiftUI, and the graph would stand still.
@@ -553,6 +579,7 @@ private struct LiveGraph: View {
         var t = Trace(brew: b, recording: session.run.steadyRecording, points: 220)
         // Until it's clear whether a sudden rise was a touch, no flow that can't be real sets the height.
         if session.run.tracker.isSudden { t.flow.removeAll { $0.v > (t.beverage ? 10 : 16) } }
+        if let followed { t.follow(followed.lines, named: followed.name, now: session.phase == .running && session.hasSensor ? session.run.clock : nil) }
         // What the recipe wants next, so there is something to aim for.
         if b.method.weighsBeverage, session.phase == .running {
             let now = session.run.clock, n = t.plannedPressure.count

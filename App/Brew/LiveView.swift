@@ -275,18 +275,20 @@ private struct HandsPicture: View {
     let now: Motion.Frame, place: Place, isStill: Bool, water: WaterShape
     var body: some View {
         let u = place.u, g = now.guide, action = g.action ?? .swirl
-        let middle = place.isWide ? CGPoint(x: place.W * 0.62, y: place.H * 0.62) : CGPoint(x: place.W / 2, y: place.H * 0.48)
+        // On a short screen, beside a graph, the words move up so that the buttons never cover them, and the picture with them.
+        let word = place.isWide ? place.H * 0.58 : min(place.H * 0.7, place.H - place.bottom - 80 - 80 * u), isTool = action.movesValve || action == .press
+        let middle = place.isWide ? CGPoint(x: place.W * 0.62, y: place.H * 0.62) : CGPoint(x: place.W / 2, y: min(place.H * 0.48, word - (isTool ? 168 : 134) * u))
         ZStack(alignment: .topLeading) {
             water.fill(.water)
-            if action.movesValve || action == .press { tool(action, place.isWide ? u * 0.66 : u).position(x: middle.x, y: place.isWide ? place.H * 0.55 : middle.y) } else {
+            if isTool { tool(action, place.isWide ? u * 0.66 : u).position(x: middle.x, y: place.isWide ? place.H * 0.55 : middle.y) } else {
             Swirl(loops: g.strength == .gentle ? 2 : g.strength == .strong ? 4.2 : 3.2, turn: isStill ? 0 : now.t * 4.4, isStir: action == .stir)
                 .stroke(.onWater, style: StrokeStyle(lineWidth: 13 * u, lineCap: .round, lineJoin: .round))
                 .frame(width: (action == .stir ? 200 : 270) * u, height: 160 * u).position(middle)
             }
             let words = action.words(on: g.drain), isLong = words.count > 9
-            Text(isLong ? Self.broken(words) : words).font(.number((isLong ? 54 : 76) * u)).foregroundStyle(.onWater).at(place.left, place.H * (place.isWide ? 0.58 : 0.7), u)
-            if let s = g.strength { Text(s.rawValue).font(.number(30 * u)).foregroundStyle(.onWater).at(place.left, place.H * (place.isWide ? 0.58 : 0.7) + 54 * u, u) }
-            if let left = g.left { Text("\(Int(left.rounded(.up)))").font(.number((left > 9 ? 100 : 130) * u)).foregroundStyle(.onWater).fixedSize().position(x: place.W - 74 * u, y: place.H * (place.isWide ? 0.58 : 0.72)) }
+            Text(isLong ? Self.broken(words) : words).font(.number((isLong ? 54 : 76) * u)).foregroundStyle(.onWater).at(place.left, word, u)
+            if let s = g.strength { Text(s.rawValue).font(.number(30 * u)).foregroundStyle(.onWater).at(place.left, word + 54 * u, u) }
+            if let left = g.left { Text("\(Int(left.rounded(.up)))").font(.number((left > 9 ? 100 : 130) * u)).foregroundStyle(.onWater).fixedSize().position(x: place.W - 74 * u, y: word + (place.isWide ? 0 : 14 * u)) }
             Text(Say.clock(g.clock)).font(.number(30 * u)).foregroundStyle(.ink).at(place.left, place.top + 26 * u, u)
         }
     }

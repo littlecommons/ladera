@@ -39,6 +39,11 @@ struct CurveShape: Shape {
 }
 
 extension Library {
+    /// The lines of a brew to follow, and what to call it. Nil when it's gone or nothing was measured.
+    func followed(_ id: UUID?) async -> (lines: Followed, name: String)? {
+        guard let b = brew(id), let r = await recording(b.id), let f = await Task.detached(operation: { Followed(b, r) }).value else { return nil }
+        return (f, "your \(b.simulated ? "simulated " : "")brew, \(Say.day(b.started))")
+    }
     /// Forty-eight points between 0 and 1, enough to recognise a brew by its shape.
     func outline(of brew: Brew) async -> [CGPoint] {
         guard let r = await recording(brew.id) else { return [] }
@@ -205,7 +210,7 @@ struct BrewPage: View {
                         if b.isArchived { Label("archived", systemImage: "archivebox").font(.subheadline) }
                     }
                     VStack(alignment: .leading, spacing: 0) { WeightRepair(brew: b) { new in Task { await library.save(new, saying: "the weight was corrected") } }
-                    BrewResults(brew: b, correct: { correcting = true }, time: { timing = true }) {
+                    BrewResults(brew: b, correct: { correcting = true }, time: { timing = true }, follow: { var p = BrewPlan(again: b, in: library); p.following = b.id; navigator.brew(p) }) {
                         tasting(b)
                         NextSteps(brew: b, compare: { navigator.open(BrewsScreen.Place.compare([$0, b.id])) }) { navigator.brew($0) }
                     }
@@ -268,6 +273,8 @@ struct BrewResults<Middle: View>: View {
     var correct: (() -> Void)?
     /// Opens the page where the beginning and the end can be moved.
     var time: (() -> Void)?
+    /// Starts a new brew with this one's line behind the graph.
+    var follow: (() -> Void)?
     /// What comes between the graph and the numbers.
     @ViewBuilder var middle: Middle
     @Environment(Library.self) private var library
@@ -281,7 +288,10 @@ struct BrewResults<Middle: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             if let result, result.hasReadings {
-                VStack(alignment: .leading, spacing: 14) { BrewGraph(trace: result.trace, height: 210); if let time { Button("move the beginning or end", systemImage: "arrow.left.and.right", action: time).buttonStyle(ChipButton(rest: Theme.block)) } }
+                VStack(alignment: .leading, spacing: 14) { BrewGraph(trace: result.trace, height: 210); FlowRow(spacing: 10) {
+                    if let follow { Button("follow this one", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", action: follow).accessibilityHint("starts a new brew with this line behind its graph") }
+                    if let time { Button("move the beginning or end", systemImage: "arrow.left.and.right", action: time) }
+                }.buttonStyle(ChipButton(rest: Theme.block)) }
             }
             else if isReady { Text(brew.recordedIn.map { "there's no graph, because the file from \($0) didn't hold one." } ?? "there's no graph, because no scale or sensor was measuring.").foregroundStyle(.quiet) }
             else { Color.clear.frame(height: 210) }
@@ -295,8 +305,8 @@ struct BrewResults<Middle: View>: View {
             }
         }
         .task(id: brew.updated) {
-            let r = await library.recording(brew.id), b = brew
-            result = await Task.detached { let rec = r ?? Recording(); return Result(trace: Trace(brew: b, recording: rec), analysis: Analysis(brew: b, recording: rec), hasReadings: !rec.weight.isEmpty || !rec.pressure.isEmpty) }.value
+            let r = await library.recording(brew.id), b = brew, old = await library.followed(b.followed?.id)
+            result = await Task.detached { let rec = r ?? Recording(); var trace = Trace(brew: b, recording: rec); if let old { trace.follow(old.lines, named: old.name) }; return Result(trace: trace, analysis: Analysis(brew: b, recording: rec), hasReadings: !rec.weight.isEmpty || !rec.pressure.isEmpty) }.value
             isReady = true
         }
     }

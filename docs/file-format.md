@@ -602,6 +602,7 @@ A star means it is required.
 - `duration`*: number in s, 0 to 86400
 - `simulated`: true or false. true when readings came from the simulator. never treat it as a real brew
 - `recordedIn`: text. the app it was written down in, when that wasn't this one
+- `followed`: group. an earlier brew whose line stood behind the graph, only to look at { id: id, name*: text }
 - `devices`: list of groups { name*: text, model*: text, firmware: text }
 - `finalWeight`: number in g, -1000 to 10000. pour-over: water poured. espresso: beverage in the cup
 - `ice`: group. in the server before the brew

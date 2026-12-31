@@ -940,6 +940,22 @@
             "minimum": -1000,
             "type": "number"
           },
+          "followed": {
+            "description": "an earlier brew whose line stood behind the graph, only to look at",
+            "properties": {
+              "id": {
+                "description": "leave out unless you were given it",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
           "grinder": {
             "properties": {
               "adjustableSpeed": {

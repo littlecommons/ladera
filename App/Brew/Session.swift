@@ -33,6 +33,10 @@ struct BrewPlan: Hashable {
     /// The brew these settings came from, when there is no recipe.
     var lastMade: Date?
     var source = Source.devices
+    /// An earlier brew whose line stands behind the graph.
+    var following: UUID?
+    /// Water and a cup have nothing to follow in each other.
+    func model(in library: Library) -> Brew? { library.brew(following).flatMap { $0.method.weighsBeverage == method.weighsBeverage ? $0 : nil } }
 
     init(recipe base: Recipe?, variation: Variation? = nil, in library: Library) {
         recipe = base; self.variation = base == nil ? nil : variation
@@ -156,6 +160,7 @@ struct BrewPlan: Hashable {
         }
         if let c = library.coffee(coffee) { b.coffee = BrewCoffee(c, bag: c[bag: bag], container: container) }
         b.simulated = source == .simulated
+        b.followed = model(in: library).map { Link(id: $0.id, name: $0.title) }
         return b
     }
 }

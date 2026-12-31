@@ -13,6 +13,7 @@ import SwiftUI
 ///                        -variation takes the first variation, -ratio 16 brews without a recipe towards that ratio
 ///                        -auto switches on everything the app can do by itself, -ask-auto shows the question about it
 ///                        -graph, -no-graph; -silent-at 70 loses the scale and the sensor then, -asleep-at 70 does what happens when the system puts the app to sleep
+///                        -follow puts the latest brew of that sort behind the graph
 ///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection, add, classics,
 ///                        machine, accessory, vessel, new-variation, cup, times, delete, ask; -n which one
 ///   -liked               with -fresh -demo: the pretend brews count as real ones, and the first coffee is a decaf blend
@@ -156,6 +157,7 @@ nonisolated enum Rehearsals {
             }
             if let r = value("-ratio").flatMap(Double.init) { plan.recipe = nil; plan.variation = nil; plan.ratio = r; plan.dose = plan.dose ?? 15 }
             if has("-variation"), let v = library.parcel.variations.first, let base = library.recipe(v.base.id) { let how = plan.source; plan = BrewPlan(recipe: base, variation: v, in: library); plan.source = how; plan.coffee = library.coffee(v.coffee?.id)?.id }
+            if has("-follow") { plan.following = library.parcel.brews.first { $0.method.weighsBeverage == plan.method.weighsBeverage }?.id }
             navigator.brew(plan)
         }
         if let place = value("-open") {
