@@ -590,3 +590,22 @@ struct AlsoUsed: View {
         }
     }
 }
+
+/// A chip that opens a few choices, and shows the one that was made.
+struct PickChip<T: Hashable>: View {
+    let name: String, options: [(T, String)], words: (String) -> String, icon: String, none: String
+    @Binding var selection: T?
+    init(_ name: String, options: [(T, String)], selection: Binding<T?>, icon: String = "plus", none: String = "not set", words: @escaping (String) -> String = { $0 }) { self.name = name; self.icon = icon; self.none = none; self.options = options; _selection = selection; self.words = words }
+    var body: some View {
+        let chosen = options.first { $0.0 == selection }?.1
+        Menu {
+            Picker(name, selection: $selection) { ForEach(options, id: \.0) { Text($0.1).tag(Optional($0.0)) } }
+            if selection != nil { Divider(); Button(none) { selection = nil } }
+        } label: { if let chosen { Text(words(chosen)) } else { Label(name, systemImage: icon) } }
+        .modifier(Chosen(isOn: chosen != nil)).accessibilityLabel(name).accessibilityValue(chosen ?? none)
+    }
+}
+struct Chosen: ViewModifier {
+    let isOn: Bool
+    func body(content: Content) -> some View { if isOn { content.buttonStyle(ChipButton(isOn: true)) } else { content.buttonStyle(WaitingChip()) } }
+}

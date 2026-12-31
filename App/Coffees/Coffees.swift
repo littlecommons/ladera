@@ -336,25 +336,6 @@ struct CoffeeEditor: View {
     }
 }
 
-/// A chip that opens a few choices, and shows the one that was made.
-private struct PickChip<T: Hashable>: View {
-    let name: String, options: [(T, String)], words: (String) -> String
-    @Binding var selection: T?
-    init(_ name: String, options: [(T, String)], selection: Binding<T?>, words: @escaping (String) -> String) { self.name = name; self.options = options; _selection = selection; self.words = words }
-    var body: some View {
-        let chosen = options.first { $0.0 == selection }?.1
-        Menu {
-            Picker(name, selection: $selection) { ForEach(options, id: \.0) { Text($0.1).tag(Optional($0.0)) } }
-            if selection != nil { Divider(); Button("not set") { selection = nil } }
-        } label: { if let chosen { Text(words(chosen)) } else { Label(name, systemImage: "plus") } }
-        .modifier(Chosen(isOn: chosen != nil)).accessibilityLabel(name).accessibilityValue(chosen ?? "not set")
-    }
-}
-private struct Chosen: ViewModifier {
-    let isOn: Bool
-    func body(content: Content) -> some View { if isOn { content.buttonStyle(ChipButton(isOn: true)) } else { content.buttonStyle(WaitingChip()) } }
-}
-
 private struct BlendEditor: View {
     @Binding var parts: [BlendPart]
     var body: some View {

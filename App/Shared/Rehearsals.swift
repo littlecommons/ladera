@@ -24,7 +24,7 @@ import SwiftUI
 ///   -on-scale 614.2      what a pretend scale says on the pages that weigh something
 ///   -look dark           light or dark for this start only
 ///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test
-///   -tab name            coffees, recipes, brews, settings
+///   -tab name            coffees, recipes, brews, settings; -filter, -search "two words" with brews
 nonisolated enum Rehearsals {
     private static let arguments = ProcessInfo.processInfo.arguments
     static func value(_ name: String) -> String? { arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }

@@ -90,23 +90,28 @@ struct BrewsScreen: View {
     enum Place: Hashable { case brew(UUID), compare([UUID]) }
     @Environment(Library.self) private var library
     @Environment(Navigator.self) private var navigator
-    @State private var search = ""
+    @State private var search = Rehearsals.value("-search") ?? ""
+    @State private var filter = BrewFilter()
+    @State private var isFiltering = Rehearsals.has("-filter")
     @State private var showsArchived = false
     @State private var chosen: [UUID]?
     @State private var isDeleting = false
     @State private var isSharing = false
 
     private var shown: [Brew] {
-        library.parcel.brews.filter { showsArchived || !$0.isArchived }
-            .filter { b in search.isEmpty || ([b.coffee?.name, b.coffee?.roaster, b.recipe?.name, b.notes, b.grinder?.name, b.simulated ? "simulated" : nil] + (b.tasting?.words ?? [])).compactMap { $0 }.joined(separator: " ").localizedStandardContains(search) }
+        let coffees = search.isEmpty ? [:] : Dictionary(library.parcel.coffees.map { ($0.id, $0) }) { a, _ in a }
+        return library.parcel.brews.filter { (showsArchived || !$0.isArchived) && filter.fits($0) && $0.matches(search, coffee: $0.coffee?.id.flatMap { coffees[$0] }) }
     }
+    private var isLooking: Bool { !search.isEmpty || !filter.isEmpty }
     private var picked: [Brew] { (chosen ?? []).compactMap { library.brew($0) } }
 
     var body: some View {
+        let shown = shown
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if shown.isEmpty { EmptyState(title: search.isEmpty ? "no brews yet" : "nothing found", text: search.isEmpty ? "each brew is kept here with its graph. you can try a simulated one without any coffee." : "try another word.") }
-                ForEach(months, id: \.0) { month, brews in
+                if isFiltering || !filter.isEmpty { FilterChips(filter: $filter, brews: library.parcel.brews, found: shown.count).padding(.top, 6) }
+                if shown.isEmpty { EmptyState(title: isLooking ? "nothing found" : "no brews yet", text: !filter.isEmpty ? "no brew fits all of this." : isLooking ? "try another word." : "each brew is kept here with its graph. you can try a simulated one without any coffee.") }
+                ForEach(months(shown), id: \.0) { month, brews in
                     Text(month).font(.serif(.title3)).padding(.top, 22).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                     ForEach(brews) { b in
                         if let ids = chosen { Button { toggle(b.id, ids) } label: { BrewRow(brew: b, isChosen: ids.contains(b.id)) }.buttonStyle(.plain) }
@@ -117,8 +122,14 @@ struct BrewsScreen: View {
             }
             .column().padding(.vertical, 8)
         }
-        .page().navigationTitle("brews").searchable(text: $search, prompt: "coffee, recipe or taste")
+        .page().navigationTitle("brews").searchable(text: $search, prompt: "coffee, brewer, recipe or taste")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if !library.parcel.brews.isEmpty {
+                    Button("filter", systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") { withAnimation { if isFiltering { filter = BrewFilter() }; isFiltering.toggle() } }
+                        .accessibilityValue(filter.isEmpty ? "shows all" : "on")
+                }
+            }
             ToolbarItem(placement: .primaryAction) { if !library.parcel.brews.isEmpty { Button(chosen == nil ? "select" : "done") { withAnimation { chosen = chosen == nil ? [] : nil } } } }
         }
         .safeAreaInset(edge: .bottom) {
@@ -136,10 +147,35 @@ struct BrewsScreen: View {
         .sheet(isPresented: $isSharing) { ShareSheet(items: picked) }
     }
     private func toggle(_ id: UUID, _ ids: [UUID]) { chosen = ids.contains(id) ? ids.filter { $0 != id } : ids + [id] }
-    private var months: [(String, [Brew])] {
-        var out: [(String, [Brew])] = []
-        for b in shown { let m = b.started.formatted(.dateTime.month(.wide).year()).lowercased(); if out.last?.0 == m { out[out.count - 1].1.append(b) } else { out.append((m, [b])) } }
+    private func months(_ all: [Brew]) -> [(String, [Brew])] {
+        var out: [(String, [Brew])] = [], last: DateComponents?
+        for b in all {
+            let m = Calendar.current.dateComponents([.year, .month], from: b.started)
+            if m == last { out[out.count - 1].1.append(b) } else { out.append((b.started.formatted(.dateTime.month(.wide).year()).lowercased(), [b])); last = m }
+        }
         return out
+    }
+}
+
+/// A few questions that narrow the list down. They stay in sight as long as one of them is on.
+private struct FilterChips: View {
+    @Binding var filter: BrewFilter
+    let brews: [Brew]
+    let found: Int
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FlowRow(spacing: 8) {
+                PickChip("kind", options: [(false, "pour-overs"), (true, "shots")], selection: $filter.isShot, icon: "chevron.down", none: "all kinds")
+                let coffees = BrewFilter.coffees(in: brews), grinders = BrewFilter.grinders(in: brews)
+                if !coffees.isEmpty { PickChip("coffee", options: coffees.map { ($0, $0.name) }, selection: $filter.coffee, icon: "chevron.down", none: "all coffees") }
+                if grinders.count > 1 || filter.grinder != nil { PickChip("grinder", options: grinders.map { ($0, $0.name) }, selection: $filter.grinder, icon: "chevron.down", none: "all grinders") }
+                Button("7 or more") { filter.liked = filter.liked == nil ? 7 : nil }.modifier(Chosen(isOn: filter.liked != nil)).accessibilityAddTraits(filter.liked != nil ? .isSelected : []).accessibilityLabel("enjoyed 7 or more")
+                Button("favorites") { filter.isFavorite.toggle() }.modifier(Chosen(isOn: filter.isFavorite)).accessibilityAddTraits(filter.isFavorite ? .isSelected : [])
+            }
+            if !filter.isEmpty {
+                HStack { Text(found == 1 ? "one brew" : "\(found) brews").foregroundStyle(.quiet); Spacer(); Button("show all") { withAnimation { filter = BrewFilter() } }.frame(minHeight: 44) }.font(.subheadline)
+            }
+        }
     }
 }
 

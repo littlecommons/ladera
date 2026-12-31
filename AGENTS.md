@@ -84,6 +84,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - Brews from another app say so (`Brew.recordedIn`), and their numbers say "as it was written down in" it. They are the person's real brews, so they count for "you liked this most" and "last time". Importing again only brings what is new and leaves alone what was changed here.
 - Frozen portions of one purchase become containers of its bag. Purchases of the same coffee stay apart unless the person puts them together with the switch on the import page.
 - More than ten items to import are shown as one line for each kind, which opens.
+- The filters for brews are behind one button and there are five: kind, coffee, grinder, 7 or more, favorites. They aren't remembered, so nobody wonders later where their brews went. Every word of a search may be found somewhere else: in the coffee, its origin, the recipe, equipment, water, notes or taste. There is no sorting.
 - Every step has a way on (`Step.limit`). One that waits for a pressure, a weight or the first drip goes on after `longest`, or after a usual time when the recipe names none. Without the device it needs, the recipe's time leads. A stage without its device goes on after its time, or the usual one. Only where nothing can say it (a pour without a scale and without a time, a valve, a hand on the brewer, the last stage of a shot without a scale and a time) the person is asked. A pour is never cut short because its time is over: later times move along, and a wait takes up at most half of its own length.
 - Starting and ending by itself are two switches, off on a new install and remembered apart for pour-over and espresso (the owner, 29 December 2026). Off means one big button. Cues that only inform stay on. Someone who brewed before the switches existed is asked once.
 - The result of a brew is the weight when the flow ended, before the cup was lifted. What the scale says after that never counts, whether the cup comes back heavier, lighter or not at all. A brew saved with a wrong weight by build 6 or older is never changed silently: its page offers the right one.
@@ -235,6 +236,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | Correcting found pours, and what was used | Done |
 | Ten qualities, enjoyment apart from extraction, words, hot, warm, cool. All optional | Done |
 | Comparing two to four: curves, settings, pours or stages, taste, lined up by start, first drip, second pour or end | Done |
+| Finding a brew again: filters, and a search that also looks at brewer, water and origin | Done, tested |
 | Archive, delete and undo for everything | Done |
 | Deleting a brew and giving its coffee back, or not | Done, tested |
 | Where a brew began and ended: found, shown on the graph, moved by hand or with exact numbers, and put back | Done, tested, also with a real shot |
