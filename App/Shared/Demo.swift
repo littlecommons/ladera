@@ -22,6 +22,7 @@ enum Demo {
             if i == 2 { try? b.correct(container: nil, to: 34) }
             c.bags = [b]
             let p = Picture(); if let d = bagPicture(x.0, x.6, x.7) { c.pictures = [p]; changes.append(.putPicture(p.id, d)) }
+            if Rehearsals.has("-liked"), i == 0 { c.roast = .mediumLight; c.meant = .both; c.decaf = true; c.parts = [BlendPart(country: "Colombia", share: 60), BlendPart(country: "Ethiopia", share: 40)]; c.parts[1].process = "natural" }
             coffees.append(c); put(c)
         }
         var shot = Recipe(name: "Test espresso profile", method: .lowPressure, dose: 18); shot.yield = 40; shot.temperature = 92; shot.time = Span(28, 40)
@@ -42,6 +43,7 @@ enum Demo {
             let (b, r) = await Task.detached { let x = Rehearsal.perform(recipe, habits: habits, seed: seed); return (x.run.result(into: empty), x.run.recording) }.value
             var brew = b
             if n < 4 { var t = Tasting(); t.enjoyment = [8, 7, 5, 9][n]; t.words = [["jasmine", "ripe peach"], ["sweet", "heavy"], ["thin", "sharp"], ["floral", "clear"]][n]; t[.sweetness] = [8, 7, 4, 8][n]; t[.acidity] = [6, 5, 8, 6][n]; t[.clarity] = [9, 5, 6, 8][n]; brew.tasting = t }
+            if Rehearsals.has("-liked") { brew.simulated = false }
             made.append((brew, r))
         }
         for (b, r) in made { put(b); if let c = try? Change.save(r, for: b.id) { changes.append(c) } }

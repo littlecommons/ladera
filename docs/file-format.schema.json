@@ -2612,6 +2612,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "decaf": {
+            "description": "only when the bag says so",
+            "type": "boolean"
+          },
           "farm": {
             "description": "farm or washing station",
             "type": "string"
@@ -2628,12 +2632,50 @@
           "link": {
             "type": "string"
           },
+          "meant": {
+            "description": "what the roaster meant it for",
+            "enum": [
+              "filter",
+              "espresso",
+              "both"
+            ]
+          },
           "name": {
             "type": "string"
           },
           "notes": {
             "description": "the person's own notes",
             "type": "string"
+          },
+          "parts": {
+            "description": "for a blend only: the coffees in it. leave country, variety and process above empty then",
+            "items": {
+              "properties": {
+                "country": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "process": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                },
+                "share": {
+                  "description": "%. percent of the blend",
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "variety": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
           },
           "pictures": {
             "items": {
@@ -2697,6 +2739,16 @@
           },
           "region": {
             "type": "string"
+          },
+          "roast": {
+            "description": "how dark, as the bag says. a measured color goes in the bag's color",
+            "enum": [
+              "light",
+              "mediumLight",
+              "medium",
+              "mediumDark",
+              "dark"
+            ]
           },
           "roaster": {
             "type": "string"

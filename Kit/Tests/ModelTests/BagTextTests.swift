@@ -33,4 +33,28 @@ struct BagTextTests {
         BagText(["Other", "Colombia", "250 g", "washed"].map { .init($0) }, today: today).fill(&c, &bag)
         #expect(c.name == "Mine" && c.country == "Kenya" && bag.grams == 100 && c.process == "washed")
     }
+
+    @Test func `decaf, the roast and what it is for are read when the bag says them clearly`() {
+        func read(_ lines: String...) -> BagText { BagText(lines.map { .init($0) }, today: today) }
+        let a = read("Big Name", "Decaf", "medium-light roast", "roasted for espresso", "Colombia"); #expect(a.decaf && a.roast == .mediumLight && a.meant == .espresso && a.process == nil && a.rest.isEmpty && a.name == "Big Name")
+        #expect(read("Roast: Medium").roast == .medium && read("Roast level", "dark").roast == .dark && read("omni roast").meant == .both && read("dark roast for filter").meant == .filter)
+        // Words that could be something else stay with the person.
+        #expect(read("Name", "dark chocolate, medium body").roast == nil && read("Light Roasters Co").roast == nil && read("Name", "espresso").meant == nil && !read("Name", "washed").decaf)
+        #expect(read("roast date 18.12.2026").roasted != nil && read("Decaf Huila, washed").decaf)
+        var c = Coffee(name: "Mine"), bag = Bag(); c.roast = .dark; a.fill(&c, &bag); #expect(c.decaf && c.roast == .dark && c.meant == .espresso)
+    }
+
+    @Test func `a blend keeps its parts and an older coffee has none`() throws {
+        var c = Coffee(name: "Blend"); c.parts = [BlendPart(country: "Colombia", share: 60), BlendPart()]; c.parts[0].process = "washed"; c.roast = .medium
+        let back = try JSON.decoder().decode(Coffee.self, from: JSON.encoder().encode(c)); #expect(back.parts == c.parts && back.roast == .medium && !back.decaf)
+        #expect(c.parts[0].words == "60 % Colombia, washed" && c.parts[1].isEmpty)
+        let plain = String(decoding: try JSON.encoder().encode(Coffee(name: "x")), as: UTF8.self); #expect(!plain.contains("parts") && !plain.contains("decaf") && !plain.contains("roast\""))
+    }
+
+    @Test func `the brew liked most is the latest of the best, and never a pretend one`() {
+        let id = UUID()
+        func brew(_ e: Double?, _ day: Double, shot: Bool = false, simulated: Bool = false) -> Brew { var b = Brew(); b.coffee = BrewCoffee(name: "x"); b.coffee?.id = id; b.method = shot ? .espresso : .pourOver; b.started = Date(timeIntervalSince1970: day * 86400); b.simulated = simulated; if let e { b.tasting = Tasting(); b.tasting?.enjoyment = e }; return b }
+        let all = [brew(8, 1), brew(8, 3), brew(6, 4), brew(nil, 5), brew(10, 6, simulated: true), brew(4, 7, shot: true)]
+        #expect(all.liked(with: id, isShot: false)?.id == all[1].id && all.liked(with: id, isShot: true) == nil && all.liked(with: UUID(), isShot: false) == nil)
+    }
 }

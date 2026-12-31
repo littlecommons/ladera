@@ -163,6 +163,16 @@ A star means it is required.
 - `process`: text
 - `altitude`: group { low*: number in m, 0 to 9000, high*: number in m, 0 to 9000 }
 - `harvest`: text
+- `decaf`: true or false. only when the bag says so
+- `roast`: one of `light`, `mediumLight`, `medium`, `mediumDark`, `dark`. how dark, as the bag says. a measured color goes in the bag's color
+- `meant`: one of `filter`, `espresso`, `both`. what the roaster meant it for
+- `parts`: list of groups. for a blend only: the coffees in it. leave country, variety and process above empty then
+  - `id`: id
+  - `country`: text
+  - `region`: text
+  - `variety`: text
+  - `process`: text
+  - `share`: number in %, 0 to 100. percent of the blend
 - `roasterNotes`: list of text. tasting notes on the bag, one each
 - `notes`: text. the person's own notes
 - `link`: text

@@ -10,6 +10,14 @@ public struct Coffee: Item {
     public var altitude: Span?
     /// Free text, because bags say things like "nov 2025".
     public var harvest: String?
+    /// True when the bag says so. False says nothing.
+    public var decaf = false
+    /// How dark it is as the bag says it, apart from a color somebody measured.
+    public var roast: Roast?
+    /// What the roaster meant it for.
+    public var meant: Meant?
+    /// What a blend is made of. Empty for a coffee from one place.
+    public var parts: [BlendPart] = []
     public var roasterNotes: [String] = []
     public var notes: String?
     public var link: String?
@@ -38,6 +46,30 @@ public struct Coffee: Item {
         return known.isEmpty ? nil : known.reduce(0, +)
     }
     public subscript(bag id: UUID?) -> Bag? { id.flatMap { id in bags.first { $0.id == id } } }
+}
+
+public enum Roast: String, Codable, CaseIterable, Sendable {
+    case light, mediumLight, medium, mediumDark, dark
+    public var words: String { switch self { case .mediumLight: "medium light"; case .mediumDark: "medium dark"; default: rawValue } }
+}
+public enum Meant: String, Codable, CaseIterable, Sendable {
+    case filter, espresso, both
+    public var words: String { self == .both ? "filter and espresso" : rawValue }
+}
+
+/// One coffee in a blend. Bags rarely say everything, so anything may be missing.
+public struct BlendPart: Codable, Hashable, Identifiable, Sendable {
+    public var id = UUID()
+    public var country, region, variety, process: String?
+    /// Percent of the blend.
+    public var share: Double?
+    public init(country: String? = nil, share: Double? = nil) { self.country = country; self.share = share }
+    public var isEmpty: Bool { [country, region, variety, process].allSatisfy { $0?.isEmpty ?? true } && share == nil }
+    /// "60 % Colombia, Huila, washed"
+    public var words: String {
+        let what = [country, region, variety, process].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        return [share.map { "\(Words.number($0)) %" }, what.isEmpty ? nil : what].compactMap { $0 }.joined(separator: " ")
+    }
 }
 
 /// One purchase of a coffee. The coffee in it is either loose in the bag or in containers taken from it.

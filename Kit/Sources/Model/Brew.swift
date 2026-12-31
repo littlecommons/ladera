@@ -85,6 +85,15 @@ public struct Brew: Item {
     public var besides: Double { method.weighsBeverage ? 0 : (ice?.grams ?? 0) + (addedWater?.grams ?? 0) }
 }
 
+public extension Sequence<Brew> {
+    /// The one the person liked most with this coffee, the latest of equals. A shot and a pour-over aren't compared.
+    /// Nothing below the middle counts, because that isn't one to make again. It only says what was liked, not why.
+    func liked(with coffee: UUID, isShot: Bool) -> Brew? {
+        filter { $0.coffee?.id == coffee && $0.method.weighsBeverage == isShot && !$0.simulated && !$0.isArchived && ($0.tasting?.enjoyment ?? 0) >= 5 }
+            .max { ($0.tasting?.enjoyment ?? 0, $0.started) < ($1.tasting?.enjoyment ?? 0, $1.started) }
+    }
+}
+
 /// Moments of a brew, in seconds of its recording.
 public struct Marks: Codable, Hashable, Sendable {
     /// Found in the readings.

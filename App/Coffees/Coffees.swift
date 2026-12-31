@@ -12,7 +12,7 @@ enum BagWords {
 
 extension Coffee {
     /// What searching looks through.
-    var words: String { [name, roaster, country, region, farm, producer, variety, process, tags.joined(separator: " "), roasterNotes.joined(separator: " "), notes].compactMap { $0 }.joined(separator: " ") }
+    var words: String { [name, roaster, country, region, farm, producer, variety, process, decaf ? "decaf" : nil, roast.map { "\($0.words) roast" }, parts.map(\.words).joined(separator: " "), tags.joined(separator: " "), roasterNotes.joined(separator: " "), notes].compactMap { $0 }.joined(separator: " ") }
     /// How much is left of what there was, when both are known.
     var level: Double? {
         let whole = openBags.compactMap(\.grams).reduce(0, +)
@@ -132,6 +132,7 @@ struct CoffeePage: View {
     @State private var editing = false
     @State private var bag: Bag?
     @State private var dividing: Bag?
+    @State private var showsAll = false
 
     var body: some View {
         if let c = library.coffee(id) {
@@ -156,13 +157,14 @@ struct CoffeePage: View {
                             if c.bags.isEmpty { Text("add a bag to follow its age, its freezing and what's left.").foregroundStyle(.quiet) }
                         }
                     } trailing: { Button("add bag", systemImage: "plus") { bag = Bag(roasted: nil, grams: nil) }.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44) }
+                    LikedMost(coffee: c)
                     facts(c)
                     if let n = c.notes { Block("your notes") { Text(n) } }
                     if c.pictures.count > 1 { Block("pictures") { PictureStrip(pictures: c.pictures) } }
                     collections(c)
                     HowYouBrewIt(coffee: c)
                     let brews = library.parcel.brews.filter { $0.coffee?.id == c.id }
-                    if !brews.isEmpty { Block("brews") { VStack(spacing: 0) { ForEach(brews.prefix(8)) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain) } } } }
+                    if !brews.isEmpty { Block("brews") { VStack(spacing: 0) { ForEach(showsAll ? brews : Array(brews.prefix(8))) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain) }; if brews.count > 8 { Button(showsAll ? "only the latest" : "show all \(brews.count)") { withAnimation { showsAll.toggle() } }.buttonStyle(ChipButton(rest: Theme.block)).padding(.top, 10) } } } }
                 }
                 .column().padding(.vertical, 8)
             }
@@ -204,6 +206,7 @@ struct CoffeePage: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(c.name).font(.serif(.largeTitle)).accessibilityAddTraits(.isHeader)
                 if let r = c.roaster { Text(r).font(.serif(.title3)) }
+                if c.decaf { Text("decaf").font(.serif(.title3)).foregroundStyle(.quiet) }
                 if !c.roasterNotes.isEmpty { Text(c.roasterNotes.joined(separator: ", ")).foregroundStyle(.quiet) }
                 if c.isArchived { Label("archived", systemImage: "archivebox").font(.subheadline) }
             }
@@ -212,7 +215,8 @@ struct CoffeePage: View {
 
     @ViewBuilder private func facts(_ c: Coffee) -> some View {
         let rows: [(String, String?)] = [("country", c.country), ("region", c.region), ("farm", c.farm), ("producer", c.producer), ("variety", c.variety), ("process", c.process), ("altitude", c.altitude.map { $0.low == $0.high ? "\(Say.number($0.low, 0)) m" : "\(Say.number($0.low, 0))–\(Say.number($0.high, 0)) m" }), ("harvest", c.harvest), ("link", c.link), ("tags", c.tags.isEmpty ? nil : c.tags.joined(separator: ", "))]
-        let known = rows.filter { $0.1?.isEmpty == false }
+        let said: [(String, String?)] = [("roast, as the bag says", c.roast?.words), ("meant for", c.meant?.words), ("a blend of", c.parts.filter { !$0.isEmpty }.map(\.words).joined(separator: "\n"))]
+        let known = (rows + said).filter { $0.1?.isEmpty == false }
         if !known.isEmpty { Block("about it") { FactSheet(known) } }
     }
 }
@@ -259,7 +263,9 @@ struct CoffeeEditor: View {
                     Block("where it's from") {
                         FactFields(fields: [.text("country", $coffee.country), .text("region", $coffee.region), .text("farm", $coffee.farm), .text("producer", $coffee.producer),
                                             .text("variety", $coffee.variety), .text("process", $coffee.process), .span("altitude", "m", $coffee.altitude), .text("harvest", $coffee.harvest)])
+                        if !coffee.parts.isEmpty { BlendEditor(parts: $coffee.parts).padding(.top, 10) }
                     }
+                    Block("what the bag says") { onTheBag }
                     Block("yours") { FactFields(fields: [.long("your notes", $coffee.notes), .words("tags", $coffee.tags), .long("link", $coffee.link)]) } trailing: {
                         Button { coffee.favorite.toggle() } label: { Label("favorite", systemImage: coffee.favorite ? "star.fill" : "star") }.buttonStyle(ChipButton(isOn: coffee.favorite)).accessibilityAddTraits(coffee.favorite ? .isSelected : [])
                     }
@@ -278,6 +284,16 @@ struct CoffeeEditor: View {
         .onChange(of: freezes) { if freezes, let g = firstBag.grams, let s = size, s > 0 { doses = max((g / s).rounded(.down), 1) } }
         .onChange(of: size) { if freezes, let g = firstBag.grams, let s = size, s > 0 { doses = max((g / s).rounded(.down), 1) } }
         .onChange(of: firstBag.grams) { if freezes, let g = firstBag.grams, let s = size, s > 0 { doses = max((g / s).rounded(.down), 1) } }
+    }
+    /// Choices out of a few words. One that isn't made is a chip and no empty row.
+    private var onTheBag: some View {
+        FlowRow {
+            PickChip("roast", options: Roast.allCases.map { ($0, $0.words) }, selection: $coffee.roast) { "\($0) roast" }
+            PickChip("meant for", options: Meant.allCases.map { ($0, $0.words) }, selection: $coffee.meant) { "for \($0)" }
+            Button { coffee.decaf.toggle() } label: { if coffee.decaf { Text("decaf") } else { Label("decaf", systemImage: "plus") } }
+                .modifier(Chosen(isOn: coffee.decaf)).accessibilityAddTraits(coffee.decaf ? .isSelected : [])
+            if coffee.parts.isEmpty { Button { withAnimation { coffee.parts = [BlendPart(), BlendPart()] } } label: { Label("it's a blend", systemImage: "plus") }.buttonStyle(WaitingChip()) }
+        }
     }
     private var thisBag: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -313,9 +329,79 @@ struct CoffeeEditor: View {
     }
     private var tooMany: Bool { let all = (doses ?? 0) * (size ?? 0); return all <= 0 || (doses ?? 0) > 100 || firstBag.grams.map { all > $0 + 0.05 } ?? false }
     private func save() {
+        coffee.parts.removeAll(where: \.isEmpty)
         if isNew, freezes { try? firstBag.divide(into: Int(doses ?? 0), of: size ?? 0, style: .dose, freeze: true) }
         if isNew, firstBag.roasted != nil || firstBag.grams != nil || !firstBag.containers.isEmpty { coffee.bags = [firstBag] }
         Task { if await library.save(coffee, pictures: added) { dismiss(); if isNew { made(coffee) } } }
+    }
+}
+
+/// A chip that opens a few choices, and shows the one that was made.
+private struct PickChip<T: Hashable>: View {
+    let name: String, options: [(T, String)], words: (String) -> String
+    @Binding var selection: T?
+    init(_ name: String, options: [(T, String)], selection: Binding<T?>, words: @escaping (String) -> String) { self.name = name; self.options = options; _selection = selection; self.words = words }
+    var body: some View {
+        let chosen = options.first { $0.0 == selection }?.1
+        Menu {
+            Picker(name, selection: $selection) { ForEach(options, id: \.0) { Text($0.1).tag(Optional($0.0)) } }
+            if selection != nil { Divider(); Button("not set") { selection = nil } }
+        } label: { if let chosen { Text(words(chosen)) } else { Label(name, systemImage: "plus") } }
+        .modifier(Chosen(isOn: chosen != nil)).accessibilityLabel(name).accessibilityValue(chosen ?? "not set")
+    }
+}
+private struct Chosen: ViewModifier {
+    let isOn: Bool
+    func body(content: Content) -> some View { if isOn { content.buttonStyle(ChipButton(isOn: true)) } else { content.buttonStyle(WaitingChip()) } }
+}
+
+private struct BlendEditor: View {
+    @Binding var parts: [BlendPart]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(Array($parts.enumerated()), id: \.element.id) { i, $p in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack { Text("part \(i + 1) of the blend").font(.serif(.headline)); Spacer(); Button("remove part \(i + 1)", systemImage: "minus.circle") { let id = p.id; withAnimation { parts.removeAll { $0.id == id } } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(width: 44, height: 44) }
+                    FactFields(fields: [.number("share", "%", $p.share), .text("country", $p.country), .text("region", $p.region), .text("variety", $p.variety), .text("process", $p.process)])
+                }
+            }
+            Button("add a part") { withAnimation { parts.append(BlendPart()) } }.buttonStyle(ChipButton(rest: Theme.block))
+        }
+    }
+}
+
+/// The brew they gave the highest number, with what is needed to make it again. It never says why it was good.
+struct LikedMost: View {
+    let coffee: Coffee
+    @Environment(Library.self) private var library
+    @Environment(Navigator.self) private var navigator
+    var body: some View {
+        let all = [false, true].compactMap { library.parcel.brews.liked(with: coffee.id, isShot: $0) }
+        if !all.isEmpty {
+            Block("you liked this most") { VStack(spacing: 10) { ForEach(all) { card($0, isAlone: all.count == 1) } } }
+        }
+    }
+    private func card(_ b: Brew, isAlone: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            NavigationLink(value: BrewsScreen.Place.brew(b.id)) {
+                HStack(alignment: .top, spacing: 14) {
+                    Text(Say.number(b.tasting?.enjoyment ?? 0)).font(.number(54)).accessibilityLabel("you gave it \(Say.number(b.tasting?.enjoyment ?? 0)) of 10")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(b.recipe?.name ?? (b.method.weighsBeverage ? "a shot" : "a pour-over")).font(.serif(.headline))
+                        Text(BrewWords.numbers(b)).font(.subheadline.monospacedDigit())
+                        Text([b.temperature.map { "\(Say.number($0)) °C" }, b.setup.grind.map { "grind \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
+                        Text([Say.day(b.started), b.tasting?.words.isEmpty == false ? b.tasting?.words.prefix(3).joined(separator: ", ") : nil].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.quiet)
+                    }
+                    .multilineTextAlignment(.leading).padding(.top, 6)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.quiet).padding(.top, 12).accessibilityHidden(true)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            Button("brew it again", systemImage: "drop.fill") { navigator.brew(BrewPlan(again: b, in: library)) }.buttonStyle(ChipButton(isOn: true))
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
     }
 }
 

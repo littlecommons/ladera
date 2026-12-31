@@ -12,6 +12,9 @@ public struct BagText: Sendable, Equatable {
 
     public var name, roaster, country, region, farm, producer, variety, process, harvest: String?
     public var altitude: Span?
+    public var decaf = false
+    public var roast: Roast?
+    public var meant: Meant?
     public var notes: [String] = []
     public var roasted: Day?
     public var grams: Double?
@@ -32,6 +35,7 @@ public struct BagText: Sendable, Equatable {
                 if value.isEmpty { waiting = key; continue }
                 if take(key, value, today) { continue }
             }
+            if said(text) { continue }
             if altitude == nil, let (found, left) = Self.altitude(in: text) { altitude = found; text = left }
             if let (found, left) = Self.weight(in: text) { grams = grams ?? found; text = left }
             guard text.contains(where: \.isLetter) else { continue }
@@ -50,14 +54,14 @@ public struct BagText: Sendable, Equatable {
         if c.name.trimmingCharacters(in: .whitespaces).isEmpty { c.name = name ?? "" }
         c.roaster = c.roaster ?? roaster; c.country = c.country ?? country; c.region = c.region ?? region; c.farm = c.farm ?? farm
         c.producer = c.producer ?? producer; c.variety = c.variety ?? variety; c.process = c.process ?? process; c.harvest = c.harvest ?? harvest
-        c.altitude = c.altitude ?? altitude; if c.roasterNotes.isEmpty { c.roasterNotes = notes }
+        c.altitude = c.altitude ?? altitude; c.decaf = c.decaf || decaf; c.roast = c.roast ?? roast; c.meant = c.meant ?? meant; if c.roasterNotes.isEmpty { c.roasterNotes = notes }
         b.roasted = b.roasted ?? roasted; b.grams = b.grams ?? grams
     }
 
     // MARK: Lines that say what they are, such as "process: washed"
 
     private static let keys: [(String, [String])] = [
-        ("roasted", ["roast date", "roasted on", "roasted", "röstdatum", "tostado", "fecha de tueste"]),
+        ("roasted", ["roast date", "roasted on", "roasted", "röstdatum", "tostado", "fecha de tueste"]), ("level", ["roast level", "roast profile", "roast degree", "roast", "tueste"]),
         ("notes", ["tasting notes", "flavour notes", "flavor notes", "cup notes", "tastes like", "we taste", "notes", "notas"]),
         ("country", ["country", "origin", "país", "origen"]), ("region", ["region", "región"]), ("farm", ["farm", "estate", "finca", "washing station"]),
         ("producer", ["producers", "producer", "produced by", "grower", "productor"]), ("variety", ["varieties", "variety", "varietals", "varietal", "cultivar", "variedad"]),
@@ -82,6 +86,7 @@ public struct BagText: Sendable, Equatable {
     private mutating func take(_ key: String, _ value: String, _ today: Day) -> Bool {
         switch key {
         case "roasted": guard let d = Self.day(in: value, today: today) else { return false }; roasted = roasted ?? d
+        case "level": guard said(value + " roast") else { return false }
         case "notes": let w = Self.parts(value); guard notes.isEmpty else { return false }; notes = w
         case "country": if !place(value) { country = country ?? value }
         case "region": region = region ?? value
@@ -97,6 +102,24 @@ public struct BagText: Sendable, Equatable {
         default: break
         }
         return true
+    }
+
+    /// Decaf, how dark, and what it is meant for. "Filter" alone could be anything, so it needs a second word.
+    /// - Returns: whether the line says nothing else.
+    private mutating func said(_ text: String) -> Bool {
+        var left = Self.words(text)
+        func has(_ w: [String]) -> Bool { left.indices.contains { left[$0...].starts(with: w) } }
+        func drop(_ w: [String]) { if let i = left.indices.first(where: { left[$0...].starts(with: w) }) { left.removeSubrange(i..<(i + w.count)) } }
+        let before = left.count
+        for w in ["decaf", "decaffeinated", "descafeinado", "entkoffeiniert"] where has([w]) { decaf = true; if left.count == 1 { left = [] } }
+        for (w, r) in [("medium light", Roast.mediumLight), ("light medium", .mediumLight), ("medium dark", .mediumDark), ("dark medium", .mediumDark), ("light", .light), ("medium", .medium), ("dark", .dark)] {
+            let w = w.split(separator: " ").map(String.init)
+            if let end = ["roast", "roasted"].first(where: { has(w + [$0]) }) { roast = roast ?? r; drop(w + [end]); break }
+        }
+        for (all, m) in [([["filter", "and", "espresso"], ["espresso", "and", "filter"], ["omni", "roast"], ["omniroast"]], Meant.both), ([["filter", "roast"], ["roasted", "for", "filter"], ["for", "filter"]], .filter), ([["espresso", "roast"], ["roasted", "for", "espresso"], ["for", "espresso"]], .espresso)] {
+            if let w = all.first(where: has) { meant = meant ?? m; drop(w); break }
+        }
+        return before > 0 && left.isEmpty
     }
 
     // MARK: Lines that don't, such as "Huila, Colombia" or "washed caturra"

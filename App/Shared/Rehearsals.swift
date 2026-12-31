@@ -15,6 +15,7 @@ import SwiftUI
 ///                        -graph, -no-graph; -silent-at 70 loses the scale and the sensor then, -asleep-at 70 does what happens when the system puts the app to sleep
 ///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection, add, classics,
 ///                        machine, accessory, vessel, new-variation, cup, times, delete, ask; -n which one
+///   -liked               with -fresh -demo: the pretend brews count as real ones, and the first coffee is a decaf blend
 ///   -classic n           adds classic recipe n of the ways to pour and uses it for -brew, -open recipe and -sheet recipe; -ice stays while the ice goes in
 ///   -brewer name         adds that brewer from the list and uses it in the classic recipe
 ///   -endings             adds a shot whose stages end in several ways and uses it for -brew; -open ending, -sheet ending -n which stage

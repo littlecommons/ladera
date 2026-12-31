@@ -77,6 +77,8 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - A wait goes by the recipe's clock and makes up for a slow pour. With `until` it counts from the end of the pour instead, for coffee that has to soak, and later steps move along. "When you pour again" means the person watches the bed and the scale notices the pour. Nothing says that the bed has drained.
 - The note of a wait is shown while waiting. A stage that doesn't say how long it usually lasts leaves the starts after it unknown, and then no time is shown for them (`PlannedStep.knowsStart`).
 - The soak of the built-in soup recipe waits up to 20 seconds for the first drops. That number is a guess of this app.
+- The coffee's page shows the brew that got the highest number, pour-overs and shots apart, the latest of equals. Under 5 of 10 nothing is shown, and simulated brews never count. It says "you liked this most" and gives no reason.
+- How dark a roast is "as the bag says" (`Coffee.roast`) and a measured color (`Bag.color`) are two things. "filter" or "espresso" alone on a bag isn't read as what it is meant for, because it could be anything.
 - Every step has a way on (`Step.limit`). One that waits for a pressure, a weight or the first drip goes on after `longest`, or after a usual time when the recipe names none. Without the device it needs, the recipe's time leads. A stage without its device goes on after its time, or the usual one. Only where nothing can say it (a pour without a scale and without a time, a valve, a hand on the brewer, the last stage of a shot without a scale and a time) the person is asked. A pour is never cut short because its time is over: later times move along, and a wait takes up at most half of its own length.
 - Starting and ending by itself are two switches, off on a new install and remembered apart for pour-over and espresso (the owner, 29 December 2026). Off means one big button. Cues that only inform stay on. Someone who brewed before the switches existed is asked once.
 - The result of a brew is the weight when the flow ended, before the cup was lifted. What the scale says after that never counts, whether the cup comes back heavier, lighter or not at all. A brew saved with a wrong weight by build 6 or older is never changed silently: its page offers the right one.
@@ -138,6 +140,8 @@ Every item of the original request. "Done" means built and seen working in the s
 | Feature | State |
 | --- | --- |
 | All fields: origin, variety, process, altitude, harvest, dates, amounts, price, notes, link, storage, tags, favorite | Done |
+| Decaf, roast as the bag says, meant for filter or espresso, the parts of a blend, also read from a picture when clear | Done, tested |
+| The brew you liked most with a coffee, to brew again, and all its brews | Done, tested |
 | Pictures of coffees and brews, also in the coffees tab | Done. The camera is untried |
 | Pictures with a see-through background, everywhere and in files | Done, tested |
 | Framing a picture: zoom, move, turn, start over, also later and without gestures | Done, tested. Untried on a phone, and with VoiceOver by ear |
