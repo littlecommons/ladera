@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SettingsScreen: View {
     enum Place: Hashable { case devices, device(UUID), equipment, kinds, assistants, files, help, privacy }
+    @Environment(Copies.self) private var copies
     @Environment(Library.self) private var library
     @Environment(Preferences.self) private var preferences
     @Environment(Navigator.self) private var navigator
@@ -27,7 +28,7 @@ struct SettingsScreen: View {
                     }
                 }
                 Block("share and import") {
-                    VStack(spacing: 0) { link("your data", "", .files); link("use it with an assistant", "", .assistants) }
+                    VStack(spacing: 0) { link("your data", copies.trouble != nil ? "no fresh copy" : "", .files); link("use it with an assistant", "", .assistants) }
                 }
                 Block("look") { Picker("look", selection: $preferences.look) { ForEach(Preferences.Look.allCases, id: \.self) { Text($0 == .system ? "like the phone" : $0.rawValue).tag($0) } }.pickerStyle(.segmented) }
                 VStack(spacing: 0) { link("help", "", .help); link("privacy", "", .privacy) }
@@ -96,11 +97,12 @@ struct FilesScreen: View {
             VStack(alignment: .leading, spacing: 30) {
                 Block("take it with you") {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("everything you keep, in one file that you can open without this app. it's also a good backup.").foregroundStyle(.quiet)
+                        Text("everything you keep, in one file that you can open without this app.").foregroundStyle(.quiet)
                         Button("share everything") { navigator.sharing = .init(items: library.everything) }.buttonStyle(BigButton())
                         FlowRow { ForEach(ItemKind.allCases.filter { $0 != .device && !library.parcel[$0].isEmpty }, id: \.self) { k in Button("\(library.parcel[k].count) \(library.parcel[k].count == 1 ? k.rawValue : k.plural)") { navigator.sharing = .init(items: library.parcel[k]) }.buttonStyle(ChipButton()) } }
                     }
                 }
+                CopiesBlock()
                 Block("bring something in") { VStack(alignment: .leading, spacing: 12) { Text("a file from this app, the zip from Beanconqueror, or what an assistant wrote. you'll see what's in it first.").foregroundStyle(.quiet); FlowRow { ImportButtons() }.buttonStyle(ChipButton()) } }
             }
             .column().padding(.vertical, 8)
@@ -171,7 +173,7 @@ private struct PrivacyScreen: View {
                 Text("there's no account, no ads and no tracking. the app never sends anything to us. if you turn on asking an assistant with your own key, what you choose goes to that provider when you press send, and nowhere else. it's off until you turn it on, and it asks you before the first question to each provider.")
                 Text("bluetooth is only used to find, read and control the scales and sensors you add. the camera is only used when you take a picture, and pictures lose their location when you add them.")
                 Text("while you brew, the recipe's name, the time and the weight are on your lock screen, where others can see them. you can turn that off in settings. widgets read a small copy of your next brew, your open coffees and your last brew. it stays on this phone too.")
-                Text("a file leaves the app only when you share it. your phone's own backup may include the app's data, as with any app.")
+                Text("a file leaves the app only when you share it, or when you turn on a copy by itself. that one goes into the folder you choose, and nowhere else. a folder in iCloud Drive is also kept by Apple. your phone's own backup may include the app's data, as with any app.")
                 Text("deleting the app deletes your coffees, recipes and brews, so share a copy first if you want to keep them. if you saved a key for an assistant, delete it in settings before that, because iOS may keep it.")
                 Link("ask about your data", destination: Brand.privacy).buttonStyle(ChipButton())
             }

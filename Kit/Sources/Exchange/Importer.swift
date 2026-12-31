@@ -45,10 +45,10 @@ public struct ImportPlan: Sendable {
     public var pictures: [UUID: Data] = [:]
     /// Readings that came in files of their own, by brew.
     var recordings: [UUID: Data] = [:]
-    /// Photos that are still in the other app's folder, and where. There can be hundreds, so each is opened when it is
+    /// Pictures that are still in the file, and where. Only for another app's folder and for large files. There can be hundreds, so each is opened when it is
     /// saved and not before.
     var photos: [UUID: String] = [:]
-    var folder: BeanconquerorFolder?
+    var album: Zip.Archive?
     /// Whether the other app has graphs or pictures and this file has none of them.
     public var isPartial = false
     /// The other app this comes from.
@@ -71,7 +71,7 @@ public struct ImportPlan: Sendable {
         return entries.filter { $0.choice != .skip }.flatMap(\.pictures).filter { photos[$0] != nil && seen.insert($0).inserted }
     }
     /// One of them, made ready like any picture someone adds, or nil when it can't be read.
-    public func photo(_ id: UUID) -> Data? { autoreleasepool { photos[id].flatMap { try? folder?.zip.file($0) }.flatMap { Pictures.isReady($0) ? $0 : Pictures.prepare($0) } } }
+    public func photo(_ id: UUID) -> Data? { autoreleasepool { photos[id].flatMap { try? album?.file($0) }.flatMap { Pictures.isReady($0) ? $0 : Pictures.prepare($0) } } }
 
     /// The changes to store, all of them or none.
     /// - Parameter lost: photos that couldn't be read. Their items come without them.
@@ -190,10 +190,13 @@ public enum Importer {
     /// A zip is read piece by piece, so it may be much larger than text.
     public static let sizeLimit = 2000 * 1024 * 1024
     static let textLimit = 300 * 1024 * 1024
+    /// More than this isn't opened at once.
+    static let small = 100 * 1024 * 1024
 
     /// - Parameter joining: only for a file of another app where every purchase is a coffee: makes them bags of one.
     /// - Parameter measured: brews in the library that have readings.
-    public static func plan(_ data: Data, into library: Parcel, joining: Bool = false, measured: Set<UUID> = []) -> ImportPlan {
+    public static func plan(_ data: Data, into library: Parcel, joining: Bool = false, measured: Set<UUID> = []) -> ImportPlan { plan(data, into: library, joining: joining, measured: measured, small: small) }
+    static func plan(_ data: Data, into library: Parcel, joining: Bool = false, measured: Set<UUID> = [], small: Int) -> ImportPlan {
         var plan = ImportPlan()
         guard data.count <= (Zip.isZip(data) ? sizeLimit : textLimit) else { plan.issues = [Issue(.problem, "", "the file is too big")]; return plan }
         var files: [String: Data] = [:], text = data, folder: BeanconquerorFolder?
@@ -202,7 +205,10 @@ public enum Importer {
                 let zip = try Zip.Archive(data)
                 if !zip.contains("export.json") { folder = try BeanconquerorFolder(zip) }
                 if let folder { text = try folder.lists.file(folder.main) ?? Data() } else {
-                    files = try Zip.read(data)
+                    if zip.size > small {
+                        plan.album = zip
+                        for name in zip.names where name.lowercased().hasSuffix(".json") { files[name] = try zip.file(name) }
+                    } else { files = try Zip.read(data) }
                     guard let main = files["export.json"] ?? files.filter({ $0.key.lowercased().hasSuffix(".json") }).min(by: { $0.key.count < $1.key.count })?.value else {
                         plan.issues = [Issue(.problem, "", "the zip has no export.json in it")]; return plan
                     }
@@ -222,7 +228,7 @@ public enum Importer {
                 if let folder { found = try folder.whole(found) }
                 let theirs = Beanconqueror(found, joining: joining, folder: folder)
                 plan.issues += theirs.issues; plan.origin = Beanconqueror.name; plan.twins = theirs.twins; plan.isPartial = theirs.isPartial
-                plan.recordings = theirs.recordings; plan.photos = theirs.photos; plan.folder = folder
+                plan.recordings = theirs.recordings; plan.photos = theirs.photos; plan.album = folder?.zip
                 found = try Exporter.document(theirs.parcel, readings: .none, picturesInside: false, on: .now)
                 found["picturesLeftOut"] = nil
             } catch { plan.issues = [Issue(.problem, "", "a part of it is damaged")]; return plan }
@@ -403,7 +409,7 @@ private struct Reader {
                 findRecipe(&entry, all: all, at: c.place)
             }
             if entry.status == .needsRecipe || entry.status == .invalid { plan.entries.append(entry); continue }
-            if let item = entry.item { judge(&entry, item, at: c.place) } else { entry.status = .invalid; entry.choice = .skip }
+            if let item = entry.item { judge(&entry, item, all: all, at: c.place) } else { entry.status = .invalid; entry.choice = .skip }
             if entry.status != .invalid, let twin = plan.entries.first(where: { $0.kind == entry.kind && $0.status != .invalid && $0.json["id"] == entry.json["id"] }) {
                 entry.issues.append(Issue(.problem, c.place, "has the same id as “\(twin.title)” in this file")); entry.status = .invalid; entry.choice = .skip
             }
@@ -498,6 +504,8 @@ private struct Reader {
             let id = p["id"]?.text ?? UUID().uuidString
             var data: Data?
             if let file = p["file"]?.text { data = files[file] ?? files.first { $0.key.hasSuffix("/" + (file.split(separator: "/").last.map(String.init) ?? file)) }?.value }
+            // In a large file it is only looked for now, and opened when it is saved.
+            if data == nil, let file = p["file"]?.text, let album = plan.album, album.contains(file), let u = UUID(uuidString: id) { plan.photos[u] = file; p["file"] = nil; p["data"] = nil; kept.append(p); continue }
             if data == nil, let text = p["data"]?.text { data = Data(base64Encoded: text.split(separator: ",").last.map(String.init) ?? text, options: .ignoreUnknownCharacters) }
             p["file"] = nil; p["data"] = nil
             if let data {
@@ -566,7 +574,7 @@ private struct Reader {
 
     // MARK: Against the library
 
-    private mutating func judge(_ entry: inout ImportPlan.Entry, _ item: any Item, at place: String) {
+    private mutating func judge(_ entry: inout ImportPlan.Entry, _ item: any Item, all: [(kind: ItemKind, json: JSONValue)], at place: String) {
         entry.pictures = (entry.json["pictures"]?.list ?? []).compactMap { $0["id"]?.text.flatMap(UUID.init(uuidString:)) }
         if var r = item as? Recipe {
             for problem in r.problems() { entry.issues.append(Issue(.warning, place, problem)) }
@@ -590,16 +598,23 @@ private struct Reader {
         // What a variation changes in its recipe is worth more than what changed in the file.
         let isVariation = item is Variation
         func bare(_ item: any Item) -> JSONValue? { var v = try? Parcel.json(item); v?["updated"] = nil; v?["created"] = nil; return v }
-        if bare(mine) == bare(entry.item ?? item) { entry.status = .identical; entry.choice = .skip; return }
+        // A link to something that is gone lost its id when the file was read. That alone is no difference.
+        let theirs = bare(entry.item ?? item)
+        func isSame(_ other: any Item) -> Bool {
+            guard let v = bare(other) else { return false }
+            var unsaid: [Issue] = []
+            return v == theirs || join(v, kind: entry.kind, all: all, at: "", &unsaid) == theirs
+        }
+        if isSame(mine) { entry.status = .identical; entry.choice = .skip; return }
         entry.status = .conflict; entry.choice = .keepBoth
         // A starting recipe nobody has touched is the app's, not the person's. Theirs takes its place and keeps its name,
         // so there aren't two of it and their brews still lead to it. The other way round, theirs stays.
         if entry.kind == .recipe {
-            let start = Seeds.recipes.first { $0.id == item.id }.flatMap { bare($0) }
-            if start != nil, bare(mine) == start {
+            let start = Seeds.recipes.first { $0.id == item.id }
+            if let start, bare(mine) == bare(start) {
                 entry.choice = .replace
                 entry.issues.append(Issue(.warning, "", "takes the place of the starting recipe “\(mine.title)”, which you haven't changed"))
-            } else if start != nil, bare(entry.item ?? item) == start {
+            } else if let start, isSame(start) {
                 entry.choice = .skip
                 entry.issues.append(Issue(.warning, "", "is one of the app's starting recipes. you have your own version of it, and it stays as it is"))
             }

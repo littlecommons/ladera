@@ -88,7 +88,8 @@ public actor Store {
     }
 
     public func recording(for brew: UUID) throws -> Recording? { try recordingData(brew).map { try JSON.decoder().decode(Recording.self, from: $0) } }
-    private func recordingData(_ brew: UUID) throws -> Data? {
+    /// The readings just as they are stored.
+    public func recordingData(_ brew: UUID) throws -> Data? {
         try db.run("SELECT json FROM recordings WHERE brew = ?", [.text(brew.uuidString)]) { Database.blob($0, 0) }.first
     }
     public func recordingIDs() throws -> Set<UUID> { Set(try db.run("SELECT brew FROM recordings") { Database.text($0, 0) }.compactMap(UUID.init(uuidString:))) }

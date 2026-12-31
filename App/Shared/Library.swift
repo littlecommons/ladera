@@ -11,6 +11,8 @@ import SwiftUI
     private(set) var isLoaded = false
     /// Why nothing can be saved, when it can't.
     private(set) var trouble: String?
+    /// When something was last changed, also before the app was closed.
+    private(set) var changed = UserDefaults.standard.object(forKey: "changed") as? Date { didSet { UserDefaults.standard.set(changed, forKey: "changed") } }
     /// Shown for a moment after something that can be undone.
     var notice: Notice?
 
@@ -74,6 +76,7 @@ import SwiftUI
         guard let store, !changes.isEmpty else { return store != nil }
         do {
             let undo = try await store.apply(changes)
+            changed = .now
             try await reload()
             if let text { withAnimation { notice = Notice(text: text, undo: undo) } }
             return true
@@ -109,6 +112,7 @@ import SwiftUI
             let changes = try await Task.detached { try plan.changes(without: gone) }.value
             try Task.checkCancellation()
             undo = try await store.apply(changes) + undo
+            changed = .now
             try await reload()
             withAnimation { notice = Notice(text: text + (lost.isEmpty ? "" : lost.count == 1 ? ". one picture couldn't be read" : ". \(lost.count) pictures couldn't be read"), undo: undo) }
             return changes
@@ -223,6 +227,13 @@ import SwiftUI
         for b in p.brews { if let r = await recording(b.id) { p.recordings[b.id] = r } }
         if pictures { for id in p.pictureIDs { if let d = await pictureData(id) { p.pictures[id] = d } } }
         return p
+    }
+
+    /// Everything as one file, for the copy that is made by itself.
+    func write(_ parcel: Parcel, to url: URL) async throws {
+        guard let store else { throw CocoaError(.fileReadUnknown) }
+        let work = Task.detached { try await Backup.write(parcel, to: url, recording: { try await store.recordingData($0) }, picture: { try await store.picture($0) }) }
+        try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
     var everything: [any Item] { ItemKind.allCases.flatMap { parcel[$0] } }

@@ -357,6 +357,15 @@ func problems(_ p: ImportPlan) -> String { p.problems.map { "\($0.place): \($0.t
         #expect(plan.entries.allSatisfy { $0.status == .conflict && $0.choice == .skip } && !plan.canImport)
     }
 
+    /// They name a brewer nobody has yet, and still they are the same after a copy is brought back.
+    @Test func untouchedStartingRecipesAreTheSame() throws {
+        var mine = Parcel(); mine.recipes = Seeds.recipes
+        #expect(Importer.plan(try Exporter.json(mine), into: mine).entries.map(\.status) == [.identical, .identical])
+        var changed = mine; changed.recipes[0].name = "mine now"; changed.recipes[0].temperature = 91
+        let e = Importer.plan(try Exporter.json(mine), into: changed).entries
+        #expect(e.map(\.status) == [.conflict, .identical]); #expect(e[0].choice == .skip)
+    }
+
     @Test func aChangedStartingRecipeIsNotReplaced() throws {
         var mine = Parcel(); mine.recipes = Seeds.recipes; mine.recipes[0].temperature = 95
         let plan = Importer.plan(try Exporter.json(try older()), into: mine), e = plan.entries.filter { $0.kind == .recipe }

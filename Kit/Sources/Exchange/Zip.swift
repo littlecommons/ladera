@@ -9,24 +9,48 @@ public enum Zip {
     static let limit = 600 * 1024 * 1024
 
     public static func make(_ files: [(name: String, data: Data)]) throws -> Data {
-        var out = Data(), directory = Data()
+        var out = Data(), list = List()
         for file in files {
-            let name = Data(file.name.utf8), crc = crc32(file.data)
-            let isPicture = file.name.hasSuffix(".jpg") || file.name.hasSuffix(".png")
-            let packed = isPicture ? nil : (try? (file.data as NSData).compressed(using: .zlib)) as Data?
-            let body = packed.map { $0.count < file.data.count ? $0 : file.data } ?? file.data, method: UInt16 = body.count < file.data.count ? 8 : 0
-            guard out.count + body.count < limit else { throw ZipError.tooBig }
+            let (head, body) = try list.add(file.name, file.data)
+            guard out.count + head.count + body.count < limit else { throw ZipError.tooBig }
+            out += head; out += body
+        }
+        return out + list.end
+    }
+
+    /// Writes one to a file, a piece at a time.
+    struct Writer {
+        private let file: FileHandle
+        private var list = List()
+        init(_ url: URL) throws { try Data().write(to: url); file = try FileHandle(forWritingTo: url) }
+        mutating func add(_ name: String, _ data: Data) throws { let (head, body) = try list.add(name, data); try file.write(contentsOf: head); try file.write(contentsOf: body) }
+        func finish() throws { try file.write(contentsOf: list.end); try file.close() }
+    }
+
+    /// What stands before each file, and the list of all of them that stands at the end.
+    private struct List {
+        private var offset = 0, count = 0, directory = Data()
+
+        mutating func add(_ title: String, _ data: Data) throws -> (head: Data, body: Data) {
+            let name = Data(title.utf8), crc = crc32(data)
+            let isPicture = title.hasSuffix(".jpg") || title.hasSuffix(".png")
+            let packed = isPicture ? nil : (try? (data as NSData).compressed(using: .zlib)) as Data?
+            let body = packed.map { $0.count < data.count ? $0 : data } ?? data, method: UInt16 = body.count < data.count ? 8 : 0
+            guard offset + body.count + directory.count < 4_000_000_000, count < 65_000 else { throw ZipError.tooBig }
             // Names are UTF-8. The date is fixed, so the same items always make the same file.
             var common = Data(); common.put(20 as UInt16); common.put(0x0800 as UInt16); common.put(method); common.put(0 as UInt16); common.put(0x5C21 as UInt16)
-            common.put(crc); common.put(UInt32(body.count)); common.put(UInt32(file.data.count)); common.put(UInt16(name.count)); common.put(0 as UInt16)
-            let offset = UInt32(out.count)
-            out.put(0x04034B50 as UInt32); out += common; out += name; out += body
+            common.put(crc); common.put(UInt32(body.count)); common.put(UInt32(data.count)); common.put(UInt16(name.count)); common.put(0 as UInt16)
+            var head = Data(); head.put(0x04034B50 as UInt32); head += common; head += name
             directory.put(0x02014B50 as UInt32); directory.put(20 as UInt16); directory += common
-            directory.put(0 as UInt16); directory.put(0 as UInt16); directory.put(0 as UInt16); directory.put(0 as UInt32); directory.put(offset); directory += name
+            directory.put(0 as UInt16); directory.put(0 as UInt16); directory.put(0 as UInt16); directory.put(0 as UInt32); directory.put(UInt32(offset)); directory += name
+            offset += head.count + body.count; count += 1
+            return (head, body)
         }
-        let start = UInt32(out.count); out += directory
-        out.put(0x06054B50 as UInt32); out.put(0 as UInt16); out.put(0 as UInt16); out.put(UInt16(files.count)); out.put(UInt16(files.count)); out.put(UInt32(directory.count)); out.put(start); out.put(0 as UInt16)
-        return out
+        var end: Data {
+            var out = directory
+            out.put(0x06054B50 as UInt32); out.put(0 as UInt16); out.put(0 as UInt16); out.put(UInt16(count)); out.put(UInt16(count)); out.put(UInt32(directory.count)); out.put(UInt32(offset)); out.put(0 as UInt16)
+            return out
+        }
     }
 
     public static func isZip(_ data: Data) -> Bool { data.starts(with: [0x50, 0x4B, 0x03, 0x04]) }

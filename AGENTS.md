@@ -13,7 +13,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
   - `Devices`: turns bytes from scales and sensors into readings. The Timemore part comes from dot remote (MIT).
   - `Brewing`: the brew engine (`BrewRun`), weight and flow, analysis, comparison.
   - `Storage`: one SQLite file with one JSON document for each item, undo for every change, the journal of the running brew.
-  - `Exchange`: files in and out, checking, reading another app's export (`Beanconqueror.swift`, its graphs and photos in `BeanconquerorFolder.swift`), the guide for assistants, what a deletion affects.
+  - `Exchange`: files in and out, checking, reading another app's export (`Beanconqueror.swift`, its graphs and photos in `BeanconquerorFolder.swift`), the guide for assistants, what a deletion affects, the copy that is made by itself (`Backup.swift`).
   - `Glance`: the small copy the widgets read, the links they open, what the lock screen is told during a brew and how often.
   - `Simulation`: a pretend person with a pretend scale and sensor.
   - `Assistant`: builds requests to an AI service and reads the answers. It never uses the network itself; `App/Share/Ask.swift` does that and keeps the key in the Keychain.
@@ -86,6 +86,11 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - From a graph only the weights and the pressure are taken, never the flow in it. The time of day beside each reading is exact and the timer isn't, so the readings keep their distance by the first and the start is found from both. A graph that can't be read is left out and counted. A brew without a time gets the length of its graph.
 - Bringing the folder in later adds a graph to a brew that has none, and pictures to things that have none. Everything else of them stays.
 - Frozen portions of one purchase become containers of its bag. Purchases of the same coffee stay apart unless the person puts them together with the switch on the import page.
+- A copy by itself is one switch under "your data", off at first. It goes into a folder the person chooses, which can be in iCloud Drive; ladera itself still uses no network. It is made when they leave the app after a change, and when they open it if that didn't work. Over 50 MB once a day is enough, because each copy is sent to the cloud whole.
+- One copy for each day is kept, the last three. ladera only takes away or writes over files it wrote itself. When less than half of the things are left all at once, no older copy is touched. While something in the library can't be read, no new one is made.
+- A copy that fails is said once, then stands in the settings beside "your data" until one works again.
+- A copy is the same file as "share everything", and getting it back is the import that already exists. It is written piece by piece, and a large one is read that way too.
+- A link to something that isn't there loses its id when a file is read. That alone doesn't make an item different from the one in the library.
 - More than ten items to import are shown as one line for each kind, which opens.
 - An earlier brew can be followed: its line stands behind the graph, dashed and named by its day. It is only something to look at. No step, cue or judgement comes from it, and with a recipe the steps are still the recipe's. Shots line up at the first pressure, and until there is any the old line waits. The graph is on for such a brew whatever its switch says. The new brew keeps which one it followed (`Brew.followed`), and its page shows both lines.
 - The filters for brews are behind one button and there are five: kind, coffee, grinder, 7 or more, favorites. They aren't remembered, so nobody wonders later where their brews went. Every word of a search may be found somewhere else: in the coffee, its origin, the recipe, equipment, water, notes or taste. There is no sorting.
@@ -256,6 +261,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | Import by pasting, from files and by sharing a file to the app, checked and shown first | Done. Sharing from another app is untried |
 | Sharing selected text (not a file) from another app | Not built. It needs a share extension. Pasting covers it |
 | Bringing coffees, equipment, water and brews over from Beanconqueror's exported zip, and graphs and photos from its whole folder, also later | Done with a made-up export and folder. Real ones are untried |
+| A copy by itself in a chosen folder, also in iCloud Drive | Done in the simulator with a folder on the phone, also when that folder is gone. iCloud Drive is untried |
 | Export as JSON, CSV, text to read, graph picture, or everything in a zip | Done |
 | Share a brew with an assistant, with earlier brews when wanted, thinning said out loud | Done |
 | The names of the equipment go along with a question, and a recipe named in it is found | Built |

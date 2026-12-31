@@ -13,6 +13,7 @@ struct CoffeeApp: App {
     @State private var preferences = Preferences()
     @State private var navigator = Navigator()
     @State private var assistant = AssistantSettings()
+    @State private var copies = Copies()
     @Environment(\.scenePhase) private var phase
 
     init() { Rehearsals.prepare(); Titles.dress() }
@@ -21,11 +22,11 @@ struct CoffeeApp: App {
         WindowGroup {
             RootView()
                 .littleCommonsIntro()
-                .environment(library).environment(radio).environment(preferences).environment(navigator).environment(assistant)
+                .environment(library).environment(radio).environment(preferences).environment(navigator).environment(assistant).environment(copies)
                 .preferredColorScheme(preferences.look.scheme)
-                .task { await LockScreen.clear(); await library.open(at: Rehearsals.libraryURL); radio.use(library.parcel.devices); await Rehearsals.run(library: library, navigator: navigator, preferences: preferences) }
+                .task { await LockScreen.clear(); await library.open(at: Rehearsals.libraryURL); radio.use(library.parcel.devices); await Rehearsals.run(library: library, navigator: navigator, preferences: preferences); if UIApplication.shared.applicationState != .background { copies.makeIfDue(library) } }
                 .onChange(of: library.parcel.devices) { radio.use(library.parcel.devices) }
-                .onChange(of: phase) { _, now in if now != .inactive { radio.sceneChanged(inFront: now == .active) } }
+                .onChange(of: phase) { _, now in if now != .inactive { radio.sceneChanged(inFront: now == .active) }; if now == .background, !navigator.isUnderway { copies.makeIfDue(library) } }
         }
     }
 }
