@@ -19,6 +19,7 @@ import SwiftUI
 ///   -brewer name         adds that brewer from the list and uses it in the classic recipe
 ///   -endings             adds a shot whose stages end in several ways and uses it for -brew; -open ending, -sheet ending -n which stage
 ///                        -weak, with -fresh: a pressure that never comes, and a cup that takes too long
+///                        -flow, with -fresh: a shot that listens to the flow; -bed, with -fresh: a pour-over with waits that end by pouring
 ///   -on-scale 614.2      what a pretend scale says on the pages that weigh something
 ///   -look dark           light or dark for this start only
 ///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test

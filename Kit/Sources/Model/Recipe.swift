@@ -165,7 +165,7 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
     public var advancePressure: Double?
     /// Seconds after which it goes on all the same, when what it waits for doesn't come.
     public var longest: Double?
-    /// For a stage: everything that ends it, when the fields above can't say it. The first is the main one, any is enough.
+    /// For a stage or a wait: everything that ends it, when the fields above can't say it. The first is the main one, any is enough.
     /// Where it is there, it alone counts. The fields above then hold the nearest thing they can.
     public var until: [Ending] = []
     public var note: String?
@@ -251,10 +251,11 @@ public extension Recipe {
 
     /// Steps with every start worked out: a step without one begins when the step before it is planned to end.
     func plan() -> [PlannedStep] {
-        var clock = 0.0, reached = 0.0
+        var clock = 0.0, reached = 0.0, isKnown = true
         return steps.enumerated().map { i, step in
             let start = step.start ?? clock
-            var length = step.duration
+            if step.start != nil { isKnown = true }
+            var length = step.duration ?? (step.kind == .wait && !step.until.isEmpty ? step.limit : nil)
             if length == nil, step.kind == .pour, let target = step.target, let flow = step.flow, flow.target > 0 { length = max(target - reached, 0) / flow.target }
             if length == nil, let next = steps.dropFirst(i + 1).first?.start { length = max(next - start, 0) }
             if length == nil, step.kind == .drawdown, let time { length = max(time.middle - start, 0) }
@@ -262,7 +263,9 @@ public extension Recipe {
             clock = end
             let from = reached
             if let target = step.target { reached = target }
-            var planned = PlannedStep(step: step, start: start, end: end, from: from, to: reached); planned.isLast = i == steps.count - 1
+            var planned = PlannedStep(step: step, start: start, end: end, from: from, to: reached); planned.isLast = i == steps.count - 1; planned.knowsStart = isKnown
+            // A stage that only says what it waits for can take any time.
+            if length == nil, step.kind == .stage { isKnown = false }
             return planned
         }
     }
@@ -286,7 +289,8 @@ public extension Recipe {
             if step.kind == .pour, step.target == nil, step.duration == nil { found.append("\(label) is a pour without a weight or a length") }
             if step.kind == .handsOn, step.duration == nil { found.append("\(label) needs a length in seconds") }
             if !step.until.isEmpty {
-                if step.kind != .stage { found.append("\(label) isn't a stage, and only a stage can have a list of what ends it") }
+                if step.kind != .stage, step.kind != .wait { found.append("\(label) isn't a stage or a wait, and only those can have a list of what ends them") }
+                else if let odd = step.until.first(where: { !$0.when.fits(step.kind) }) { found.append("\(label) can't end by “\(odd.when.rawValue)”, because it is a \(step.kind.rawValue)") }
                 if step.until.count > Ending.most { found.append("\(label) has more than \(Ending.most) things that end it") }
                 if Set(step.until.map(\.when)).count < step.until.count { found.append("\(label) says the same kind of ending twice") }
                 if step.until.contains(where: { $0.when.hasValue && $0.value == nil }) { found.append("\(label) waits for something without saying how much") }
@@ -325,6 +329,8 @@ public struct PlannedStep: Hashable, Sendable {
     public var from, to: Double
     /// Nothing comes after it.
     public var isLast = false
+    /// False when a stage before it doesn't say how long it usually lasts. Then the start is no time to show.
+    public var knowsStart = true
     /// What ends a stage, in one sentence.
     public var ending: String { step.endingWords(isLast: isLast) }
     public init(step: Step, start: Double, end: Double, from: Double, to: Double) {

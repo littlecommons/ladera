@@ -185,7 +185,7 @@ public struct Analysis: Sendable, Hashable {
     }
 
     /// Why a stage ended by something else than what it waited for first. Nothing to say when that came.
-    private static func why(_ step: Step, _ ended: Ending, _ bars: [Double], _ grams: Double?) -> String? {
+    private static func why(_ step: Step, _ ended: Ending, _ bars: [Double], _ grams: Double?, _ flows: [Double]) -> String? {
         guard let main = step.endings.first, main.when != ended.when else { return nil }
         func n(_ v: Double?) -> String { Words.number(v ?? 0) }
         let went = switch ended.when {
@@ -194,6 +194,9 @@ public struct Analysis: Sendable, Hashable {
         case .pressureOver: "went on at \(n(ended.value)) bar"
         case .pressureUnder: "went on under \(n(ended.value)) bar"
         case .firstDrip: "went on at the first drops"
+        case .flowOver: "went on over \(Words.flow(ended.value ?? 0)) g/s"
+        case .flowUnder: "went on under \(Words.flow(ended.value ?? 0)) g/s"
+        case .pour: "went on when you poured"
         }
         guard let v = main.value else { return main.when == .firstDrip ? "\(went). the first drops didn't come" : went }
         switch main.when {
@@ -204,7 +207,11 @@ public struct Analysis: Sendable, Hashable {
             guard let least = bars.min() else { return "\(went). there was no pressure to see" }
             return least < v ? "\(went). it wasn't under \(n(v)) bar for long enough" : "\(went). it didn't fall under \(n(v)) bar, the least was \(n(least))"
         case .weight: return grams.map { "\(went). \(n(v)) g weren't there yet, only \(n($0))" } ?? went
-        case .time, .firstDrip: return went
+        case .flowOver:
+            guard let most = flows.max() else { return "\(went). there was no flow to see" }
+            return most >= v ? "\(went). \(Words.flow(v)) g/s didn't last" : "\(went). the flow didn't reach \(Words.flow(v)) g/s, the most was \(Words.flow(most))"
+        case .flowUnder: return "\(went). the flow didn't stay under \(Words.flow(v)) g/s"
+        case .time, .firstDrip, .pour: return went
         }
     }
 
@@ -220,7 +227,7 @@ public struct Analysis: Sendable, Hashable {
             var m = StageMeasure(id: i, name: plan[i].step.name, from: start, to: end)
             let bars = steady.filter { $0.t >= start && $0.t <= end }, inside = curve.filter { $0.t >= start && $0.t <= end && $0.grams != nil }
             m.averagePressure = average(bars.map { ($0.t, $0.bar) }); m.highestPressure = bars.map(\.bar).max()
-            if n + 1 < begun.count, let ended = begun[n + 1].ended { m.why = why(plan[i].step, ended, bars.map(\.bar), inside.last?.grams) }
+            if n + 1 < begun.count, let ended = begun[n + 1].ended { m.why = why(plan[i].step, ended, bars.map(\.bar), inside.last?.grams, inside.compactMap(\.flow)) }
             if let a = inside.first?.grams, let b = inside.last?.grams { m.gained = max(b - a, 0); m.total = b; m.averageFlow = max(b - a, 0) / (end - start) }
             let misses = bars.compactMap { b in pressureTarget(at: b.t, brew: brew, grams: grams(at: b.t, in: inside)).map { abs($0 - b.bar) } }
             if !misses.isEmpty { m.pressureError = misses.reduce(0, +) / Double(misses.count) }

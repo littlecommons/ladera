@@ -158,12 +158,12 @@ public enum Exporter {
             if let f = s.flow { parts.append("at \(short(f.target)) g/s") }
             if let t = s.temperature { parts.append("with water at \(short(t)) °C") }
             if let c = s.pressure { parts.append(c.points.map { "\(short($0.value)) bar" }.joined(separator: " → ") + (c.along == .yield ? " by weight in the cup" : "")) }
-            if s.kind == .stage { parts.append(p.ending) }
+            if s.kind == .stage || !s.until.isEmpty { parts.append(p.ending) }
             else if let d = s.duration, s.kind != .pour { parts.append("\(short(d)) s") }
             if s.kind != .stage, let d = s.longest { parts.append("at the latest after \(short(d)) s") }
             if let h = s.height { parts.append("\(short(h.low))–\(short(h.high)) cm high") }
             for extra in [s.style, s.lever, s.note, s.machineNote.map { "on the \(r.madeOn?.name ?? "machine it was made for"): \($0)" }] { if let extra { parts.append(extra) } }
-            t += "\(clock(p.start)) · \(parts.joined(separator: ", "))  \n"
+            t += "\(p.knowsStart ? clock(p.start) : "then") · \(parts.joined(separator: ", "))  \n"
         }
         if let i = r.instructions { t += "\n\(i)\n" }
         return t

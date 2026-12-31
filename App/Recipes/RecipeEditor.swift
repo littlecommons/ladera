@@ -38,7 +38,7 @@ struct RecipeEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("save") { save() }.disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty || recipe.dose <= 0) }
             }
             .confirmationDialog("leave without saving?", isPresented: $isLeaving, titleVisibility: .visible) { Button("don't save", role: .destructive) { dismiss() }; Button("keep editing", role: .cancel) {} }
-            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s), hands: hands, drain: drain, machine: recipe.madeOn?.name, isLast: recipe.steps.last?.id == s.id) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
+            .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s), hands: hands, drain: drain, machine: recipe.madeOn?.name, isLast: recipe.steps.last?.id == s.id, isBeforePour: recipe.steps.firstIndex { $0.id == s.id }.flatMap { recipe.steps.indices.contains($0 + 1) ? recipe.steps[$0 + 1].kind == .pour : nil } ?? true) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
         }
         .tint(.ink)
         .interactiveDismissDisabled(recipe != original)
@@ -212,13 +212,13 @@ struct StepLine: View {
         HStack(spacing: 14) {
             if !type.isAccessibilitySize { StepGlass(step: planned.step, level: planned.step.kind == .drawdown ? 0 : planned.to / whole) }
             VStack(alignment: .leading, spacing: 2) {
-                if type.isAccessibilitySize { Text(Say.clock(planned.start)).font(.serif(.body)).foregroundStyle(.quiet) }
+                if type.isAccessibilitySize, planned.knowsStart { Text(Say.clock(planned.start)).font(.serif(.body)).foregroundStyle(.quiet) }
                 Text(RecipeWords.step(planned.step, on: drain)).font(.serif(.headline))
                 if !more.isEmpty { Text(more).font(.footnote).foregroundStyle(.quiet).lineLimit(isShort ? 3 : nil) }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
-            if !type.isAccessibilitySize { Text(Say.clock(planned.start)).font(.serif(.title3)) }
+            if !type.isAccessibilitySize, planned.knowsStart { Text(Say.clock(planned.start)).font(.serif(.title3)) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -262,6 +262,8 @@ struct StepEditor: View {
     var machine: String?
     /// Nothing comes after it. Then a stage goes on to its weight.
     var isLast = false
+    /// A pour comes next, or nobody knows yet. Only then can pouring end a wait.
+    var isBeforePour = true
     let done: (Step?) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -269,10 +271,10 @@ struct StepEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     ChipChoice("what happens", selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, "stage")] : []) + [(.pour, "pour"), (.wait, "wait"), (.handsOn, hands.contains { $0.movesValve || $0 == .press } ? "something by hand" : "swirl or stir"), (.drawdown, "let it drain")])
-                    if step.kind == .stage { EndingsEditor(step: $step, before: before, isLast: isLast) } else if step.kind != .drawdown { dials }
+                    if step.kind == .stage { EndingsEditor(step: $step, before: before, isLast: isLast) } else if step.kind == .wait { WaitEditor(step: $step, isBeforePour: isBeforePour) } else if step.kind != .drawdown { dials }
                     if step.kind == .handsOn { what }
                     if step.kind == .stage { CurveEditor(title: "pressure", unit: "bar", curve: $step.pressure); CurveEditor(title: "flow in the cup", unit: "g/s", curve: $step.flowCurve) }
-                    if step.kind != .drawdown, step.kind != .stage { goesOn }
+                    if step.kind == .pour || step.kind == .handsOn { goesOn }
                     Block("more") { FactFields(fields: more) }
                     Button("remove this step", role: .destructive) { done(nil); dismiss() }.foregroundStyle(.alert).frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -342,8 +344,9 @@ private struct EndingsEditor: View {
         Block("how it ends") {
             VStack(alignment: .leading, spacing: 18) {
                 Text(step.endingWords(isLast: isLast)).font(.serif(.title2)).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
-                ChipChoice("when", selection: Binding(get: { main }, set: choose), options: [(.time, "after a time"), (.weight, "at a weight"), (.pressureOver, "over a pressure"), (.pressureUnder, "under a pressure"), (.firstDrip, "at the first drops"), (nil, "when i tap")])
+                ChipChoice("when", selection: Binding(get: { main }, set: choose), options: [(.time, "after a time"), (.weight, "at a weight"), (.pressureOver, "over a pressure"), (.pressureUnder, "under a pressure"), (.firstDrip, "at the first drops"), (.flowOver, "over a flow"), (.flowUnder, "under a flow"), (nil, "when i tap")])
                 if let first = list.first, first.when.hasValue { dial(first.when, isMain: true) }
+                if list.contains(where: { $0.when == .flowOver || $0.when == .flowUnder }) { Text("flow into the cup, from two seconds after the first drops. it has to stay there for a second, so the step ends a little after it.").font(.footnote).foregroundStyle(.quiet) }
                 if let main, main != .time { VStack(alignment: .leading, spacing: 8) { dial(.time); Text(isLast && has(.weight) ? "the last stage goes on to its weight. after this it says that it takes longer than planned." : "if it hasn't come by then, the next stage begins all the same.").font(.footnote).foregroundStyle(.quiet) } }
                 if main != nil {
                     VStack(alignment: .leading, spacing: 8) {
@@ -358,16 +361,18 @@ private struct EndingsEditor: View {
         .onChange(of: list) { step.end(when: list.filter { !$0.when.hasValue || $0.value != nil }) }
     }
 
-    private var others: [Ending.When] { [.weight, .pressureOver, .pressureUnder, .firstDrip].filter { $0 != main } }
+    private var others: [Ending.When] { [.weight, .pressureOver, .pressureUnder, .firstDrip, .flowOver, .flowUnder].filter { $0 != main } }
     private func has(_ w: Ending.When) -> Bool { list.contains { $0.when == w } }
-    private func name(_ w: Ending.When) -> String { switch w { case .time: "after a time"; case .weight: "at a weight"; case .pressureOver: "over a pressure"; case .pressureUnder: "under a pressure"; case .firstDrip: "at the first drops" } }
+    private func name(_ w: Ending.When) -> String { switch w { case .time: "after a time"; case .weight: "at a weight"; case .pressureOver: "over a pressure"; case .pressureUnder: "under a pressure"; case .firstDrip: "at the first drops"; case .flowOver: "over a flow"; case .flowUnder: "under a flow"; case .pour: "when i pour" } }
     private func usual(_ w: Ending.When) -> Double? {
         switch w {
         case .time: step.limit ?? 10
         case .weight: step.target ?? before + 10
         case .pressureOver: step.pressure?.points.last?.value ?? 6
         case .pressureUnder: 4
-        case .firstDrip: nil
+        case .flowOver: step.flowCurve?.points.last?.value ?? 2
+        case .flowUnder: 1
+        case .firstDrip, .pour: nil
         }
     }
     private func choose(_ w: Ending.When?) {
@@ -382,9 +387,55 @@ private struct EndingsEditor: View {
         let e = Ending(w, usual(w)); if main != .time, let i = list.firstIndex(where: { $0.when == .time }) { list.insert(e, at: i) } else { list.append(e) }
     }
     private func dial(_ w: Ending.When, isMain: Bool = false) -> some View {
-        let words = switch w { case .time: isMain ? "after" : isLast && has(.weight) ? "should take at most" : "at the latest after"; case .weight: "in the cup, all together"; case .pressureOver: "over"; case .pressureUnder: "under"; case .firstDrip: "" }
-        return NumberDial(name: words, unit: w == .time ? "s" : w == .weight ? "g" : "bar", value: Binding(get: { list.first { $0.when == w }?.value }, set: { v in if let i = list.firstIndex(where: { $0.when == w }) { list[i].value = v } else { list.append(Ending(w, v)) } }),
-                          step: w.needsPressure ? 0.5 : 1, usual: usual(w), tone: isMain ? .water : .plain, isWide: true, isMain: isMain)
+        let words = switch w { case .time: isMain ? "after" : isLast && has(.weight) ? "should take at most" : "at the latest after"; case .weight: "in the cup, all together"; case .pressureOver, .flowOver: "over"; case .pressureUnder, .flowUnder: "under"; case .firstDrip, .pour: "" }
+        return NumberDial(name: words, unit: w == .time ? "s" : w == .weight ? "g" : w.needsPressure ? "bar" : "g/s", value: Binding(get: { list.first { $0.when == w }?.value }, set: { v in if let i = list.firstIndex(where: { $0.when == w }) { list[i].value = v } else { list.append(Ending(w, v)) } }),
+                          step: w.needsPressure ? 0.5 : w == .flowOver || w == .flowUnder ? 0.2 : 1, usual: usual(w), tone: isMain ? .water : .plain, isWide: true, isMain: isMain)
+    }
+}
+
+/// What ends a wait. Most go by the recipe's clock, so the pours stay on time. Some coffee has to stand for as long as it says,
+/// and some people watch the bed and pour when they see it.
+private struct WaitEditor: View {
+    @Binding var step: Step
+    let isBeforePour: Bool
+    private enum Way: Hashable { case clock, time, pour, tap }
+    private var way: Way { step.until.contains { $0.when == .pour } ? .pour : !step.until.isEmpty ? .time : step.ends == .manual ? .tap : .clock }
+
+    var body: some View {
+        Block("how it ends") {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(sentence).font(.serif(.title2)).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
+                ChipChoice("when", selection: Binding(get: { way }, set: choose), options: [(.clock, "by the recipe's clock"), (.time, "after a time")] + (isBeforePour || way == .pour ? [(.pour, "when i pour again")] : []) + [(.tap, "when i tap")])
+                if way != .tap { NumberDial(name: way == .pour ? "at the latest after" : way == .time ? "after" : "lasts", unit: "s", value: seconds, step: 1, usual: 30, tone: .water, isWide: true, isMain: true) }
+                Text(words).font(.footnote).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+    private var sentence: String { way == .clock ? step.duration.map { "for \(Say.number($0)) seconds, by the recipe's clock" } ?? "by the recipe's clock" : step.endingWords() }
+    private var words: String {
+        switch way {
+        case .clock: "after a slow pour this gets shorter, down to half, so the next pour is on time."
+        case .time: "counted from the end of the pour, however long that took. later steps move along."
+        case .pour: "you watch the coffee, the scale notices when you pour. write what to look for in the note, and you see it while you wait. if nobody has poured by then, it goes on all the same."
+        case .tap: "it waits until you tap."
+        }
+    }
+    private var seconds: Binding<Double?> {
+        Binding(get: { way == .clock ? step.duration : step.limit }, set: { v in
+            guard way != .clock else { step.duration = v; return }
+            step.end(when: step.until.filter { $0.when != .time } + (v.map { [Ending(.time, $0)] } ?? []))
+            if step.until.isEmpty { step.advance = nil }
+            if way == .pour, v != nil { step.duration = v }
+        })
+    }
+    private func choose(_ w: Way) {
+        let s = step.limit ?? step.duration ?? 30
+        switch w {
+        case .clock: step.end(when: []); step.advance = nil; step.duration = s
+        case .time: step.end(when: [Ending(.time, s)])
+        case .pour: step.end(when: [Ending(.pour), Ending(.time, s)]); step.duration = step.duration ?? s
+        case .tap: step.end(when: [])
+        }
     }
 }
 

@@ -829,19 +829,22 @@
                   "description": "for a step: what ended the one before it, when nobody went on by hand",
                   "properties": {
                     "value": {
-                      "description": "always, except with firstDrip",
+                      "description": "always, except with firstDrip and pour",
                       "maximum": 86400,
                       "minimum": 0,
                       "type": "number"
                     },
                     "when": {
-                      "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup",
+                      "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup. flowOver, flowUnder: g/s into the cup, from two seconds after the first drops. a wait between pours can only end by time, counted from the end of the pour, or by pour: somebody pours again",
                       "enum": [
                         "time",
                         "weight",
                         "pressureOver",
                         "pressureUnder",
-                        "firstDrip"
+                        "firstDrip",
+                        "flowOver",
+                        "flowUnder",
+                        "pour"
                       ]
                     }
                   },
@@ -1769,23 +1772,26 @@
                       "type": "number"
                     },
                     "until": {
-                      "description": "for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts",
+                      "description": "for stage and wait: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts",
                       "items": {
                         "properties": {
                           "value": {
-                            "description": "always, except with firstDrip",
+                            "description": "always, except with firstDrip and pour",
                             "maximum": 86400,
                             "minimum": 0,
                             "type": "number"
                           },
                           "when": {
-                            "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup",
+                            "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup. flowOver, flowUnder: g/s into the cup, from two seconds after the first drops. a wait between pours can only end by time, counted from the end of the pour, or by pour: somebody pours again",
                             "enum": [
                               "time",
                               "weight",
                               "pressureOver",
                               "pressureUnder",
-                              "firstDrip"
+                              "firstDrip",
+                              "flowOver",
+                              "flowUnder",
+                              "pour"
                             ]
                           }
                         },
@@ -3577,23 +3583,26 @@
                   "type": "number"
                 },
                 "until": {
-                  "description": "for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts",
+                  "description": "for stage and wait: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts",
                   "items": {
                     "properties": {
                       "value": {
-                        "description": "always, except with firstDrip",
+                        "description": "always, except with firstDrip and pour",
                         "maximum": 86400,
                         "minimum": 0,
                         "type": "number"
                       },
                       "when": {
-                        "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup",
+                        "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup. flowOver, flowUnder: g/s into the cup, from two seconds after the first drops. a wait between pours can only end by time, counted from the end of the pour, or by pour: somebody pours again",
                         "enum": [
                           "time",
                           "weight",
                           "pressureOver",
                           "pressureUnder",
-                          "firstDrip"
+                          "firstDrip",
+                          "flowOver",
+                          "flowUnder",
+                          "pour"
                         ]
                       }
                     },
@@ -4043,23 +4052,26 @@
                   "type": "number"
                 },
                 "until": {
-                  "description": "for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts",
+                  "description": "for stage and wait: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts",
                   "items": {
                     "properties": {
                       "value": {
-                        "description": "always, except with firstDrip",
+                        "description": "always, except with firstDrip and pour",
                         "maximum": 86400,
                         "minimum": 0,
                         "type": "number"
                       },
                       "when": {
-                        "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup",
+                        "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup. flowOver, flowUnder: g/s into the cup, from two seconds after the first drops. a wait between pours can only end by time, counted from the end of the pour, or by pour: somebody pours again",
                         "enum": [
                           "time",
                           "weight",
                           "pressureOver",
                           "pressureUnder",
-                          "firstDrip"
+                          "firstDrip",
+                          "flowOver",
+                          "flowUnder",
+                          "pour"
                         ]
                       }
                     },
@@ -4536,23 +4548,26 @@
                   "type": "number"
                 },
                 "until": {
-                  "description": "for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts",
+                  "description": "for stage and wait: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts",
                   "items": {
                     "properties": {
                       "value": {
-                        "description": "always, except with firstDrip",
+                        "description": "always, except with firstDrip and pour",
                         "maximum": 86400,
                         "minimum": 0,
                         "type": "number"
                       },
                       "when": {
-                        "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup",
+                        "description": "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup. flowOver, flowUnder: g/s into the cup, from two seconds after the first drops. a wait between pours can only end by time, counted from the end of the pour, or by pour: somebody pours again",
                         "enum": [
                           "time",
                           "weight",
                           "pressureOver",
                           "pressureUnder",
-                          "firstDrip"
+                          "firstDrip",
+                          "flowOver",
+                          "flowUnder",
+                          "pour"
                         ]
                       }
                     },

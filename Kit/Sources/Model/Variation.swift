@@ -220,8 +220,9 @@ public extension Recipe {
             func step(_ x: String?, _ y: String?, _ what: String = "") { if x != y { out.append(FieldChange(what.isEmpty ? label : "\(label) \(what)", from: x, to: y)) } }
             step(a.name, b.name, "name")
             // A list of endings is one thing, also where it changes several fields.
-            let hasList = !a.until.isEmpty || !b.until.isEmpty
-            if hasList { step(a.endings.words, b.endings.words, "goes on") } else { step(n(a.target, "g"), n(b.target, "g"), "to") }
+            let hasList = !a.until.isEmpty || !b.until.isEmpty, plain = "by the recipe's clock"
+            func words(_ s: Step) -> String { s.kind == .wait && s.until.isEmpty && s.advance != .manual ? plain : s.endings.words }
+            if hasList { step(words(a), words(b), "goes on") } else { step(n(a.target, "g"), n(b.target, "g"), "to") }
             if a.kind != .drawdown, a.start.map({ tenth($0 + late) }) != b.start { step(a.start.map(Words.clock), b.start.map(Words.clock), "at"); if let x = a.start, let y = b.start { late = y - x } }
             step(n(a.duration, "s"), n(b.duration, "s")); if let x = a.duration, let y = b.duration { late += y - x }
             step(a.flow.map { n($0.target, "g/s")! }, b.flow.map { n($0.target, "g/s")! }, "flow")
@@ -283,6 +284,8 @@ public extension Step {
 /// Numbers in sentences the Kit writes itself.
 package enum Words {
     package static func number(_ v: Double, _ digits: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
+    /// Flow always has one decimal.
+    package static func flow(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(1)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
     package static func clock(_ s: Double) -> String { let t = Int(s.rounded()); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
 }
 

@@ -62,6 +62,13 @@ struct EndingTests {
         #expect(Self.began(Self.pull(r, for: 39, bar: { _ in 3 }).run).count == 1)
     }
 
+    @Test(arguments: [2.0, 3, 4, 5]) func `a slow rise past the value is no fall`(_ v: Double) {
+        // Up by 0.3 bar a second with a tremble, to 6 bar at 20 s, and down again from 25 s.
+        let r = Self.recipe(40, Self.stage("let it fall", 6, Ending(.pressureUnder, v), Ending(.time, 60)), Self.last)
+        let at = Self.began(Self.pull(r, for: 45, bar: { t in (t < 20 ? t * 0.3 : t < 25 ? 6 : max(6 - (t - 25) * 0.4, 0)) + 0.06 * sin(t * 31) }).run)
+        #expect(at.count == 2 && at[1] > 25 + (6 - v) / 0.4 - 0.3 && at[1] < 25 + (6 - v) / 0.4 + 1.5, "\(at)")
+    }
+
     @Test(arguments: [2.0, 5.2, 5.9]) func `a sensor that goes silent leaves the time, before, during and after it got there`(_ gone: Double) {
         let r = Self.recipe(40, Self.stage("press", 4, Ending(.pressureOver, 4), Ending(.time, 14)), Self.last)
         let at = Self.began(Self.pull(r, for: 20, bar: { t in t > gone ? nil : t < 5 ? 3 : 4.5 }).run)
@@ -157,5 +164,81 @@ struct EndingTests {
         // Without any pressure the first stage begins twenty seconds in.
         #expect(Self.began(shot.run).count == steps.count + 1 || shot.guides.last?.moment == .stop, "\(steps.map(\.endings.words)) \(Self.began(shot.run)) \(most)")
         #expect(Self.began(shot.run).last! <= most + 21)
+    }
+
+    // MARK: - Flow in the cup
+
+    /// Drops at 5 s, then the flow climbs by 0.25 g/s each second.
+    static func climbing(_ t: Double) -> Double { t < 5 ? 0 : 0.125 * (t - 5) * (t - 5) + 0.5 }
+
+    @Test func `flow ends a stage once it stays there`() {
+        let r = Self.recipe(60, Self.stage("hold", 8, Ending(.flowOver, 2.2), Ending(.weight, 50), Ending(.time, 40)), Self.stage("ease off", 5, Ending(.weight, 60)))
+        let shot = Self.pull(r, for: 30, bar: { _ in 8 }, cup: Self.climbing), at = Self.began(shot.run)
+        // 2.2 g/s are there at 13.8 s, seen half a second late and held for one.
+        #expect(at.count == 2 && (14.3...16.5).contains(at[1]), "\(at)")
+        #expect(shot.run.events.last { $0.kind == .step }?.ended?.when == .flowOver)
+    }
+
+    @Test func `the gush of the first drops is no flow`() {
+        let r = Self.recipe(60, Self.stage("hold", 8, Ending(.flowOver, 2), Ending(.time, 25)), Self.last)
+        // Three grams fall at once at 6 s, then it only drips.
+        let at = Self.began(Self.pull(r, for: 24, bar: { _ in 8 }, cup: { t in t < 6 ? 0 : t < 6.8 ? (t - 6) * 4 : 3.2 + (t - 6.8) * 0.6 }).run)
+        #expect(at.count == 1, "\(at)")
+    }
+
+    @Test func `flow under a value counts only after it was above, and not while the cup is away`() {
+        let r = Self.recipe(60, Self.stage("run out", 8, Ending(.flowUnder, 1), Ending(.time, 60)), Self.last)
+        func cup(_ t: Double) -> Double { t < 5 ? 0 : t < 15 ? (t - 5) * 2 : 20 + (t - 15) * 0.5 }
+        let at = Self.began(Self.pull(r, for: 40, bar: { _ in 8 }, cup: cup).run); #expect(at.count == 2 && (15.5...18).contains(at[1]), "\(at)")
+        #expect(Self.began(Self.pull(r, for: 40, bar: { _ in 8 }, cup: { max($0 - 5, 0) * 0.6 }).run).count == 1)
+        let lifted = Self.began(Self.pull(r, for: 14, bar: { _ in 8 }, cup: { t in t > 9 && t < 12 ? -90 : cup(t) }).run); #expect(lifted.count == 1, "\(lifted)")
+    }
+
+    // MARK: - Pour-over
+
+    static func pours(_ first: Step, _ second: Step) -> Recipe {
+        var r = Recipe(name: "watch the bed", method: .pourOver, dose: 15); r.water = 150; r.time = Span(120, 160)
+        func pour(_ to: Double, _ s: Double) -> Step { var p = Step(.pour, duration: s, target: to); p.flow = FlowTarget(4.5); return p }
+        r.steps = [pour(45, 10), first, pour(100, 12), second, pour(150, 11), Step(.drawdown)]; return r
+    }
+    static func wait(_ usual: Double? = nil, _ until: Ending...) -> Step { var s = Step(.wait, duration: usual); s.end(when: until); return s }
+    /// Pours at these seconds, five grams a second, to these totals.
+    static func water(_ pours: [(at: Double, to: Double)]) -> (Double) -> Double {
+        { t in pours.reduce(into: 0.0) { sum, p in if t > p.at { sum = max(sum, min(sum + (t - p.at) * 5, p.to)) } } }
+    }
+    static func brew(_ r: Recipe, for seconds: Double, scale: Bool = true, water: (Double) -> Double) -> BrewRun {
+        var run = BrewRun(recipe: r, usesScale: scale, usesPressure: false, auto: .none); run.getReady(at: 0)
+        if scale { for i in 0..<10 { run.weight(0, at: Double(i) * 0.1) } }
+        run.start(at: 1)
+        for i in 1...Int(seconds * 10) { let t = Double(i) / 10; if scale { run.weight(water(t), at: 1 + t) }; run.tick(at: 1.05 + t) }
+        return run
+    }
+
+    @Test func `a wait with a list counts from the end of the pour, an older one by the clock`() throws {
+        // The first pour takes ten seconds longer than planned.
+        let slow = Self.water([(10.5, 45)])
+        let late = Self.began(Self.brew(Self.pours(Self.wait(nil, Ending(.time, 30)), Self.wait(nil, Ending(.time, 30))), for: 60, water: slow))
+        #expect(late.count == 3 && abs(late[2] - late[1] - 30) < 0.3, "\(late)")
+        let old = Self.began(Self.brew(Self.pours(Step(.wait, duration: 30), Step(.wait, duration: 30)), for: 60, water: slow))
+        #expect(old.count == 3 && old[2] - old[1] < 25, "\(old)")
+    }
+
+    @Test func `pouring again ends the wait, or its time does`() throws {
+        let r = Self.pours(Self.wait(30, Ending(.pour), Ending(.time, 40)), Self.wait(25, Ending(.pour), Ending(.time, 32)))
+        #expect(r.problems().isEmpty && r.plan().map(\.start)[2] == 40)
+        let run = Self.brew(r, for: 46, water: Self.water([(0, 45), (29, 100)])), at = Self.began(run)
+        #expect(at.count >= 3 && (29.3...31.5).contains(at[2]) && run.events.filter { $0.kind == .step }[2].ended == Ending(.pour), "\(at)")
+        // Nobody pours: the time says so. Also without a scale.
+        let idle = Self.began(Self.brew(r, for: 60, water: Self.water([(0, 45)]))), blind = Self.began(Self.brew(r, for: 60, scale: false, water: { _ in 0 }))
+        #expect(idle.count == 3 && blind.count == 3 && abs(idle[2] - 50) < 1.5 && abs(blind[2] - 50) < 0.5, "\(idle) \(blind)")
+    }
+
+    @Test func `the time left and the pour after it move along with a late wait`() throws {
+        var run = BrewRun(recipe: Self.pours(Self.wait(nil, Ending(.time, 30)), Self.wait(nil, Ending(.time, 30))), usesScale: true, usesPressure: false, auto: .none)
+        run.getReady(at: 0); for i in 0..<10 { run.weight(0, at: Double(i) * 0.1) }; run.start(at: 1)
+        let water = Self.water([(10.5, 45)]); for i in 1...300 { let t = Double(i) / 10; run.weight(water(t), at: 1 + t) }
+        let g = run.guide, began = Self.began(run)[1]
+        let next = try #require(g.next), left = try #require(g.left)
+        #expect(g.moment == .wait && abs(left - (began + 30 - g.clock)) < 0.1 && abs(next.start - (began + 30)) < 0.2)
     }
 }

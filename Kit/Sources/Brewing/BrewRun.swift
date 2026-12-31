@@ -151,8 +151,8 @@ public struct BrewRun: Sendable {
     private var isDue = false, aimSaid = false
     /// Somebody came back to this step, and what ends it is there already. It stays until they go on.
     private var isRevisited = false, isKept = false
-    /// The last seconds of believed pressure, and the most that ever held.
-    private var bars: [(t: Double, bar: Double)] = [], heldPeak = 0.0
+    /// The last seconds of believed pressure, and of flow into the cup once it has settled after the first drops.
+    private var bars = Held(seconds: 0.4), flows = Held(seconds: 1), dripAt: Double?
     private var almostSaid = false, isLong = false, missed: (what: Ending, t: Double)?
     /// Where the cue of the stage that just began is, so it can be taken back when it is over in the same moment.
     private var entryCue: Int?
@@ -310,7 +310,7 @@ public struct BrewRun: Sendable {
         if let old = lastBar, t <= old.t { return }
         lastBar = (bar, t)
         let isBelieved = believe(bar, at: t)
-        if isBelieved { pressure = (bar, t); keep(bar, at: t) }
+        if isBelieved { pressure = (bar, t); bars.add(bar, at: t) }
         let reading = Recording.Pressure(t: phase == .running ? clock(of: t) : t, bar: bar)
         if phase == .running {
             if pressureAway { pressureAway = false; log(.pressureBack); cues.append(.pressureBack) }
@@ -392,7 +392,7 @@ public struct BrewRun: Sendable {
             if var w = r.weight { w.t -= t; if tracker.receive(w.grams, deviceTime: w.deviceTime, at: w.t) { recording.weight.append(w); lines.append(.weight(w)) } }
             if var p = r.pressure { p.t -= t; recording.pressure.append(p); lines.append(.pressure(p)) }
         }
-        bars.removeAll { $0.t < t }; heldPeak = 0
+        bars.start(at: t)
         before = []; arrival = nil
         if let known { log(.tare, value: known, at: 0) }
         index = 0
@@ -420,6 +420,8 @@ public struct BrewRun: Sendable {
     private var stepEnd: Double {
         guard let current else { return clock }
         let length = current.end - current.start
+        // A wait with a list counts from the end of the pour, however late that was.
+        if current.step.kind == .wait, !current.step.until.isEmpty { return stepBegan + (current.step.limit ?? length) }
         if isRevisited { return stepBegan + length }
         return current.step.kind == .wait ? max(current.end, stepBegan + length / 2) : current.end + max(stepBegan - current.start, 0)
     }
@@ -465,7 +467,7 @@ public struct BrewRun: Sendable {
         // It was done before it began, so nobody needs to hear of it.
         if current?.step.kind == .stage, let i = entryCue, clock == stepBegan, cues.indices.contains(i) { cues.remove(at: i) }
         entryCue = nil
-        if ended?.when == .time, let main = endings.first, main.when != .time, !isBlind(main.when) { missed = (main, clock) }
+        if ended?.when == .time, let main = endings.first, main.when != .time, main.when != .pour, !isBlind(main.when) { missed = (main, clock) }
         goOn(ended)
     }
     /// Only the person can know when this is done.
@@ -531,7 +533,9 @@ public struct BrewRun: Sendable {
 
     private mutating func watchShot() {
         guard let total = tracker.total, tracker.isMeasuring, !tracker.isSudden else { return }
-        if !sawDrip, total >= 0.4, (tracker.flow ?? 0) > 0.05 { sawDrip = true; log(.firstDrip) }
+        if !sawDrip, total >= 0.4, (tracker.flow ?? 0) > 0.05 { sawDrip = true; dripAt = clock; log(.firstDrip) }
+        // The first drops come all at once and say nothing about the flow. One reading counts once, however often the clock ticks.
+        if let dripAt, clock - dripAt >= 2, scaleIsFresh, let flow = tracker.flow, let t = recording.weight.last?.t { flows.add(flow, at: t) }
         let goal = recipe?.yield ?? plan.compactMap(\.step.target).last
         if stopping == nil, let goal, total + max(tracker.flow ?? 0, 0) * 0.8 >= goal { stopping = clock; cues.append(.yieldReached) }
         // Also a shot that ran out before its weight is over, once the last stage has nothing more to give.
@@ -576,8 +580,8 @@ public struct BrewRun: Sendable {
             else if step.ends != .manual, quiet > 20, clock >= stepEnd { pass() }
         case .wait:
             // Someone who pours early is followed, not corrected.
-            if isSure, following?.step.kind == .pour, flow > 1.5, (tracker.total ?? 0) > stepWeight + 2.5, elapsed > 1 { return pass() }
-            if clock >= stepEnd { if step.ends == .manual || current.end <= current.start { ask() } else { pass() } }
+            if isSure, following?.step.kind == .pour, flow > 1.5, (tracker.total ?? 0) > stepWeight + 2.5, elapsed > 1 { return pass(Ending(.pour)) }
+            if clock >= stepEnd { if step.until.isEmpty, step.ends == .manual || current.end <= current.start { ask() } else { pass() } }
         case .handsOn:
             if elapsed >= (step.duration ?? 5) { step.ends == .manual ? ask() : pass() }
         case .drawdown:
@@ -633,33 +637,11 @@ public struct BrewRun: Sendable {
         case .time: elapsed >= e.value ?? .infinity
         case .weight: isSure && (tracker.total ?? 0) >= e.value ?? .infinity
         case .firstDrip: sawDrip
-        case .pressureOver: pressureIsFresh && e.value.map { v in holds { $0 >= v } while: { $0 >= v - Hold.slack } } ?? false
-        case .pressureUnder: pressureIsFresh && e.value.map { v in heldPeak > v && holds { $0 <= v } while: { $0 <= v + Hold.slack } } ?? false
-        }
-    }
-
-    /// How sure a pressure has to be. A hand trembles, and a single number says nothing.
-    private enum Hold { static let seconds = 0.4, readings = 3, slack = 0.2, gap = 1.5, kept = 5.0 }
-
-    /// The latest readings got there and stayed. They may dip a little on the way, but a gap begins it again.
-    private func holds(_ isThere: (Double) -> Bool, while stays: (Double) -> Bool) -> Bool {
-        guard let newest = bars.last else { return false }
-        var last = newest.t, seen = 0, since = (t: newest.t, count: 0)
-        for r in bars.reversed() {
-            guard last - r.t <= Hold.gap, stays(r.bar) else { break }
-            seen += 1; last = r.t
-            if isThere(r.bar) { since = (r.t, seen) }
-        }
-        return since.count >= Hold.readings && newest.t - since.t >= Hold.seconds - 0.001
-    }
-
-    private mutating func keep(_ bar: Double, at t: Double) {
-        bars.append((t, bar)); bars.removeAll { t - $0.t > Hold.kept }
-        var low = bar, seen = 0, last = t
-        for r in bars.reversed() {
-            guard last - r.t <= Hold.gap else { return }
-            low = min(low, r.bar); seen += 1; last = r.t
-            if seen >= Hold.readings, t - r.t >= Hold.seconds - 0.001 { heldPeak = max(heldPeak, low); return }
+        case .pressureOver: pressureIsFresh && e.value.map(bars.isOver) ?? false
+        case .pressureUnder: pressureIsFresh && e.value.map(bars.isUnder) ?? false
+        case .flowOver: isSure && e.value.map(flows.isOver) ?? false
+        case .flowUnder: isSure && e.value.map(flows.isUnder) ?? false
+        case .pour: false
         }
     }
 
@@ -670,10 +652,10 @@ public struct BrewRun: Sendable {
         switch e.when {
         case .weight: return isSure && sawDrip && (tracker.total ?? 0) + max(tracker.flow ?? 0, 0) * ahead >= v
         case .pressureOver, .pressureUnder:
-            guard pressureIsFresh, let new = bars.last, let old = bars.last(where: { new.t - $0.t >= 0.5 }), new.t - old.t < Hold.gap else { return false }
-            let climb = (new.bar - old.bar) / (new.t - old.t)
-            return e.when == .pressureOver ? climb > 0.3 && new.bar + climb * ahead >= v : climb < -0.3 && heldPeak > v && new.bar + climb * ahead <= v
-        case .time, .firstDrip: return false
+            guard pressureIsFresh, let new = bars.all.last, let old = bars.all.last(where: { new.t - $0.t >= 0.5 }), new.t - old.t < Held.gap else { return false }
+            let climb = (new.v - old.v) / (new.t - old.t)
+            return e.when == .pressureOver ? climb > 0.3 && new.v + climb * ahead >= v : climb < -0.3 && bars.peak > v && new.v + climb * ahead <= v
+        case .time, .firstDrip, .flowOver, .flowUnder, .pour: return false
         }
     }
 
@@ -815,7 +797,7 @@ public struct BrewRun: Sendable {
             g.moment = .pour
             if shown.end > shown.start { let begins = stepEnd - (shown.end - shown.start), u = min(max((clock - begins) / (shown.end - shown.start), 0), 1); g.progress = u; g.planned = shown.from + u * (shown.to - shown.from); g.left = max(stepEnd - clock, 0) }
         case .wait:
-            g.moment = .wait; g.left = max(stepEnd - clock, 0)
+            g.moment = .wait; g.left = max(stepEnd - clock, 0); g.endings = shown.step.endings.filter { !isBlind($0.when) }
             let whole = stepEnd - stepBegan; g.progress = whole > 0 ? min(elapsed / whole, 1) : 1
         case .handsOn:
             // Once it's over the numbers count again, also while the app waits.
@@ -841,5 +823,43 @@ public struct BrewRun: Sendable {
         b.marks = b.marks(in: recording)
         b.finalWeight = recording.weight.isEmpty ? nil : (endTotal ?? tracker.total).map { ($0 * 100).rounded() / 100 }
         return b
+    }
+}
+
+/// Readings that have to stay somewhere for a moment. A hand trembles, and a single number says nothing.
+private struct Held: Sendable {
+    let seconds: Double
+    static let readings = 3, slack = 0.2, gap = 1.5, kept = 5.0
+    private(set) var all: [(t: Double, v: Double)] = []
+    /// The most that ever held.
+    private(set) var peak = 0.0
+    init(seconds: Double) { self.seconds = seconds }
+
+    mutating func add(_ v: Double, at t: Double) {
+        guard all.last.map({ t > $0.t }) ?? true else { return }
+        all.append((t, v)); all.removeAll { t - $0.t > Self.kept }
+        var low = v, seen = 0, last = t
+        for r in all.reversed() {
+            guard last - r.t <= Self.gap else { return }
+            low = min(low, r.v); seen += 1; last = r.t
+            if seen >= Self.readings, t - r.t >= seconds - 0.001 { peak = max(peak, low); return }
+        }
+    }
+    /// What came before the brew doesn't count.
+    mutating func start(at t: Double) { all.removeAll { $0.t < t }; peak = 0 }
+
+    func isOver(_ v: Double) -> Bool { holds({ $0 >= v }, while: { $0 >= v - Self.slack }) }
+    /// Everything is under it before it was ever above. Clearly above, or a slow rise past the value would count as a fall.
+    func isUnder(_ v: Double) -> Bool { peak > v + Self.slack && holds({ $0 <= v }, while: { $0 <= v + Self.slack }) }
+    /// The latest readings got there and stayed. They may slip a little on the way, but a gap begins it again.
+    private func holds(_ isThere: (Double) -> Bool, while stays: (Double) -> Bool) -> Bool {
+        guard let newest = all.last else { return false }
+        var last = newest.t, seen = 0, since = (t: newest.t, count: 0)
+        for r in all.reversed() {
+            guard last - r.t <= Self.gap, stays(r.v) else { break }
+            seen += 1; last = r.t
+            if isThere(r.v) { since = (r.t, seen) }
+        }
+        return since.count >= Self.readings && newest.t - since.t >= seconds - 0.001
     }
 }

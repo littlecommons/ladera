@@ -155,7 +155,7 @@ private struct EntryView: View {
                 Text(RecipeWords.line(r)).font(.subheadline)
                 RecipeShape(recipe: r).fill(.water).frame(height: 64).frame(maxWidth: .infinity).background(.paper).clipShape(.rect(cornerRadius: 14))
                 if let c = r.changes { Text(c).font(.subheadline) }
-                ForEach(r.plan(), id: \.step.id) { p in Text("\(Say.clock(p.start))  \(RecipeWords.step(p.step))").font(.subheadline.monospacedDigit()) }
+                ForEach(r.plan(), id: \.step.id) { p in Text("\(p.knowsStart ? Say.clock(p.start) : "then")  \(RecipeWords.step(p.step))").font(.subheadline.monospacedDigit()) }
             }
         } else if let v = entry.item as? Variation {
             Text(["a variation of \(v.base.name)", v.coffee.map { "for \($0.name)" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline)

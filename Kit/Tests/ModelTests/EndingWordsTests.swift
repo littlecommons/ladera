@@ -67,7 +67,7 @@ struct EndingWordsTests {
 
     @Test func `mistakes in a list are said`() {
         func problems(_ list: [Ending], _ kind: Step.Kind = .stage) -> String { var s = Step(kind, name: "press", target: 20); s.until = list; var r = Recipe(name: "a", method: .lever, dose: 18); r.steps = [s]; return r.problems().joined(separator: ". ") }
-        #expect(problems([Ending(.time, 3), Ending(.time, 5)]).contains("twice") && problems([Ending(.weight)]).contains("how much") && problems([Ending(.time, 3)], .pour).contains("only a stage"))
+        #expect(problems([Ending(.time, 3), Ending(.time, 5)]).contains("twice") && problems([Ending(.weight)]).contains("how much") && problems([Ending(.time, 3)], .pour).contains("only those can have a list"))
         #expect(problems([Ending(.time, 3), Ending(.weight, 5), Ending(.firstDrip), Ending(.pressureOver, 5)]).contains("more than 3") && !problems([Ending(.firstDrip), Ending(.time, 5)]).contains("end"))
     }
 
@@ -77,5 +77,37 @@ struct EndingWordsTests {
         #expect(try JSON.decoder().decode(Step.self, from: s).until == [Ending(.time, 20)])
         // Without a list nothing new is written, so files of older recipes stay as they are.
         #expect(!String(decoding: try JSON.encoder().encode(Step(.stage)), as: UTF8.self).contains("until"))
+    }
+
+    @Test func `flow and pouring read as plain sentences, flow with one decimal`() {
+        #expect(stage(Ending(.flowOver, 2), Ending(.weight, 26), Ending(.time, 25)).endings.words == "until more than 2.0 g/s run into the cup, at 26 g, or after 25 seconds")
+        #expect(stage(Ending(.pressureOver, 8), Ending(.flowUnder, 1.25), Ending(.time, 25)).endings.words.contains("under 1.2 g/s") || stage(Ending(.pressureOver, 8), Ending(.flowUnder, 1.25), Ending(.time, 25)).endings.words.contains("under 1.3 g/s"))
+        var w = Step(.wait, duration: 25); w.end(when: [Ending(.pour), Ending(.time, 32)])
+        #expect(w.endings.words == "until you pour again, or after 32 seconds" && w.duration == 25 && w.limit == 32)
+        w.end(when: [Ending(.pour)]); #expect(w.until == [Ending(.pour)] && w.endingWords() == "until you pour again, or after 25 seconds")
+        w.end(when: []); #expect(w.until.isEmpty && w.advance == .manual)
+        // A wait without a list stays what it was, on the recipe's clock.
+        #expect(Step(.wait, duration: 25).endings.isEmpty)
+    }
+
+    @Test func `a start nobody can know isn't given`() {
+        var a = stage(Ending(.firstDrip)), b = stage(Ending(.pressureOver, 8)); a.duration = nil; b.duration = 5
+        var r = Recipe(name: "a", method: .lever, dose: 18); r.steps = [b, a, b, b]
+        #expect(r.plan().map(\.knowsStart) == [true, true, false, false])
+        r.steps[3].start = 40; #expect(r.plan().map(\.knowsStart) == [true, true, false, true])
+    }
+
+    @Test func `a pour can't end a stage, and no pressure ends a wait`() {
+        var a = Step(.stage, name: "press"); a.until = [Ending(.pour)]; var b = Step(.wait, name: "bloom", duration: 20); b.until = [Ending(.pressureOver, 3)]
+        var r = Recipe(name: "a", method: .lever, dose: 18); r.steps = [a, b]
+        #expect(r.problems().filter { $0.contains("can't end by") }.count == 2)
+    }
+
+    @Test func `a variation can make a soak longer`() {
+        var r = Recipe(name: "soaked", method: .pourOver, dose: 15); r.water = 240
+        var w = Step(.wait, name: "soak"); w.end(when: [Ending(.time, 40)]); r.steps = [Step(.pour, duration: 20, target: 240), w, Step(.drawdown)]
+        var c = StepChange(w.id); c.duration = 60; var v = Variation(of: r); v.steps = [c]
+        #expect(r.with(v).steps[1].until == [Ending(.time, 60)] && r.with(v).plan()[2].start == 80)
+        var new = r; new.steps[1].end(when: [Ending(.pour), Ending(.time, 50)]); v = Variation(of: r); v.take(new, over: r); #expect(r.with(v).steps == new.steps)
     }
 }

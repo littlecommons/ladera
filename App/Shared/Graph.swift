@@ -38,12 +38,14 @@ enum Plan {
     }
     /// Against time. Targets that follow the cup's weight are spread over the stage, because their time isn't known.
     nonisolated static func pressure(_ r: Recipe) -> [(Double, Double)] {
-        var out: [(Double, Double)] = []
+        var out: [(Double, Double)] = [], late = 0.0
         for p in r.plan() {
+            // One that doesn't say how long it lasts gets some room, and the ones after it move along.
+            let start = p.start + late; if p.end <= p.start { late += 12 }
             guard let c = p.step.pressure, let first = c.points.first, let last = c.points.last else { continue }
             let length = p.end > p.start ? p.end - p.start : 12
-            if c.along == .time { out.append((p.start, first.value)); out += c.points.filter { $0.at > 0 && $0.at < length }.map { (p.start + $0.at, $0.value) }; out.append((p.start + length, c.value(at: length) ?? last.value)) }
-            else { let span = max(last.at - first.at, 0.1); out += c.points.map { (p.start + ($0.at - first.at) / span * length, $0.value) } }
+            if c.along == .time { out.append((start, first.value)); out += c.points.filter { $0.at > 0 && $0.at < length }.map { (start + $0.at, $0.value) }; out.append((start + length, c.value(at: length) ?? last.value)) }
+            else { let span = max(last.at - first.at, 0.1); out += c.points.map { (start + ($0.at - first.at) / span * length, $0.value) } }
         }
         return out
     }

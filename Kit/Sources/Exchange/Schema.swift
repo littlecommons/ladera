@@ -60,8 +60,8 @@ public enum Format {
         Field("heatLevel", .text, "the step of heat in the machine's own words, when it has fixed steps, such as three lights. the water's temperature goes in temperature"),
     ]
 
-    static let ending: Shape = .group([Field("when", .choice(Ending.When.allCases.map(\.rawValue)), "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup", required: true),
-                                        Field("value", .number(0...86400), "always, except with firstDrip")])
+    static let ending: Shape = .group([Field("when", .choice(Ending.When.allCases.map(\.rawValue)), "time: seconds in this stage. weight: total grams in the cup. pressureOver, pressureUnder: bar, under only counts after it was above. firstDrip: the first coffee in the cup. flowOver, flowUnder: g/s into the cup, from two seconds after the first drops. a wait between pours can only end by time, counted from the end of the pour, or by pour: somebody pours again", required: true),
+                                        Field("value", .number(0...86400), "always, except with firstDrip and pour")])
 
     static let step: [Field] = [
         Field("id", .id, fill: .newID), Field("kind", .choice(Step.Kind.allCases.map(\.rawValue)), "pour, wait, handsOn (swirl or stir: the scale is ignored), drawdown, or stage (part of an espresso shot)", required: true),
@@ -76,7 +76,7 @@ public enum Format {
         Field("lever", .text, "for stage: what to do with the lever"),
         Field("advance", .choice(Step.Advance.allCases.map(\.rawValue)), "what ends the step. the app goes on by itself, manual only where nothing else can say it is done. usual: weight for pour, time for wait and handsOn, manual for drawdown"),
         Field("advancePressure", .amount(0...20, "bar"), "with advance: pressure"), Field("longest", .amount(0...86400, "s"), "for a stage that waits for a pressure, a weight or the first drip: seconds after which it goes on all the same. without it duration is used, and without that 15 s for a pressure, 30 s for the first drip, 45 s for a weight"),
-        Field("until", .list(ending), "for stage: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts"), Field("note", .text), Field("machineNote", .text, "only what holds for the machine the recipe is made for. hidden on any other"),
+        Field("until", .list(ending), "for stage and wait: one to three things that end it, the main one first. the first that comes true ends it. only needed when target, advance, advancePressure and longest can't say it. where it is there, it alone counts"), Field("note", .text), Field("machineNote", .text, "only what holds for the machine the recipe is made for. hidden on any other"),
     ]
 
     static let common: [Field] = [Field("created", .moment, fill: .now), Field("updated", .moment, fill: .now), Field("archived", .moment, "only when put away")]

@@ -1,9 +1,10 @@
 import Foundation
 
-/// One thing that ends a stage of a shot. A stage has up to three, the main one first. Any of them is enough.
+/// One thing that ends a stage of a shot, or a wait between two pours. A step has up to three, the main one first.
+/// Any of them is enough.
 public struct Ending: Codable, Hashable, Sendable {
     public enum When: String, Codable, CaseIterable, Sendable {
-        /// Seconds in this stage.
+        /// Seconds in this step. For a wait they count from the end of the pour, however long that took.
         case time
         /// Grams in the cup, all together.
         case weight
@@ -13,9 +14,17 @@ public struct Ending: Codable, Hashable, Sendable {
         case pressureUnder
         /// The first coffee in the cup. It has no value.
         case firstDrip
-        public var hasValue: Bool { self != .firstDrip }
+        /// Grams a second into the cup, from two seconds after the first drops. Flow into the puck is something else, and no scale sees it.
+        case flowOver
+        /// The same, but only after it was above.
+        case flowUnder
+        /// Somebody pours again. For a wait between pours, when the person watches the bed and the scale watches the person.
+        case pour
+        public var hasValue: Bool { self != .firstDrip && self != .pour }
+        /// Whether this kind of step can end by it.
+        public func fits(_ kind: Step.Kind) -> Bool { switch self { case .time: kind == .stage || kind == .wait; case .pour: kind == .wait; default: kind == .stage } }
         public var needsPressure: Bool { self == .pressureOver || self == .pressureUnder }
-        public var needsScale: Bool { self == .weight || self == .firstDrip }
+        public var needsScale: Bool { [.weight, .firstDrip, .flowOver, .flowUnder, .pour].contains(self) }
     }
     public var when: When
     public var value: Double?
@@ -36,10 +45,10 @@ private struct Maybe<T: Decodable>: Decodable { let value: T?; init(from decoder
 
 public extension Step {
     /// Everything that ends this stage, the main one first. An older recipe says it in other fields, which mean the same.
-    /// Empty where only a touch does. The time that is there for safety is among them, see `usualTime`.
+    /// Empty where only a touch does, and for a wait that goes by the recipe's clock. The time that is there for safety is among them, see `usualTime`.
     var endings: [Ending] {
+        if !until.isEmpty, kind == .stage || kind == .wait { return until + (usualTime ?? spareTime).map { [Ending(.time, $0)] }.orNone }
         guard kind == .stage else { return [] }
-        if !until.isEmpty { return until + (usualTime ?? spareTime).map { [Ending(.time, $0)] }.orNone }
         let weight = target.map { [Ending(.weight, $0)] }.orNone, time = limit.map { [Ending(.time, $0)] }.orNone
         return switch ends {
         case .time: time + weight
@@ -52,10 +61,10 @@ public extension Step {
 
     /// The most seconds it takes, when the recipe names something that may never come and no time beside it.
     var usualTime: Double? {
-        guard kind == .stage, longest == nil, duration == nil else { return nil }
+        guard kind == .stage || kind == .wait && !until.isEmpty, longest == nil, duration == nil else { return nil }
         let main: Ending.When? = until.first?.when ?? { switch ends { case .weight: .weight; case .pressure: .pressureOver; case .firstDrip: .firstDrip; case .time, .manual: nil } }()
         guard !until.contains(where: { $0.when == .time }) else { return nil }
-        return switch main { case .pressureOver, .pressureUnder: 15; case .firstDrip: 30; case .weight: 45; case .time, nil: nil }
+        return switch main { case .pressureOver, .pressureUnder: 15; case .firstDrip: 30; case .weight, .flowOver, .flowUnder, .pour: 45; case .time, nil: nil }
     }
     /// The length it usually takes stands in for a time nobody named.
     private var spareTime: Double? { until.contains { $0.when == .time } ? nil : longest ?? duration }
@@ -79,6 +88,12 @@ public extension Step {
         var all: [Ending] = []
         for e in list.prefix(Ending.most) where !all.contains(where: { $0.when == e.when }) { all.append(e) }
         func value(_ w: Ending.When) -> Double? { all.first { $0.when == w }?.value }
+        if kind == .wait {
+            // Its seconds count from the end of the pour, which the older fields can't say.
+            until = all; longest = nil; advance = all.isEmpty ? .manual : nil
+            if all.first?.when == .time || duration == nil { duration = value(.time) ?? duration }
+            return
+        }
         until = []; target = value(.weight); advancePressure = value(.pressureOver); longest = nil; advance = nil
         guard let main = all.first else { advance = .manual; return }
         let kinds = all.map(\.when), time = value(.time)
@@ -87,17 +102,21 @@ public extension Step {
         case .weight: advance = duration == nil ? nil : .weight; longest = time
         case .pressureOver: advance = .pressure; longest = time
         case .firstDrip: advance = .firstDrip; longest = time
-        case .pressureUnder: advance = target == nil ? .time : .weight; longest = target == nil ? nil : time; if target == nil { duration = duration ?? time ?? 15 }
+        case .pressureUnder, .flowOver, .flowUnder, .pour: advance = target == nil ? .time : .weight; longest = target == nil ? nil : time; if target == nil { duration = duration ?? time ?? 15 }
         }
         // The order after the main one is only for the words.
-        let isPlain = kinds.filter { $0 != main.when && $0 != .weight && $0 != .time }.isEmpty && main.when != .pressureUnder
+        let isPlain = kinds.filter { $0 != main.when && $0 != .weight && $0 != .time }.isEmpty && [.time, .weight, .pressureOver, .firstDrip].contains(main.when)
         if !isPlain { until = all }
     }
 
     /// Keeps the older fields and `until` saying the same, after one of them was changed or read from a file.
     mutating func settle(changed: Set<Ending.When> = []) {
-        guard kind == .stage, !until.isEmpty else { return }
+        guard kind == .stage || kind == .wait, !until.isEmpty else { return }
         var all = until
+        if kind == .wait {
+            if let i = all.firstIndex(where: { $0.when == .time }) { if changed.contains(.time), let duration { all[i].value = duration } }
+            return end(when: all)
+        }
         for (w, v) in [(Ending.When.weight, target), (.pressureOver, advancePressure), (.time, all.first?.when == .time ? duration : longest)] {
             guard let v else { continue }
             if let i = all.firstIndex(where: { $0.when == w }) { if changed.contains(w) { all[i].value = v } } else if changed.contains(w) || w != .pressureOver, all.count < Ending.most { all.append(Ending(w, v)) }
@@ -117,6 +136,7 @@ public extension [Ending] {
     var words: String {
         guard let main = first else { return "until you tap" }
         func n(_ e: Ending) -> String { Words.number(e.value ?? 0) }
+        func flow(_ e: Ending) -> String { Words.flow(e.value ?? 0) + " g/s" }
         func seconds(_ e: Ending) -> String { "after \(n(e)) \(e.value == 1 ? "second" : "seconds")" }
         let start = switch main.when {
         case .time: seconds(main)
@@ -124,6 +144,9 @@ public extension [Ending] {
         case .pressureOver: "until \(n(main)) bar"
         case .pressureUnder: "until it falls under \(n(main)) bar"
         case .firstDrip: "until the first drops"
+        case .flowOver: "until more than \(flow(main)) run into the cup"
+        case .flowUnder: "until less than \(flow(main)) run into the cup"
+        case .pour: "until you pour again"
         }
         let rest = dropFirst().map { e in
             switch e.when {
@@ -132,6 +155,9 @@ public extension [Ending] {
             case .pressureOver: "at \(n(e)) bar"
             case .pressureUnder: "under \(n(e)) bar"
             case .firstDrip: "at the first drops"
+            case .flowOver: "over \(flow(e))"
+            case .flowUnder: "under \(flow(e))"
+            case .pour: "when you pour again"
             }
         }
         guard let last = rest.last else { return start }

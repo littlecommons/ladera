@@ -102,6 +102,19 @@ enum Demo {
 extension Demo {
     /// Stages that end in more than one way, with a falling pressure that only the newer list can say.
     static func endings(_ library: Library) async {
+        if Rehearsals.has("-bed") {
+            func pour(_ name: String, _ s: Double, _ to: Double, _ flow: Double) -> Step { var p = Step(.pour, name: name, duration: s, target: to); p.flow = FlowTarget(flow); return p }
+            func wait(_ s: Double, _ note: String?, _ until: Ending...) -> Step { var w = Step(.wait, duration: s); w.end(when: until); w.note = note; return w }
+            var r = Recipe(name: "slow fill, long fall", method: .pourOver, dose: 15); r.water = 250; r.temperature = 94; r.time = Span(150, 190)
+            r.steps = [pour("bloom", 10, 45, 4.5), wait(30, nil, Ending(.time, 30)), pour("second pour", 21, 150, 5), wait(25, "the water is about 1 cm above the coffee", Ending(.pour), Ending(.time, 32)), pour("last pour", 20, 250, 5), Step(.drawdown)]
+            await library.save(r); return
+        }
+        if Rehearsals.has("-flow") {
+            func stage(_ name: String, _ points: [Curve.Point], _ until: Ending...) -> Step { var s = Step(.stage, name: name); s.pressure = Curve(points, tolerance: 0.6); s.end(when: until); return s }
+            var r = Recipe(name: "slow fill, long fall", method: .lever, dose: 18); r.yield = 42; r.temperature = 92; r.time = Span(28, 45)
+            r.steps = [stage("soak", [.init(0, 3)], Ending(.firstDrip), Ending(.time, 18)), stage("hold eight", [.init(0, 3), .init(4, 8)], Ending(.flowOver, 2.2), Ending(.weight, 26), Ending(.time, 25)), stage("ease off", [.init(0, 7), .init(15, 4)], Ending(.weight, 42))]
+            await library.save(r); return
+        }
         func stage(_ name: String, _ points: [Curve.Point], usual: Double?, _ until: Ending...) -> Step { var s = Step(.stage, name: name, duration: usual); s.pressure = Curve(points, tolerance: 0.6); s.end(when: until); if until.first?.when != .time { s.duration = usual }; return s }
         let isWeak = Rehearsals.has("-weak"), out = isWeak ? 90.0 : 40
         var r = Recipe(name: "slow fill, long fall", method: .lever, dose: 18); r.yield = out; r.temperature = 93; r.time = Span(30, 45)

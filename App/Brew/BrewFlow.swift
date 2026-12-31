@@ -308,10 +308,18 @@ struct PrepareScreen: View {
     private var unseen: [String] {
         guard plan.source != .simulated, let steps = plan.used?.steps else { return [] }
         return steps.dropLast().compactMap { s in
-            guard let main = s.endings.first, let limit = s.limit, let name = s.name ?? s.pressure?.points.last.map({ "\(Say.number($0.value)) bar" }) else { return nil }
+            guard let main = s.endings.first, let limit = s.limit, let name = s.name ?? s.pressure?.points.last.map({ "\(Say.number($0.value)) bar" }) ?? (s.kind == .wait ? "wait" : nil) else { return nil }
             let needsSensor = main.when.needsPressure && (plan.source == .clock || sensor == nil), needsScale = main.when.needsScale && (plan.source == .clock || scale == nil)
             guard needsSensor || needsScale else { return nil }
-            return "“\(name)” goes on after \(Say.number(limit)) seconds. \(main.when == .firstDrip ? "seeing the first drops" : "waiting for \(Say.number(main.value ?? 0)) \(needsSensor ? "bar" : "g")") needs a \(needsSensor ? "pressure sensor" : "scale")."
+            return "“\(name)” goes on after \(Say.number(limit)) seconds. \(Self.seeing(main)) needs a \(needsSensor ? "pressure sensor" : "scale")."
+        }
+    }
+    private static func seeing(_ e: Ending) -> String {
+        switch e.when {
+        case .firstDrip: "seeing the first drops"
+        case .pour: "noticing that you pour"
+        case .flowOver, .flowUnder: "waiting for \(Say.flow(e.value ?? 0)) g/s"
+        case .time, .weight, .pressureOver, .pressureUnder: "waiting for \(Say.number(e.value ?? 0)) \(e.when.needsPressure ? "bar" : "g")"
         }
     }
     private var source: some View {

@@ -235,7 +235,7 @@ private struct PourPicture: View {
             Text(g.isDue ? g.step?.kind == .handsOn && g.step?.action?.movesValve != true ? "let go" : g.next?.step.kind == .pour ? "pour" : "now" : Say.clock(left.rounded(.up))).font(.number((g.isDue ? 112 : 150) * u)).at(place.left - 5 * u, place.number, u)
             if g.total != nil, g.scaleIsFresh { Text("\(Say.weight(max(now.grams, 0))) g").font(.number(40 * u)).foregroundStyle(place.isWide ? .ink : .onWater).at(place.isWide ? place.side : place.left, place.isWide ? place.number - 36 * u : place.floor + 36 * u, u) }
             if abs(down - place.top - 54 * u) > 24 * u || !place.isStacked { clock } else { Text(Say.clock(g.clock)).font(.number(30 * u)).at(place.left, place.top + 26 * u, u) }
-            if let next = g.next?.step, next.kind == .pour, let words = LiveWords.joined([g.heat.map { "water at \(Say.number($0)) °C" }, LiveWords.valve(g), LiveWords.how(next, withFlow: true)]) {
+            if let next = g.next?.step, next.kind == .pour, let words = LiveWords.waiting(g, before: next) {
                 let width = place.isWide ? place.W - place.side - 20 : place.W - place.left * 2
                 Text(words).font(.number(place.small(20))).lineLimit(4).minimumScaleFactor(0.8).frame(width: width, height: place.isWide ? place.sideHeight : max(place.floor - place.number - 84 * u, 20), alignment: .topLeading)
                     .position(x: place.isWide ? place.side + width / 2 : place.W / 2, y: place.isWide ? place.sideTop + place.sideHeight / 2 : (place.number + 80 * u + place.floor - 4 * u) / 2)
@@ -623,7 +623,7 @@ enum LiveWords {
         switch step.kind {
         case .pour: step.target.map { "to \(Say.number($0))" } ?? "pour"
         case .handsOn: step.action == nil ? "swirl" : step.handsWords(on: drain)
-        case .wait: step.duration.map { "wait \(Say.clock($0))" } ?? "wait"
+        case .wait: (step.until.isEmpty ? step.duration : step.limit).map { "wait \(Say.clock($0))" } ?? "wait"
         case .drawdown: "let it drain"
         case .stage: step.name ?? "the next stage"
         }
@@ -637,6 +637,7 @@ enum LiveWords {
         if g.next == nil { return step.kind == .drawdown ? nil : weight.map { "until \($0.dropFirst(3))" } ?? time.map { "over \($0)" } }
         switch step.kind {
         case .pour: return weight ?? time
+        case .wait where poursWhenReady(g): return either(["when you pour", time].compactMap { $0 })
         case .wait, .handsOn, .drawdown: return time
         case .stage:
             if g.awaitsPressure { return "counts from the first pressure" }
@@ -644,6 +645,8 @@ enum LiveWords {
             return either(g.endings.map { ending($0, left: g.left) })
         }
     }
+    /// The person watches the bed, and the scale notices when they pour.
+    static func poursWhenReady(_ g: BrewRun.Guide) -> Bool { g.moment == .wait && !g.isDue && g.endings.contains { $0.when == .pour } && g.next?.step.kind == .pour }
     /// One thing that ends a stage, as it stands behind "then ease off".
     private static func ending(_ e: Ending, left: Double?) -> String {
         let n = e.value.map { Say.number($0) } ?? ""
@@ -653,6 +656,9 @@ enum LiveWords {
         case .pressureOver: "at \(n) bar"
         case .pressureUnder: "under \(n) bar"
         case .firstDrip: "at the first drops"
+        case .flowOver: "at \(Say.flow(e.value ?? 0)) g/s"
+        case .flowUnder: "under \(Say.flow(e.value ?? 0)) g/s"
+        case .pour: "when you pour"
         }
     }
     private static func either(_ all: [String]) -> String? {
@@ -668,6 +674,9 @@ enum LiveWords {
         case .pressureOver: "\(n) bar didn't come in time"
         case .pressureUnder: "it didn't fall under \(n) bar in time"
         case .firstDrip: "no drops in time"
+        case .flowOver: "\(Say.flow(e.value ?? 0)) g/s didn't come in time"
+        case .flowUnder: "it didn't fall under \(Say.flow(e.value ?? 0)) g/s in time"
+        case .pour: "its time is over"
         }
     }
     /// The last three seconds of a stage, large enough for the corner of an eye.
@@ -677,6 +686,12 @@ enum LiveWords {
     }
     static func flow(_ f: FlowTarget) -> String {
         f.accepted.high - f.accepted.low < 0.05 ? "\(Say.flow(f.target)) g/s" : "\(Say.number(f.accepted.low))–\(Say.number(f.accepted.high)) g/s"
+    }
+    /// What to look for while waiting, and how the next pour goes.
+    static func waiting(_ g: BrewRun.Guide, before next: Step) -> String? {
+        let look = poursWhenReady(g) ? Say.kept("pour when you see it" + (g.step?.note.map { ": \($0)" } ?? "")) : g.step?.note
+        let all = [look, joined([g.heat.map { "water at \(Say.number($0)) °C" }, valve(g), how(next, withFlow: true)])].compactMap { $0 }
+        return all.isEmpty ? nil : all.joined(separator: "\n")
     }
     /// How to pour it.
     static func how(_ s: Step, withFlow: Bool = false) -> String? {
@@ -689,7 +704,7 @@ enum LiveWords {
         switch g.moment {
         case .ready: parts.append(method.weighsBeverage ? "press when you're ready" : "pour when you're ready"); if let b = before(g) { parts.append(b.replacing("\n", with: ", ")) }
         case .pour: parts.append(g.target.map { "pour to \(Say.number($0)) grams" } ?? "pour"); if let r = g.remaining, g.total != nil { parts.append("\(Say.weight(r)) to go") }
-        case .wait: parts.append("wait \(Int(g.left ?? 0)) seconds")
+        case .wait: parts.append(poursWhenReady(g) ? "pour when you see it, or in \(Int(g.left ?? 0)) seconds" : "wait \(Int(g.left ?? 0)) seconds"); if let n = g.step?.note { parts.append(n) }
         case .handsOn: parts.append("\((g.action ?? .swirl).words(on: g.drain))\(g.left.map { ", \(Int($0.rounded(.up))) seconds left" } ?? "")")
         case .drawdown: parts.append("draining")
         case .stage: parts.append(g.step?.name ?? "stage"); if let b = g.pressure { parts.append("\(Say.flow(b)) bar") }; if let t = g.pressureTarget { parts.append("target \(Say.flow(t))") }
