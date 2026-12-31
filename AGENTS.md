@@ -302,7 +302,7 @@ The first brew with a real scale and sensor was a shot by the owner on build 4 (
 
 The brew screen, the page for a brew's beginning and end, the delete question and the page after a brew were looked at for build 7 on an iPhone 17, an iPhone 18 Pro Max and an iPad Air, in light and dark, sideways and with very large text.
 
-For build 8 the live activity was watched on an iPhone 17 (lock screen, island compact and open, very large text, the button, the result) and an iPad Pro 13-inch. The island's smallest form, which shows beside another app's activity, was only built. The home screen widgets were seen in light, dark, clear, tinted and with very large text. Libraries from builds 3, 6 and 7 were opened with it: nothing was missing.
+For build 8 the live activity was watched on an iPhone 17 (lock screen, island compact and open, very large text, the button, the result) and an iPad Pro 13-inch. The island's smallest form, which shows beside another app's activity, was only built. The home screen widgets were seen in light, dark, clear, tinted and with very large text. Libraries from builds 3, 6 and 7 were opened with it: nothing was missing. Build 8 was never uploaded. Its parts came out with build 9, which was installed over the store version of build 7 in a simulator: every item, graph and picture was the same, byte for byte. The library doesn't move into the app group.
 
 Tested on the Mac: the engine, analysis, storage, undo, broken and AI-written files, pictures in files, decoding of recorded and made-up device bytes, crash recovery, reading the words of a bag.
 
