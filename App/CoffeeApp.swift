@@ -1,5 +1,6 @@
 import Brewing
 import Exchange
+import Glance
 import Model
 import Storage
 import SwiftUI
@@ -22,7 +23,7 @@ struct CoffeeApp: App {
                 .littleCommonsIntro()
                 .environment(library).environment(radio).environment(preferences).environment(navigator).environment(assistant)
                 .preferredColorScheme(preferences.look.scheme)
-                .task { await library.open(at: Rehearsals.libraryURL); radio.use(library.parcel.devices); await Rehearsals.run(library: library, navigator: navigator, preferences: preferences) }
+                .task { await LockScreen.clear(); await library.open(at: Rehearsals.libraryURL); radio.use(library.parcel.devices); await Rehearsals.run(library: library, navigator: navigator, preferences: preferences) }
                 .onChange(of: library.parcel.devices) { radio.use(library.parcel.devices) }
                 .onChange(of: phase) { _, now in if now != .inactive { radio.sceneChanged(inFront: now == .active) } }
         }
@@ -35,9 +36,15 @@ struct CoffeeApp: App {
     var tab = Tab.today
     var paths: [Tab: NavigationPath] = [:]
     var brewing: Brewing?
+    /// True from the start of a brew until its last page is closed. Before the start nothing is lost by going elsewhere.
+    var isUnderway = false
     var importing: Incoming?
     var sharing: Outgoing?
     var asking: Question?
+    /// The brew somebody wants to write down the taste of, straight from the lock screen or a widget.
+    var tasting: UUID?
+    /// A tap that came before the coffees were read.
+    var pending: GlanceLink?
     struct Question: Identifiable { let id = UUID(); let task: AssistantGuide.Task; var items: [any Item] = [] }
     #if DEBUG
     var rehearsed: Rehearsed?
@@ -88,7 +95,11 @@ struct RootView: View {
         .sheet(item: $navigator.rehearsed) { Rehearsals.sheet($0.id, library) }
         #endif
         .sheet(item: $navigator.importing) { ImportScreen(data: $0.data) }
-        .onOpenURL { navigator.open(file: $0, library) }
+        .onOpenURL { url in
+            guard let link = GlanceLink(url) else { return navigator.open(file: url, library) }
+            if library.isLoaded { navigator.follow(link, in: library) } else { navigator.pending = link }
+        }
+        .onChange(of: library.isLoaded) { if let l = navigator.pending { navigator.pending = nil; navigator.follow(l, in: library) } }
     }
 
     private func stack(_ tab: Navigator.Tab, @ViewBuilder _ root: () -> some View) -> some View {

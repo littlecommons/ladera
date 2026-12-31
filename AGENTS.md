@@ -14,9 +14,11 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
   - `Brewing`: the brew engine (`BrewRun`), weight and flow, analysis, comparison.
   - `Storage`: one SQLite file with one JSON document for each item, undo for every change, the journal of the running brew.
   - `Exchange`: files in and out, checking, the guide for assistants, what a deletion affects.
+  - `Glance`: the small copy the widgets read, the links they open, what the lock screen is told during a brew and how often.
   - `Simulation`: a pretend person with a pretend scale and sensor.
   - `Assistant`: builds requests to an AI service and reads the answers. It never uses the network itself; `App/Share/Ask.swift` does that and keeps the key in the Keychain.
 - `App/`: the screens. `Brew/LiveView.swift` is the brew screen. `Things/Radio.swift` is Bluetooth. `Shared/Blocks.swift` is the look of the pages where things are filled in. `Shared/Drawing.swift` is the style of the equipment drawings (line, colors, sizes), `Shared/Drawings.swift` the outlines and which thing gets which.
+- `Widgets/`: the widgets and the live activity, a second target. `Both/` is compiled into the app and the widgets: colors, fonts, the live activity's data and its button. `App/Brew/LockScreen.swift` feeds it, `App/Shared/Glancing.swift` writes the copy and follows the taps.
 - `docs/file-format.md` and `docs/file-format.schema.json` are written by the code. Don't edit them by hand.
 - `docs/future-server.md`: where a server or MCP tool would connect. Nothing of it is built.
 - `docs/first-brews.md`: what to try with a real scale, sensor and phone.
@@ -97,6 +99,12 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - ladera before build 6 doesn't know baskets and papers. It leaves out a recipe or accessory that has one and says why.
 - The DiFluid R2 is only listened to. Writing to it is the owner's decision. No code comes from GPL projects.
 - Coffee in the cup is the full server less its saved empty weight. A weight that can't be right is refused with a reason, an unlikely one is asked about.
+- The brew is on the lock screen and in the Dynamic Island, with a switch in settings that is on at first. It begins and ends with the brew, is taken away when a brew is thrown away, and one that was left behind goes when the app opens again. The only button there is the one the brew is waiting for.
+- iOS calls a live activity old after two minutes at the earliest, whatever `staleDate` says (seen on iOS 27.2). So nothing relies on `isStale`. Every message says until when it may be believed (`BrewNow.good`), and `Fresh` in `Widgets/LiveBrew.swift` hides the numbers at that moment without the app, with a system timer as a mask. That gives 8 seconds with the phone elsewhere and 12 with ladera in front.
+- Without a device the system may put the app to sleep in the background. Then the lock screen says to touch it to go on, and shows no step it can't know.
+- Three widgets: "brew" because it saves the most touches, "coffees" because what is left is the question asked away from the app, "last brew" because it asks for the taste. None says how fresh a coffee is. Names of coffees and ratings are hidden by the phone while it is locked, when the person wants that.
+- The widgets read a small copy (`glance.json` in the app group), never the library, which stays where it was. The copy can be lost without losing anything.
+- A touch on a widget goes where it says, also when the page before a brew is open. Only a brew that has begun stays.
 - The assistant is optional and off. Its answers go through the same checks and preview as an imported file.
 
 ## features asked for, and their state
@@ -192,6 +200,8 @@ Every item of the original request. "Done" means built and seen working in the s
 | Skip, swirl now, end early, brew without a recipe or without a scale | Done |
 | Nothing measured while swirling or stirring | Done, tested |
 | Notes while brewing, with better words afterwards | Done |
+| The brew on the lock screen and in the Dynamic Island, with the result and a way to "how was it?" | Done in the simulator, also when the scale goes silent, the app sleeps or is killed. Untried on a phone |
+| Widgets: next brew, open coffees, last brew, on the home and lock screen | Done in the simulator, iPhone and iPad. Untried on a phone |
 
 ### brews
 
@@ -258,6 +268,8 @@ The first brew with a real scale and sensor was a shot by the owner on build 4 (
 
 The brew screen, the page for a brew's beginning and end, the delete question and the page after a brew were looked at for build 7 on an iPhone 17, an iPhone 18 Pro Max and an iPad Air, in light and dark, sideways and with very large text.
 
+For build 8 the live activity was watched on an iPhone 17 (lock screen, island compact and open, very large text, the button, the result) and an iPad Pro 13-inch. The island's smallest form, which shows beside another app's activity, was only built. The home screen widgets were seen in light, dark, clear, tinted and with very large text. Libraries from builds 3, 6 and 7 were opened with it: nothing was missing.
+
 Tested on the Mac: the engine, analysis, storage, undo, broken and AI-written files, pictures in files, decoding of recorded and made-up device bytes, crash recovery, reading the words of a bag.
 
 Done by hand in the simulator: adding a coffee from an assistant's text and from a photo, freezing it in doses, brewing one by the clock, saving a new version with another grind.
@@ -273,6 +285,7 @@ Looked at in the simulator on iOS 27.2: whole simulated brews from start to save
 Not tested:
 
 - Any scale or sensor other than the owner's, a strength meter, tare and timers told by the app, and reconnecting.
+- On a phone: how quickly the lock screen follows with a real scale, whether the system keeps the app awake through a whole brew with Bluetooth, the always-on display, StandBy, and the first question for permission.
 - Any real iPhone or iPad: sound, vibration, camera, the screen staying on, brewing while the app is in the background, battery use.
 - iOS 26.
 - VoiceOver by ear, and reduced motion by eye.

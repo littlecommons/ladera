@@ -11,6 +11,7 @@ struct BrewFlow: View {
     @Environment(Library.self) private var library
     @Environment(Radio.self) private var radio
     @Environment(Preferences.self) private var preferences
+    @Environment(Navigator.self) private var navigator
     @State private var session: Session?
     @State private var finished: Brew?
 
@@ -21,7 +22,8 @@ struct BrewFlow: View {
             else { PrepareScreen(plan: $plan, begin: begin, close: { dismiss() }, isChoosingRecipe: choosesRecipe) }
         }
         .onChange(of: session?.phase) { _, phase in if phase == .finished { Task { await keep() } } }
-        .onDisappear { session?.close() }
+        .onChange(of: session != nil || finished != nil) { _, underway in navigator.isUnderway = underway }
+        .onDisappear { session?.close(); session?.seen(); navigator.isUnderway = false }
         #if DEBUG
         .task { if Rehearsals.has("-begin") { begin() } }
         #endif
@@ -55,6 +57,7 @@ struct BrewFlow: View {
 
     private func again(_ next: BrewPlan, _ wasSimulated: Bool) {
         var p = next; if wasSimulated { p.source = .simulated }
+        session?.seen()
         withAnimation { plan = p; session = nil; finished = nil }
     }
 

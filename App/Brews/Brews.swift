@@ -193,6 +193,7 @@ struct BrewPage: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("edit", systemImage: "square.and.pencil") { editing = true } }
             }
             .sheet(isPresented: $editing) { BrewEditor(brew: b) }
+            .task(id: navigator.tasting) { if navigator.tasting == id { navigator.tasting = nil; editing = true } }
             .sheet(isPresented: $correcting) { PourCorrection(brew: b) }
             .sheet(isPresented: $timing) { TimesCorrection(brew: b) { new in Task { await library.save(new, saying: "the beginning and end were changed") } } }
         } else { EmptyState(title: "this brew is gone", text: "").column().page() }

@@ -23,7 +23,7 @@ struct SettingsScreen: View {
                 }
                 Block("while brewing") {
                     VStack(spacing: 0) {
-                        toggle("sounds", $preferences.sounds); toggle("vibration", $preferences.taps); toggle("say the next step out loud", $preferences.voice); toggle("graph with a recipe", $preferences.showsGraph); toggle("graph without a recipe", $preferences.showsGraphFreely); toggle("start the scale's own timer too", $preferences.scaleTimer)
+                        toggle("sounds", $preferences.sounds); toggle("vibration", $preferences.taps); toggle("say the next step out loud", $preferences.voice); toggle("show the brew on the lock screen", $preferences.showsOnLockScreen); toggle("graph with a recipe", $preferences.showsGraph); toggle("graph without a recipe", $preferences.showsGraphFreely); toggle("start the scale's own timer too", $preferences.scaleTimer)
                     }
                 }
                 Block("share and import") {
@@ -53,6 +53,7 @@ private struct LittleCommonsSection: View {
         ("demora", "makes changes to your screen-time rules wait", "demora", .demoraLogo, true), ("dian", "a paper-like journal for your days", "dian", .dianLogo, true),
         ("dot remote", "your coffee scale on one calm screen", "dot-remote", .dotRemoteLogo, false), ("so la", "learn to read sheet music", "so-la", .soLaLogo, false),
         ("abcdash", "how fast can you type the alphabet?", "abcdash", .abcdashLogo, false), ("roce", "a racing game where the walls make you faster", "roce", .roceLogo, false),
+        ("pinza", "keeps track of your clothes and what needs a wash", "pinza", .pinzaLogo, false),
     ]
     @ScaledMetric(relativeTo: .headline) private var bird = 17.0
     var body: some View {
@@ -78,7 +79,7 @@ private struct LittleCommonsSection: View {
                 .accessibilityHint("opens the browser")
             }
             FlowRow(spacing: 10) {
-                Link("littlecommons.org", destination: Brand.site); Link("write to us", destination: URL(string: "mailto:\(Brand.contact)")!)
+                Link("littlecommons.org", destination: Brand.site); Link("write to us", destination: Brand.contact)
             }
             .buttonStyle(ChipButton()).padding(.top, 6)
             Text("\(Brand.name) \(Brand.version)").font(.footnote).foregroundStyle(.quiet)
@@ -147,6 +148,8 @@ private struct HelpScreen: View {
         ("lifting by accident", "the brew pauses its judging and goes on when the brewer is back."),
         ("espresso", "the block is your pressure. meet the line that comes from the right. the bar at the bottom is the cup."),
         ("without a scale", "the app counts the time and shows where the water should be, as an outline. you tap next if you're faster."),
+        ("on the lock screen", "while you brew, the lock screen and the dynamic island show the time, the weight, the step and what comes next. when nothing new arrives, the numbers go away instead of getting old. your phone asks once if ladera may do this, and there's a switch in settings."),
+        ("widgets", "brew opens your next brew as it was last time. coffees shows what's left. last brew asks how it was until you've said it. hold an empty place on your home or lock screen to add one."),
         ("freezing", "open a coffee and its bag. freeze the whole bag, or divide it into doses first. the days in the freezer are counted apart. the app never says how fresh a coffee is."),
         ("numbers", "tap any number of a brew to see how it's known: measured by a device, calculated from that, or interpreted. for pour-over the scale sees water going in, never coffee coming out."),
         ("adding a coffee", "take a picture of the bag and check what was filled in. or let an assistant write it: copy its answer, touch + and import, then paste."),
@@ -155,7 +158,7 @@ private struct HelpScreen: View {
         ("simulated brews", "nobody pours and no coffee is used. they are marked everywhere."),
     ]
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 8) { ForEach(Self.parts, id: \.0) { p in VStack(alignment: .leading, spacing: 6) { Text(p.0).font(.serif(.title3)).accessibilityAddTraits(.isHeader); Text(p.1) }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block() }; Link("ask us", destination: URL(string: "mailto:\(Brand.contact)")!).buttonStyle(ChipButton()) }.column().padding(.vertical, 8) }
+        ScrollView { VStack(alignment: .leading, spacing: 8) { ForEach(Self.parts, id: \.0) { p in VStack(alignment: .leading, spacing: 6) { Text(p.0).font(.serif(.title3)).accessibilityAddTraits(.isHeader); Text(p.1) }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block() }; Link("ask us", destination: Brand.contact).buttonStyle(ChipButton()) }.column().padding(.vertical, 8) }
             .page().navigationTitle("help")
     }
 }
@@ -167,8 +170,10 @@ private struct PrivacyScreen: View {
                 Text("your coffee stays on your phone.").font(.serif(.title))
                 Text("there's no account, no ads and no tracking. the app never sends anything to us. if you turn on asking an assistant with your own key, what you choose goes to that provider when you press send, and nowhere else. it's off until you turn it on, and it asks you before the first question to each provider.")
                 Text("bluetooth is only used to find, read and control the scales and sensors you add. the camera is only used when you take a picture, and pictures lose their location when you add them.")
+                Text("while you brew, the recipe's name, the time and the weight are on your lock screen, where others can see them. you can turn that off in settings. widgets read a small copy of your next brew, your open coffees and your last brew. it stays on this phone too.")
                 Text("a file leaves the app only when you share it. your phone's own backup may include the app's data, as with any app.")
                 Text("deleting the app deletes your coffees, recipes and brews, so share a copy first if you want to keep them. if you saved a key for an assistant, delete it in settings before that, because iOS may keep it.")
+                Link("ask about your data", destination: Brand.privacy).buttonStyle(ChipButton())
             }
             .column().padding(.vertical, 8)
         }

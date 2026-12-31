@@ -17,6 +17,7 @@ import SwiftUI
     struct Notice: Identifiable { let id = UUID(); var text: String; var undo: [Change] }
 
     @ObservationIgnored private var store: Store?
+    @ObservationIgnored private var telling: Task<Void, Never>?
     @ObservationIgnored private let thumbnails = NSCache<NSString, ShownPicture>()
     private let log = Logger(subsystem: "coffee", category: "library")
 
@@ -42,7 +43,10 @@ import SwiftUI
             trouble = "your coffees couldn't be opened. nothing was deleted. restart the phone and try again."
         }
         isLoaded = true
+        tellWidgets()
     }
+    /// Only the newest state is worth writing.
+    private func tellWidgets() { telling?.cancel(); telling = Task { try? await Task.sleep(for: .milliseconds(200)); if !Task.isCancelled { await refreshWidgets() } } }
 
     private func reload() async throws {
         guard let store else { return }
@@ -60,6 +64,7 @@ import SwiftUI
         p.collections = try await read(Collection.self).sorted { $0.created > $1.created }
         p.devices = try await read(Device.self).sorted { $0.created < $1.created }
         parcel = p
+        if isLoaded { tellWidgets() }
         if bad > 0 { trouble = "\(bad) \(bad == 1 ? "item" : "items") couldn't be read. they are still on your phone." }
     }
 
@@ -209,6 +214,8 @@ import SwiftUI
     var scaleTimer: Bool { didSet { keep(scaleTimer, "scaleTimer") } }
     /// The kinds of brew to choose from, in the person's own order.
     var kinds: [BrewKind] { didSet { keep(try? JSONEncoder().encode(kinds), "kinds") } }
+    /// A running brew on the lock screen and in the Dynamic Island.
+    var showsOnLockScreen: Bool { didSet { keep(showsOnLockScreen, "showsOnLockScreen") } }
     var activeScale: UUID? { didSet { keep(activeScale?.uuidString, "activeScale") } }
 
     init() {
@@ -219,6 +226,7 @@ import SwiftUI
         kinds = d.data(forKey: "kinds").flatMap { try? JSONDecoder().decode([BrewKind].self, from: $0) }.flatMap { $0.isEmpty ? nil : $0 } ?? BrewKind.usual
         func automatic(_ key: String) -> Automatic { d.data(forKey: key).flatMap { try? JSONDecoder().decode(Automatic.self, from: $0) } ?? .none }
         lastVessel = d.string(forKey: "lastVessel").flatMap(UUID.init); autoPour = automatic("autoPour"); autoShot = automatic("autoShot"); hasChosenAutomatic = d.bool(forKey: "hasChosenAutomatic")
+        showsOnLockScreen = d.object(forKey: "showsOnLockScreen") as? Bool ?? true
         activeScale = d.string(forKey: "activeScale").flatMap(UUID.init(uuidString:))
     }
     private func keep(_ value: Any?, _ key: String) { UserDefaults.standard.set(value, forKey: key) }

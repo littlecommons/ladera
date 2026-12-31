@@ -12,7 +12,7 @@ import SwiftUI
 ///                        n past the last recipe brews without one, -method espresso says how; -touch 18 knocks the scale at that second
 ///                        -variation takes the first variation, -ratio 16 brews without a recipe towards that ratio
 ///                        -auto switches on everything the app can do by itself, -ask-auto shows the question about it
-///                        -graph, -no-graph
+///                        -graph, -no-graph; -silent-at 70 loses the scale and the sensor then, -asleep-at 70 does what happens when the system puts the app to sleep
 ///   -sheet name          an editor: coffee, new-coffee, bag, divide, recipe, step, brew, pours, collection, add, classics,
 ///                        machine, accessory, vessel, new-variation, cup, times, delete, ask; -n which one
 ///   -classic n           adds classic recipe n of the ways to pour and uses it for -brew, -open recipe and -sheet recipe; -ice stays while the ice goes in
@@ -25,6 +25,14 @@ nonisolated enum Rehearsals {
     private static let arguments = ProcessInfo.processInfo.arguments
     static func value(_ name: String) -> String? { arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
     static func has(_ name: String) -> Bool { arguments.contains(name) }
+
+    /// Never true outside debug builds.
+    static func isPast(_ name: String, _ clock: Double) -> Bool {
+        #if DEBUG
+        if let at = value(name).flatMap(Double.init) { return clock >= at }
+        #endif
+        return false
+    }
 
     static var libraryURL: URL {
         #if DEBUG

@@ -217,6 +217,11 @@ extension Library {
 
     @ObservationIgnored private(set) var run: BrewRun
     @ObservationIgnored private var cues: Cues?
+    @ObservationIgnored private var lockScreen: BrewOnLockScreen?
+    /// Only in a rehearsal.
+    @ObservationIgnored private var isAsleep = false
+    @ObservationIgnored private var away = Away()
+    let sounds: Bool
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var writer: JournalWriter?
     @ObservationIgnored private var barista = Barista()
@@ -244,6 +249,7 @@ extension Library {
     @ObservationIgnored private var pretendIce = 0.0
 
     init(plan: BrewPlan, library: Library, radio: Radio, preferences: Preferences, replaying recording: Recording? = nil) {
+        sounds = preferences.sounds
         self.plan = plan; self.radio = radio; recipe = plan.followed(in: library)
         var auto = preferences.automatic(for: plan.method)
         // A recording has its own hands.
@@ -272,6 +278,8 @@ extension Library {
         mayCommand = library.parcel.devices.contains { $0.peripheral == id && $0.readingChecked != nil }
         startsTimer = preferences.scaleTimer && mayCommand
         cues = Cues(preferences, drain: run.drain)
+        // A recording is only looked at again.
+        lockScreen = BrewOnLockScreen(self, isWanted: preferences.showsOnLockScreen && recording == nil)
     }
 
     var hasScale: Bool { scale != nil || isSimulated }
@@ -288,6 +296,8 @@ extension Library {
         radio?.isBrewing = true
         radio?.onReading = { [weak self] c, reading, t in self?.receive(reading, from: c, at: t) }
         UIApplication.shared.isIdleTimerDisabled = true
+        Hands.act = { [weak self] brew, step in self?.touched(brew, step) }
+        away.watch { [weak self] in self?.settle() } asleep: { [weak self] done in if let self, let lockScreen { lockScreen.sleep(self, then: done) } else { done() } } closing: { [weak self] in self?.lockScreen?.clear() }
         began = steadyNow()
         run.getReady(at: now); settle()
         loop = Task { [weak self] in
@@ -301,6 +311,16 @@ extension Library {
         UIApplication.shared.isIdleTimerDisabled = false
         if let writer { Task { await writer.close() } }
         cues?.silence()
+        Hands.act = nil; away.stop()
+        if phase != .finished { lockScreen?.clear() }
+    }
+    /// The person has seen the result in the app, or doesn't want it.
+    func seen() { lockScreen?.clear() }
+
+    /// The button on the lock screen. It means one step, so a touch that comes too late does nothing.
+    private func touched(_ id: UUID, _ step: Int?) {
+        guard id == brew.id, phase == .running else { return }
+        if let step { if guide.index == step { next() } } else { finish() }
     }
 
     private func receive(_ reading: Reading, from c: Connection, at t: Double) {
@@ -361,8 +381,8 @@ extension Library {
             if let at = Rehearsals.value("-touch").flatMap(Double.init), run.phase == .running, run.clock >= at, run.clock < at + 0.5 { world.grams += 185 }
             #endif
             // Through the same bytes and the same decoding a real scale uses.
-            for r in scaleBytes.receive(Packets.scale(grams: world.grams, seconds: simulatedTime), at: t) { if case .weight(let g, let f, let d) = r { idleGrams = g; run.weight(g, flow: f, deviceTime: d, at: t) } }
-            if hasSensor { for r in pressureBytes.receive(Packets.pressure(bar: world.bar), at: t) { if case .pressure(let bar) = r { run.pressure(bar, at: t) } } }
+            if !Rehearsals.isPast("-silent-at", run.clock) { for r in scaleBytes.receive(Packets.scale(grams: world.grams, seconds: simulatedTime), at: t) { if case .weight(let g, let f, let d) = r { idleGrams = g; run.weight(g, flow: f, deviceTime: d, at: t) } } }
+            if hasSensor, !Rehearsals.isPast("-silent-at", run.clock) { for r in pressureBytes.receive(Packets.pressure(bar: world.bar), at: t) { if case .pressure(let bar) = r { run.pressure(bar, at: t) } } }
             run.tick(at: t)
         }
     }
@@ -375,7 +395,8 @@ extension Library {
         let lines = run.takeLines()
         if let writer, !lines.isEmpty { Task { await writer.append(lines) } }
         if phase == .running, let writer, steadyNow() - lastFlush > 1 { lastFlush = steadyNow(); Task { await writer.flush() } }
-        if phase == .finished, was != .finished { brew = result(); if startsTimer, let scale { radio?.send(.pauseTimer, to: scale) } }
+        if Rehearsals.isPast("-asleep-at", guide.clock) { if !isAsleep { isAsleep = true; lockScreen?.sleep(self) {} } } else { lockScreen?.follow(self, at: steadyNow()) }
+        if phase == .finished, was != .finished { brew = result(); lockScreen?.finish(self); if startsTimer, let scale { radio?.send(.pauseTimer, to: scale) } }
     }
 
     private func started() {

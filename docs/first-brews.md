@@ -20,7 +20,7 @@ Only one espresso shot has been brewed with this app and real devices so far. Go
 8. Brew a recipe with only water, with the big start and end buttons. The steps in between go on by themselves: do you notice each change without looking hard? Is what comes next said early enough? Then once more with both switches on under “let the app do it”: does it start with the first water?
 9. Swirl when it says so. The graph should have a gap there, and the brew should go on.
 10. Lift the brewer when you weren't asked to, then put it back. The brew should survive.
-11. Go to the home screen for ten seconds and come back.
+11. Go to the home screen for ten seconds and come back. Then lock the phone during a pour: does the weight on the lock screen keep up with the scale's own display, and does the app still react when you unlock it? Turn the scale off while the phone is locked: the weight should be gone after a few seconds, not stand still.
 12. Lift the brewer at the end. With the end switch on, the brew should end and be saved. With it off, the app should offer the time from before you lifted it.
 13. Weigh your server empty and save it. After a brew, weigh it full. Does the coffee in the cup match what you work out yourself?
 
