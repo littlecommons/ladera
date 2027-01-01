@@ -239,7 +239,7 @@ private struct EntryView: View {
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
     }
-    private var status: String { switch entry.status { case .new: tr("new"); case .identical: tr("you have it"); case .grows: tr("you have it, without this"); case .conflict: tr("different from yours"); case .invalid: "has problems"; case .needsRecipe: tr("which recipe?") } }
+    private var status: String { switch entry.status { case .new: tr("new"); case .identical: tr("you have it"); case .grows: tr("you have it, without this"); case .conflict: tr("different from yours"); case .invalid: tr("has problems"); case .needsRecipe: tr("which recipe?") } }
     private var gain: String {
         let n = entry.pictures.count, parts = [entry.hasRecording ? tr("its graph") : nil, n == 0 ? nil : n == 1 ? tr("its picture") : tr("its \(n) pictures")].compactMap { $0 }
         return tr("gets \(parts.joined(separator: tr(" and "))). everything else stays as you have it.")

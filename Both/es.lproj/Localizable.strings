@@ -554,7 +554,7 @@
 "opens the browser" = "abre el navegador";
 "import" = "importar";
 "read a bag with an assistant" = "leer una bolsa con un asistente";
-"ask an assistant for one" = "pedirle uno a un asistente";
+"ask an assistant for one" = "pedirle una a un asistente";
 "instructions copied. paste them to your assistant with a picture of the bag, copy its answer and import it here" = "instrucciones copiadas. pégalas en tu asistente con una foto de la bolsa, copia su respuesta e impórtala aquí";
 "instructions copied. paste them to your assistant, copy its answer and import it here" = "instrucciones copiadas. pégalas en tu asistente, copia su respuesta e impórtala aquí";
 
@@ -685,6 +685,7 @@
 "add collection" = "agregar colección";
 "add" = "agregar";
 "brew it" = "prepararlo";
+"brew it (recipe)" = "prepararla";
 "bags" = "bolsas";
 "brew a frozen %@, %@" = "preparar %@ del congelador, %@";
 "brew a %@, %@" = "preparar %@, %@";
@@ -1493,6 +1494,10 @@
 "separated by commas" = "separados por comas";
 "add another" = "agregar otro";
 "none" = "ninguno";
+"none (thing)" = "sin elegir";
+"has problems" = "tiene problemas";
+"the meter found nothing to measure. put a few drops on it and try again" = "el medidor no encontró nada que medir. ponle unas gotas e inténtalo otra vez";
+"that isn't a workspace ID. it starts with wrkspc_" = "eso no es un ID de espacio de trabajo. empieza con wrkspc_";
 "not chosen" = "sin elegir";
 "burrs, filter, feeding" = "muelas, filtro, alimentación";
 "feeder" = "alimentador";

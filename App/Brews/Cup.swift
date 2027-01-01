@@ -6,7 +6,7 @@ import SwiftUI
 extension BrewWords {
     static func trouble(_ t: StrengthTrouble) -> String {
         switch t {
-        case .noLiquid: "the meter found nothing to measure. put a few drops on it and try again"
+        case .noLiquid: tr("the meter found nothing to measure. put a few drops on it and try again")
         case .outOfRange: tr("that can't be a strength. clean the meter, set it to zero with water and measure again")
         case .failed: tr("the meter couldn't measure it. try again")
         }

@@ -168,13 +168,13 @@ struct BrewGraph: View {
                 else if isLive, isFirst, let name = trace.old?.name { HStack(spacing: 6) { OldKey(); Text(name) }.font(.footnote).foregroundStyle(.ink).lineLimit(1) }
             }
             Chart {
-                ForEach(plan) { AreaMark(x: .value("time", $0.t), y: .value("planned", $0.v), stacking: .unstacked).foregroundStyle(.soft) }
-                ForEach(trace.gaps, id: \.self) { g in RectangleMark(xStart: .value("from", g.from), xEnd: .value("to", g.to)).foregroundStyle(Theme.ink.opacity(0.1)) }
-                ForEach(old) { LineMark(x: .value("time", $0.t), y: .value("before", $0.v), series: .value("piece", tr("before \($0.piece)"))).foregroundStyle(.ink).lineStyle(OldKey.style) }
-                ForEach(dots) { LineMark(x: .value("time", $0.t), y: .value(name, $0.v), series: .value("piece", "\($0.piece)")).foregroundStyle(.water).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)) }
+                ForEach(plan) { AreaMark(x: .value(tr("time"), $0.t), y: .value(tr("the recipe"), $0.v), stacking: .unstacked).foregroundStyle(.soft) }
+                ForEach(trace.gaps, id: \.self) { g in RectangleMark(xStart: .value(tr("from"), g.from), xEnd: .value(tr("to"), g.to)).foregroundStyle(Theme.ink.opacity(0.1)) }
+                ForEach(old) { LineMark(x: .value(tr("time"), $0.t), y: .value(tr("before"), $0.v), series: .value(tr("part"), tr("before \($0.piece)"))).foregroundStyle(.ink).lineStyle(OldKey.style) }
+                ForEach(dots) { LineMark(x: .value(tr("time"), $0.t), y: .value(name, $0.v), series: .value(tr("part"), "\($0.piece)")).foregroundStyle(.water).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)) }
                 JumpMarks(jumps: jumps, top: Self.most(top))
-                ForEach(trace.moments, id: \.self) { RuleMark(x: .value("time", $0)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 4])) }
-                if let moment { RuleMark(x: .value("time", moment)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5)) }
+                ForEach(trace.moments, id: \.self) { RuleMark(x: .value(tr("time"), $0)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 4])) }
+                if let moment { RuleMark(x: .value(tr("time"), moment)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5)) }
             }
             .timeAxis(from: 0, to: end, labels: !isLive || isLast)
             .valueAxis(top: top, lines: height > 100 ? 4 : 2)
@@ -213,8 +213,8 @@ struct JumpMarks: ChartContent {
     var body: some ChartContent {
         ForEach(jumps) { j in
             let isUp = j.value >= j.base, tip = min(max(j.value, 0), top)
-            RuleMark(x: .value("time", j.t), yStart: .value("from", min(max(j.base, 0), top)), yEnd: .value("to", tip)).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-            PointMark(x: .value("time", j.t), y: .value("to", tip)).symbolSize(0)
+            RuleMark(x: .value(tr("time"), j.t), yStart: .value(tr("from"), min(max(j.base, 0), top)), yEnd: .value(tr("to"), tip)).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+            PointMark(x: .value(tr("time"), j.t), y: .value(tr("to"), tip)).symbolSize(0)
                 .annotation(position: .overlay, alignment: isUp ? .top : .bottom, spacing: 0) { Image(systemName: isUp ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 9)).foregroundStyle(color).offset(y: isUp ? 5 : -5) }
         }
     }

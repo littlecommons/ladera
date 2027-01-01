@@ -469,7 +469,7 @@ private struct EquipmentTile: View {
             ForEach(items, id: \.id) { i in Button { selection = i.id } label: { if i.id == selection { Label(i.title, systemImage: "checkmark") } else { Text(i.title) } } }
             Divider()
             Button(tr("add another"), systemImage: "plus") { isAdding = true }
-            if chosen != nil { Button(tr("none")) { selection = nil } }
+            if chosen != nil { Button(tr("none", "thing")) { selection = nil } }
         } label: {
             let layout = isWide ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             layout {

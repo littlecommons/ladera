@@ -18,8 +18,8 @@ struct ItemActions: View {
     var body: some View {
         if isRow {
             if let c = item as? Coffee { Button(tr("brew it"), systemImage: "drop.fill") { navigator.brew(BrewPlan(coffee: c, in: library)) }; favorite(c, \.favorite) }
-            if let r = item as? Recipe { Button(tr("brew it"), systemImage: "drop.fill") { navigator.brew(BrewPlan(recipe: r, in: library)) }; favorite(r, \.favorite) }
-            if let v = item as? Variation, let r = library.recipe(v.base.id) { Button(tr("brew it"), systemImage: "drop.fill") { var p = BrewPlan(recipe: r, variation: v, in: library); if let c = library.coffee(v.coffee?.id) { p.coffee = c.id; p.chooseBag(in: library) }; navigator.brew(p) } }
+            if let r = item as? Recipe { Button(tr("brew it", "recipe"), systemImage: "drop.fill") { navigator.brew(BrewPlan(recipe: r, in: library)) }; favorite(r, \.favorite) }
+            if let v = item as? Variation, let r = library.recipe(v.base.id) { Button(tr("brew it", "recipe"), systemImage: "drop.fill") { var p = BrewPlan(recipe: r, variation: v, in: library); if let c = library.coffee(v.coffee?.id) { p.coffee = c.id; p.chooseBag(in: library) }; navigator.brew(p) } }
             if let b = item as? Brew { Button(tr("brew it again"), systemImage: "drop.fill") { navigator.brew(BrewPlan(again: b, in: library)) }; favorite(b, \.favorite) }
         }
         Button(tr("share"), systemImage: "square.and.arrow.up") { isSharing.wrappedValue = true }

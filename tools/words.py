@@ -126,7 +126,7 @@ def escape(s):
     return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
-QUIET = re.compile(r'(systemImage:|systemName:|icon:|forKey:|identifier:|subsystem:|category:|tableName:|named:|name: \.|\.value\(|appending\(path:|appending\(component:|Rehearsals\.(has|value)\(|hasPrefix\(|hasSuffix\(|"verb"|contains\(|separator:|#Predicate|fact\(|UIImage\(named:|Color\(|URL\(string:|case \w+ =|withExtension:|forResource:|ofType:|kind:|id:|label:)\s*$')
+QUIET = re.compile(r'(?<![A-Za-z])(systemImage:|systemName:|icon:|forKey:|identifier:|subsystem:|category:|tableName:|named:|name: \.|appending\(path:|appending\(component:|Rehearsals\.(has|value)\(|hasPrefix\(|hasSuffix\(|"verb"|contains\(|separator:|#Predicate|fact\(|UIImage\(named:|Color\(|URL\(string:|case \w+ =|withExtension:|forResource:|ofType:|kind:|id:|label:)\s*$')
 def loose():
     for p in sources():
         text = p.read_text()
@@ -153,9 +153,12 @@ if __name__ == "__main__":
         def gaps(s):
             named = re.findall(r"%(\d)\$@", s); plain = s.count("%@")
             return sorted(int(n) for n in named) if named and not plain else list(range(1, plain + 1)) if not named else None
+        # the names of a graph's values are never seen, but VoiceOver says them
+        heard = [f"{p.relative_to(ROOT)}:{line}" for p, line, l, before, _ in loose() if re.search(r"(?<!Rehearsals)\.value\(\s*$", before)]
         odd = [k for k in known if gaps(k) != gaps(known[k])]
         for k in odd: print(f"other gaps: {escape(k)}")
+        for h in heard: print(f"heard in English: {h}")
         for k in missing: print(f"no Spanish: {escape(k)}   {keys[k][0]}")
         for k in spare: print(f"not used: {escape(k)}")
         print(f"{len(keys)} texts, {len(missing)} without Spanish, {len(spare)} not used")
-        sys.exit(1 if missing or spare or odd else 0)
+        sys.exit(1 if missing or spare or odd or heard else 0)

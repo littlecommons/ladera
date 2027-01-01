@@ -53,7 +53,7 @@ public enum AssistantProblem: Error, Equatable, Sendable {
         case .noCredit: tr("the provider says there's no credit left")
         case .model: tr("the provider doesn't know that model")
         case .workspaceMissing: tr("this key works in several workspaces. add the ID of the one to use")
-        case .workspaceInvalid: "that isn't a workspace ID. it starts with wrkspc_"
+        case .workspaceInvalid: tr("that isn't a workspace ID. it starts with wrkspc_")
         case .workspaceUnknown: tr("this key can't use that workspace. check the ID")
         case .tooLarge: tr("that was too much to send. leave something out")
         case .busy: tr("the provider is busy. try again in a moment")

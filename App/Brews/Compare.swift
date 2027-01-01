@@ -74,9 +74,9 @@ struct CompareScreen: View {
             Chart {
                 ForEach(data) { l in
                     let look = Self.looks[(l.number - 1) % 4], dots = l.trace[keyPath: key]
-                    ForEach(dots) { d in LineMark(x: .value("time", d.t), y: .value(name, d.v), series: .value("brew", "\(l.number)-\(d.piece)")).foregroundStyle(look.0).lineStyle(StrokeStyle(lineWidth: 2.6, lineJoin: .round, dash: look.1)) }
+                    ForEach(dots) { d in LineMark(x: .value(tr("time"), d.t), y: .value(name, d.v), series: .value(tr("brew"), "\(l.number)-\(d.piece)")).foregroundStyle(look.0).lineStyle(StrokeStyle(lineWidth: 2.6, lineJoin: .round, dash: look.1)) }
                     if let jumps { JumpMarks(jumps: l.trace[keyPath: jumps], top: BrewGraph.most(top), color: look.0) }
-                    if let end = dots.last { PointMark(x: .value("time", end.t), y: .value(name, end.v)).symbolSize(0).annotation(position: .topLeading, spacing: 2) { Text("\(l.number)").font(.caption.weight(.bold)).foregroundStyle(look.0) } }
+                    if let end = dots.last { PointMark(x: .value(tr("time"), end.t), y: .value(name, end.v)).symbolSize(0).annotation(position: .topLeading, spacing: 2) { Text("\(l.number)").font(.caption.weight(.bold)).foregroundStyle(look.0) } }
                 }
             }
             .chartPlotStyle { $0.padding(.trailing, 6) }
