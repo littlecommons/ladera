@@ -214,10 +214,16 @@ struct CoffeePage: View {
     }
 
     @ViewBuilder private func facts(_ c: Coffee) -> some View {
-        let rows: [(String, String?)] = [("country", c.country), ("region", c.region), ("farm", c.farm), ("producer", c.producer), ("variety", c.variety), ("process", c.process), ("altitude", c.altitude.map { $0.low == $0.high ? "\(Say.number($0.low, 0)) m" : "\(Say.number($0.low, 0))–\(Say.number($0.high, 0)) m" }), ("harvest", c.harvest), ("link", c.link), ("tags", c.tags.isEmpty ? nil : c.tags.joined(separator: ", "))]
-        let said: [(String, String?)] = [("roast, as the bag says", c.roast?.words), ("meant for", c.meant?.words), ("a blend of", c.parts.filter { !$0.isEmpty }.map(\.words).joined(separator: "\n"))]
-        let known = (rows + said).filter { $0.1?.isEmpty == false }
+        let known = (CoffeeWords.rows(c) + [("link", c.link), ("tags", c.tags.isEmpty ? nil : c.tags.joined(separator: ", "))]).filter { $0.1?.isEmpty == false }
         if !known.isEmpty { Block("about it") { FactSheet(known) } }
+    }
+}
+
+enum CoffeeWords {
+    /// Where it is from and what the bag says.
+    static func rows(_ c: Coffee) -> [(String, String?)] {
+        [("country", c.country), ("region", c.region), ("farm", c.farm), ("producer", c.producer), ("variety", c.variety), ("process", c.process), ("altitude", c.altitude.map { $0.low == $0.high ? "\(Say.number($0.low, 0)) m" : "\(Say.number($0.low, 0))–\(Say.number($0.high, 0)) m" }), ("harvest", c.harvest),
+         ("roast, as the bag says", c.roast?.words), ("meant for", c.meant?.words), ("a blend of", c.parts.filter { !$0.isEmpty }.map(\.words).joined(separator: "\n"))]
     }
 }
 

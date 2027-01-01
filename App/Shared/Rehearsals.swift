@@ -25,6 +25,7 @@ import SwiftUI
 ///   -on-scale 614.2      what a pretend scale says on the pages that weigh something
 ///   -look dark           light or dark for this start only
 ///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test
+///   -link id             opens a shared recipe from the server on this Mac; -server http://… names another, -no-links turns the switch off
 ///   -tab name            coffees, recipes, brews, settings; -filter, -search "two words" with brews
 nonisolated enum Rehearsals {
     private static let arguments = ProcessInfo.processInfo.arguments
@@ -98,6 +99,7 @@ nonisolated enum Rehearsals {
         case "vessel": if let v = p.vessels.first { ThingEditor(item: v) }
         case "new-variation": if let r = p.recipes.first { VariationEditor(variation: library.newVariation(of: r, for: p.coffees.first), base: r, isNew: true) }
         case "cup": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { CupSheet(brew: b, save: { _ in }, type: { _ in }) }
+        case "make-link": if p.recipes.indices.contains(n) { NavigationStack { MakeLink(recipe: p.recipes[n], link: library.link(for: p.recipes[n])) } }
         case "ask": AskScreen(task: .revision, items: Array(p.brews.prefix(1)) + Array(p.recipes.prefix(1)))
         case "collection": if let c = p.collections.first { CollectionEditor(collection: c) }
         default: EmptyView()
@@ -140,6 +142,7 @@ nonisolated enum Rehearsals {
         if has("-brew") { preferences.showsGraph = has("-graph"); preferences.showsGraphFreely = !has("-no-graph") }
         if value("-sheet") == "delete", let b = library.parcel.brews.first, var c = library.parcel.coffees.first(where: { !$0.openBags.isEmpty }) { c.recordBrew(b.id, grams: 15, bag: c.openBags[0].id, container: nil); await library.save(c) }
         if let s = value("-sheet") { navigator.rehearsed = .init(id: s) }
+        if let l = value("-link") { navigator.open(link: l) }
         if let p = value("-import"), let d = FileManager.default.contents(atPath: p) { navigator.importing = .init(data: d) }
         if let n = value("-brew").flatMap(Int.init) {
             var all = library.parcel.recipes; if let c = classic(library) { all[n < all.count ? n : 0] = c }
@@ -172,7 +175,10 @@ nonisolated enum Rehearsals {
             case "variation": if let v = library.parcel.variations.first { navigator.open(RecipesScreen.Place.variation(v.id)) }
             case "brew": if let b = library.parcel.brews.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(BrewsScreen.Place.brew(b.id)) }
             case "share-brew": if let b = library.parcel.brews.first { navigator.sharing = .init(items: [b]) }
-            case "share-all": navigator.sharing = .init(items: library.everything)
+            case "share-all": navigator.sharing = .init(items: library.everything, isAll: true)
+            // Links: "-open share-recipe -n 1", "-open make-link -n 1", "-open links" and "-link id" for one somebody shared.
+            case "share-recipe": if library.parcel.recipes.indices.contains(value("-n").flatMap(Int.init) ?? 0) { navigator.sharing = .init(items: [library.parcel.recipes[value("-n").flatMap(Int.init) ?? 0]]) }
+            case "links": navigator.show(SettingsScreen.Place.links, in: .settings)
             case "compare": navigator.open(BrewsScreen.Place.compare(library.parcel.brews.filter { !$0.method.weighsBeverage }.prefix(2).map(\.id)))
             case "devices": navigator.open(SettingsScreen.Place.devices)
             case "device":

@@ -82,6 +82,14 @@ enum ThingWords {
         let set = [a.setsTemperature && (a.takesKettle != true || a.levels?.isEmpty == false) ? "temperature" : nil, a.setsPressure ? "pressure" : nil, a.setsFlow ? "flow" : nil, a.setsPreinfusion ? "pre-infusion" : nil].compactMap { $0 }
         return [set.isEmpty ? "nothing to set" : "sets \(set.formatted(.list(type: .and).locale(Locale(identifier: "en"))))", a.takesSensor ? "a sensor fits" : nil].compactMap { $0 }.joined(separator: ", ")
     }
+    /// The rest of what is known about a brewer, each with its name.
+    static func facts(_ b: Brewer) -> [(String, String?)] {
+        func span(_ s: Span?, _ unit: String) -> String? { s.map { "\(Say.number($0.low)) to \(Say.number($0.high)) \(unit)" } }
+        let out: String? = switch b.drain { case .valve: "with a valve"; case .onCup: "when it stands on a cup"; case .plunger: "with a plunger"; case .open, nil: nil }
+        guard let a = b.abilities else { return [("lets the coffee out", out)] }
+        let also = [a.isLever ? "a lever" : nil, a.hasGauge ? "a gauge" : nil, a.takesKettle == true ? "water from a kettle" : nil].compactMap { $0 }
+        return [("lets the coffee out", out), ("temperatures", span(a.temperature, "°C")), ("steps of heat", a.levels.flatMap { l in l.isEmpty ? nil : l.map { "\($0.name) \(Say.number($0.celsius)) °C" }.joined(separator: ", ") }), ("pressures", span(a.pressure, "bar")), ("pre-infusion", span(a.preinfusion, "s")), ("most in one shot", a.most.map { "\(Say.number($0)) ml" }), ("it has", also.isEmpty ? nil : also.joined(separator: ", "))]
+    }
     static func line(_ i: any Item) -> String {
         if let g = i as? Grinder { return [g.burrs, g.burrDiameter.map { "\(Say.number($0)) mm" }, g.adjustableSpeed ? "speed can change" : nil].compactMap { $0 }.joined(separator: ", ") }
         if let b = i as? Brewer { return b.isMachine ? b.abilities.map { line($0) } ?? "not said yet what it can do" : [b.material, b.size, b.filter].compactMap { $0 }.joined(separator: ", ") }

@@ -41,6 +41,8 @@ struct CoffeeApp: App {
     var isUnderway = false
     var importing: Incoming?
     var sharing: Outgoing?
+    /// A shared recipe to look at, by its link.
+    var opening: Opening?
     var asking: Question?
     /// The brew somebody wants to write down the taste of, straight from the lock screen or a widget.
     var tasting: UUID?
@@ -52,7 +54,18 @@ struct CoffeeApp: App {
     struct Rehearsed: Identifiable { let id: String }
     #endif
 
-    struct Outgoing: Identifiable { let id = UUID(); let items: [any Item] }
+    /// `isAll` is a complete copy of everything, for the person.
+    struct Outgoing: Identifiable { let id = UUID(); let items: [any Item]; var isAll = false }
+    struct Opening: Identifiable { let id = UUID(); let link: String; var shared: SharedRecipe? }
+
+    /// Shows a shared recipe. A brew that is running comes first, and the recipe waits for its end.
+    func open(link: String, _ shared: SharedRecipe? = nil) {
+        guard !isUnderway else { waiting = link; return }
+        let isCovered = brewing != nil || importing != nil || sharing != nil || asking != nil || opening != nil
+        brewing = nil; importing = nil; sharing = nil; asking = nil; opening = nil
+        Task { if isCovered { try? await Task.sleep(for: .seconds(0.6)) }; opening = Opening(link: link, shared: shared) }
+    }
+    var waiting: String?
 
     struct Brewing: Identifiable { let id = UUID(); var plan: BrewPlan; var choosesRecipe = false }
     struct Incoming: Identifiable { let id = UUID(); var data: Data? }
@@ -90,16 +103,19 @@ struct RootView: View {
         .tint(.water)
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 58) }
         .fullScreenCover(item: $navigator.brewing) { b in BrewFlow(plan: b.plan, choosesRecipe: b.choosesRecipe) }
-        .sheet(item: $navigator.sharing) { ShareSheet(items: $0.items) }
+        .sheet(item: $navigator.sharing) { ShareSheet(items: $0.items, isAll: $0.isAll) }
+        .sheet(item: $navigator.opening) { OpenLink(id: $0.link, shared: $0.shared) }
         .sheet(item: $navigator.asking) { AskScreen(task: $0.task, items: $0.items) }
         #if DEBUG
         .sheet(item: $navigator.rehearsed) { Rehearsals.sheet($0.id, library) }
         #endif
         .sheet(item: $navigator.importing) { ImportScreen(data: $0.data) }
         .onOpenURL { url in
+            if let id = Links.id(url) { return navigator.open(link: id) }
             guard let link = GlanceLink(url) else { return navigator.open(file: url, library) }
             if library.isLoaded { navigator.follow(link, in: library) } else { navigator.pending = link }
         }
+        .onChange(of: navigator.isUnderway) { if !navigator.isUnderway, let l = navigator.waiting { navigator.waiting = nil; Task { try? await Task.sleep(for: .seconds(0.8)); navigator.open(link: l) } } }
         .onChange(of: library.isLoaded) { if let l = navigator.pending { navigator.pending = nil; navigator.follow(l, in: library) } }
     }
 

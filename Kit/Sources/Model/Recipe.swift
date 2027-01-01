@@ -45,6 +45,15 @@ public struct Recipe: Item {
     public var validationNote: String?
     public var tags: [String] = []
     public var favorite = false
+    /// The link it was kept from, to look for a newer version of it by hand.
+    public var sharedFrom: Shared?
+    public struct Shared: Codable, Hashable, Sendable {
+        /// The last part of the link.
+        public var id: String
+        /// How often it had been changed behind the link when it was kept.
+        public var revision: Int
+        public init(id: String, revision: Int) { self.id = id; self.revision = revision }
+    }
     public var created = Date.now
     public var updated = Date.now
     public var archived: Date?

@@ -19,8 +19,11 @@ public enum Exporter {
     }
 
     /// A zip with export.json and the pictures.
-    public static func zip(_ parcel: Parcel, readings: Readings = .all, on date: Date = .now) throws -> Data {
-        var files = [(name: "export.json", data: try document(parcel, readings: readings, picturesInside: true, on: date).data(pretty: true))]
+    /// - Parameter links: the links of the person and their secret keys. Only for a complete copy that stays with them.
+    public static func zip(_ parcel: Parcel, readings: Readings = .all, links: [MyLink] = [], on date: Date = .now) throws -> Data {
+        var top = try document(parcel, readings: readings, picturesInside: true, on: date)
+        if !links.isEmpty { top[MyLink.field] = try MyLink.json(links) }
+        var files = [(name: "export.json", data: try top.data(pretty: true))]
         for id in Set(parcel.pictureIDs).sorted(by: { $0.uuidString < $1.uuidString }) { if let data = parcel.pictures[id] { files.append((path(id, data), data)) } }
         return try Zip.make(files)
     }

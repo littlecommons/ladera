@@ -17,6 +17,24 @@ public enum Pictures {
         return file.count > 5_000_000 && side == nil ? read(source, 1400).flatMap { write($0, .png) } ?? file : file
     }
 
+    /// A picture for a link: only what is in its frame, upright, and never more than the server takes.
+    public static func small(_ data: Data, frame: Picture.Frame? = nil, most: Int = LinkClient.mostPicture) -> Data? {
+        let shown = frame == nil ? data : cutFile(data, to: frame)
+        guard let shown, let source = CGImageSourceCreateWithData(shown as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        for side in [2048, 1600, 1280, 1024, 800, 600, 400, 250] {
+            guard let image = read(source, side) else { return nil }
+            let isCutOut = isCutOut(image)
+            for quality in isCutOut ? [1] : [0.8, 0.65] { if let file = write(image, isCutOut ? .png : .jpeg, quality), file.count <= most { return file } }
+        }
+        return nil
+    }
+    /// A picture from the internet, made anew. A small file can hold an enormous picture, so its size is looked at first.
+    static func fromOutside(_ data: Data) -> Data? {
+        guard data.starts(with: [0xFF, 0xD8, 0xFF]) || ending(data) == "png", let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) == 1, let size = size(source), max(size.width, size.height) <= 2048 else { return nil }
+        return prepare(data)
+    }
+
     static func read(_ source: CGImageSource, _ side: Int) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary)
     }

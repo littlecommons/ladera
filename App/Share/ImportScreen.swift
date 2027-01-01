@@ -12,6 +12,8 @@ struct ImportScreen: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.dismiss) private var dismiss
     @State private var plan: ImportPlan?
+    /// A link that was pasted instead of a file.
+    @State private var link: String?
     @State private var copied = false
     /// Saving can take a while with many photos, and can be stopped.
     @State private var saving: Task<Void, Never>?
@@ -25,11 +27,11 @@ struct ImportScreen: View {
     /// Apple's own paste button gives the text without asking for permission each time.
     private var start: some View {
         VStack(alignment: .leading, spacing: 26) {
-            Text("copy what an assistant wrote, all of its answer is fine, and paste it here. or choose a file: one from this app, or the zip from Beanconqueror.").font(.serif(.title3))
+            Text("copy what an assistant wrote, all of its answer is fine, and paste it here. or choose a file: one from this app, or the zip from Beanconqueror.\(Links.isOn ? " a link to a shared recipe can be pasted here too." : "")").font(.serif(.title3))
             HStack(spacing: 12) {
-                PasteButton(supportedContentTypes: [.json, .utf8PlainText, .plainText, .zip]) { providers in
+                PasteButton(supportedContentTypes: [.json, .utf8PlainText, .plainText, .zip] + (Links.isOn ? [.url] : [])) { providers in
                     Task {
-                        for p in providers { if let d = await Self.load(p) { data = d; return } }
+                        for p in providers { if let d = await Self.load(p) { if d.count < 5000, let id = Links.id(in: String(decoding: d, as: UTF8.self)) { withAnimation { link = id } } else { data = d }; return } }
                         trouble = "there was nothing in it that this app can read."
                     }
                 }
@@ -55,11 +57,14 @@ struct ImportScreen: View {
     }
     @State private var guide: AssistantGuide.Task?
     private static func load(_ p: NSItemProvider) async -> Data? {
+        if Links.isOn, p.canLoadObject(ofClass: URL.self), let u = await withCheckedContinuation({ (c: CheckedContinuation<URL?, Never>) in _ = p.loadObject(ofClass: URL.self) { u, _ in c.resume(returning: u) } }), !u.isFileURL { return Data(u.absoluteString.utf8) }
         guard let type = [UTType.zip, .json, .utf8PlainText, .plainText].first(where: { p.hasItemConformingToTypeIdentifier($0.identifier) }) else { return nil }
         return await withCheckedContinuation { c in _ = p.loadDataRepresentation(for: type) { d, _ in c.resume(returning: d) } }
     }
 
-    var body: some View {
+    var body: some View { if let link { OpenLink(id: link) } else { file } }
+
+    private var file: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -90,6 +95,12 @@ struct ImportScreen: View {
                             }
                         } else { ForEach(plan.entries.indices, id: \.self) { i in card(i, plan) } }
                         if plan.origin != nil, plan.canImport, !plan.issues.isEmpty { Block("good to know") { VStack(alignment: .leading, spacing: 12) { ForEach(plan.issues, id: \.self) { IssueLine(issue: $0) } } } }
+                        if !plan.links.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                SwitchBlock("the keys to \(plan.links.count == 1 ? "a recipe" : "\(plan.links.count) recipes") you shared", isOn: Binding(get: { self.plan?.takesLinks ?? true }, set: { self.plan?.takesLinks = $0 }))
+                                Text("with them this device can change and delete the \(plan.links.count == 1 ? "link" : "links") too. leave them out when the file isn't a copy of your own.").font(.footnote).foregroundStyle(.quiet).padding(.horizontal, 18)
+                            }
+                        }
                     } else if data == nil { start } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
                 }
                 .column().padding(.vertical, 16)
@@ -98,11 +109,11 @@ struct ImportScreen: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(saving == nil ? "cancel" : "stop") { if let saving { saving.cancel() } else { dismiss() } } } }
             .interactiveDismissDisabled(saving != nil)
             .safeAreaInset(edge: .bottom) {
-                if let plan, plan.canImport { let n = plan.entries.count { $0.choice != .skip && !plan.isOrphan($0) }; Button(progress.map { "photo \($0.done + 1) of \($0.of)" } ?? "import \(n) \(n == 1 ? "item" : "items")") { save(plan) }.buttonStyle(BigButton()).monospacedDigit().disabled(saving != nil).column().padding(.vertical, 10).background(.paper) }
+                if let plan, plan.canImport { let n = plan.entries.count { $0.choice != .skip && !plan.isOrphan($0) }; Button(progress.map { "photo \($0.done + 1) of \($0.of)" } ?? (n == 0 ? "import" : "import \(n) \(n == 1 ? "item" : "items")")) { save(plan) }.buttonStyle(BigButton()).monospacedDigit().disabled(saving != nil).column().padding(.vertical, 10).background(.paper) }
             }
         }
         .tint(.ink)
-        .task(id: Reading(size: data?.count, joining: joining)) { guard let d = data else { return }; let now = library.parcel, joins = joining, measured = await library.measured(); let new = await Task.detached { Importer.plan(d, into: now, joining: joins, measured: measured) }.value; if !Task.isCancelled { plan = new } }
+        .task(id: Reading(size: data?.count, joining: joining)) { guard let d = data else { return }; let now = library.parcel, joins = joining, measured = await library.measured(), known = Set(library.links.map(\.id)); var new = await Task.detached { Importer.plan(d, into: now, joining: joins, measured: measured, links: known) }.value; if !Links.isOn { new.links = [] }; if !Task.isCancelled { plan = new } }
     }
 
     private func card(_ i: Int, _ plan: ImportPlan) -> some View {
@@ -133,7 +144,7 @@ struct ImportScreen: View {
     private func save(_ p: ImportPlan) {
         saving = Task {
             let chosen = p.entries.filter { $0.choice != .skip && !p.isOrphan($0) }
-            if let changes = await library.bring(p, saying: chosen.count == 1 ? "“\(chosen[0].title)” was imported" : "\(chosen.count) items were imported", progress: { progress = ($0, $1) }) { dismiss(); open(changes) }
+            if let changes = await library.bring(p, saying: chosen.isEmpty ? "the links are yours again" : chosen.count == 1 ? "“\(chosen[0].title)” was imported" : "\(chosen.count) items were imported", progress: { progress = ($0, $1) }) { dismiss(); open(changes) }
             saving = nil; progress = nil
         }
     }

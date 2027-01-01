@@ -3,14 +3,14 @@ import Model
 import SwiftUI
 
 struct SettingsScreen: View {
-    enum Place: Hashable { case devices, device(UUID), equipment, kinds, assistants, files, help, privacy }
+    enum Place: Hashable { case devices, device(UUID), equipment, kinds, assistants, files, links, help, privacy }
     @Environment(Copies.self) private var copies
     @Environment(Library.self) private var library
     @Environment(Preferences.self) private var preferences
     @Environment(Navigator.self) private var navigator
 
     @ViewBuilder static func page(_ p: Place) -> some View {
-        switch p { case .devices: DevicesScreen(); case .device(let id): DevicePage(id: id); case .equipment: EquipmentScreen(); case .kinds: KindsScreen(); case .assistants: AssistantsScreen(); case .files: FilesScreen(); case .help: HelpScreen(); case .privacy: PrivacyScreen() }
+        switch p { case .devices: DevicesScreen(); case .device(let id): DevicePage(id: id); case .equipment: EquipmentScreen(); case .kinds: KindsScreen(); case .assistants: AssistantsScreen(); case .files: FilesScreen(); case .links: SharedLinksScreen(); case .help: HelpScreen(); case .privacy: PrivacyScreen() }
     }
 
     var body: some View {
@@ -28,7 +28,7 @@ struct SettingsScreen: View {
                     }
                 }
                 Block("share and import") {
-                    VStack(spacing: 0) { link("your data", copies.trouble != nil ? "no fresh copy" : "", .files); link("use it with an assistant", "", .assistants) }
+                    VStack(spacing: 0) { link("your data", copies.trouble != nil ? "no fresh copy" : "", .files); if Links.isOn { link("recipes you shared", library.links.isEmpty ? "" : "\(library.links.count)", .links) }; link("use it with an assistant", "", .assistants) }
                 }
                 Block("look") { Picker("look", selection: $preferences.look) { ForEach(Preferences.Look.allCases, id: \.self) { Text($0 == .system ? "like the phone" : $0.rawValue).tag($0) } }.pickerStyle(.segmented) }
                 VStack(spacing: 0) { link("help", "", .help); link("privacy", "", .privacy) }
@@ -98,7 +98,7 @@ struct FilesScreen: View {
                 Block("take it with you") {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("everything you keep, in one file that you can open without this app.").foregroundStyle(.quiet)
-                        Button("share everything") { navigator.sharing = .init(items: library.everything) }.buttonStyle(BigButton())
+                        Button("share everything") { navigator.sharing = .init(items: library.everything, isAll: true) }.buttonStyle(BigButton())
                         FlowRow { ForEach(ItemKind.allCases.filter { $0 != .device && !library.parcel[$0].isEmpty }, id: \.self) { k in Button("\(library.parcel[k].count) \(library.parcel[k].count == 1 ? k.rawValue : k.plural)") { navigator.sharing = .init(items: library.parcel[k]) }.buttonStyle(ChipButton()) } }
                     }
                 }
@@ -170,7 +170,11 @@ private struct PrivacyScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("your coffee stays on your phone.").font(.serif(.title))
-                Text("there's no account, no ads and no tracking. the app never sends anything to us. if you turn on asking an assistant with your own key, what you choose goes to that provider when you press send, and nowhere else. it's off until you turn it on, and it asks you before the first question to each provider.")
+                Text("there's no account, no ads and no tracking. \(Links.isOn ? "the app sends us something only when you share a recipe with a link." : "the app never sends anything to us.") if you turn on asking an assistant with your own key, what you choose goes to that provider when you press send, and nowhere else. it's off until you turn it on, and it asks you before the first question to each provider.")
+                if Links.isOn {
+                    Text("before a recipe goes online you see everything that will be there: the recipe, the coffee, equipment and pictures you leave in, and a name if you type one. your brews, ratings, prices and dates never go. anyone with the link can see it, and there's no public list.")
+                    Text("it's kept on a server of ours at Cloudflare. so that only the real app can use it, Apple gives us a number for this installation of the app. it doesn't say who you are. you can delete what you shared in settings. a link that nobody opens for 12 months is deleted.")
+                }
                 Text("bluetooth is only used to find, read and control the scales and sensors you add. the camera is only used when you take a picture, and pictures lose their location when you add them.")
                 Text("while you brew, the recipe's name, the time and the weight are on your lock screen, where others can see them. you can turn that off in settings. widgets read a small copy of your next brew, your open coffees and your last brew. it stays on this phone too.")
                 Text("a file leaves the app only when you share it, or when you turn on a copy by itself. that one goes into the folder you choose, and nowhere else. a folder in iCloud Drive is also kept by Apple. your phone's own backup may include the app's data, as with any app.")

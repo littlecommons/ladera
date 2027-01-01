@@ -14,9 +14,10 @@ public enum Backup {
     static let large = 50_000_000
 
     /// - Parameters:
+    ///   - links: the person's links with their secret keys.
     ///   - recording: the readings of a brew as they are stored.
     ///   - picture: a picture as it is stored.
-    public static func write(_ parcel: Parcel, to url: URL, on date: Date = .now, recording: (UUID) async throws -> Data?, picture: (UUID) async throws -> Data?) async throws {
+    public static func write(_ parcel: Parcel, links: [MyLink] = [], to url: URL, on date: Date = .now, recording: (UUID) async throws -> Data?, picture: (UUID) async throws -> Data?) async throws {
         var zip = try Zip.Writer(url), files: [UUID: String] = [:], missing = 0
         for id in Set(parcel.pictureIDs).sorted(by: { $0.uuidString < $1.uuidString }) {
             try Task.checkCancellation()
@@ -25,6 +26,7 @@ public enum Backup {
         }
         var top = try Exporter.document(Parcel(), readings: .all, picturesInside: true, on: date)
         if missing > 0 { top["picturesLeftOut"] = .number(Double(missing)) }
+        if !links.isEmpty { top[MyLink.field] = try MyLink.json(links) }
         var text = try top.data(); text.removeLast()
         for kind in ItemKind.allCases where !parcel[kind].isEmpty {
             text += Data(",\"\(kind.plural)\":[".utf8)

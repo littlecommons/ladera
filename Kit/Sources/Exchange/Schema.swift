@@ -91,6 +91,7 @@ public enum Format {
         Field("machineNotes", .list(.text), "what to do before the brew on the brewer or machine in setup, and on no other, one thing each: turn it up to three lights"),
         Field("madeFor", link, "leave it out. only when machineNotes are for another machine than the one in setup"),
         Field("validated", .flag, "only the person can say so. always false in what an assistant writes"), Field("validationNote", .text), Field("tags", .list(.text)), Field("favorite", .flag),
+        Field("sharedFrom", .group([Field("id", .text, required: true), Field("revision", .whole(1...1_000_000), required: true)]), "written by the app: the link it was kept from"),
     ] + common
 
     private static let changeable = step.filter { !["id", "kind"].contains($0.key) }

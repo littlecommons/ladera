@@ -9,6 +9,8 @@ public enum Change: Sendable, Equatable {
     case deleteRecording(UUID)
     case putPicture(UUID, Data)
     case deletePicture(UUID)
+    case putFact(String, Data)
+    case deleteFact(String)
 
     public static func save<T: Item>(_ item: T) throws -> Change { .put(T.kind, item.id, try JSON.encoder().encode(item)) }
     public static func remove<T: Item>(_ item: T) -> Change { .delete(T.kind, item.id) }
@@ -102,6 +104,11 @@ public actor Store {
     public func fact(_ key: String) throws -> Data? { try db.run("SELECT value FROM facts WHERE key = ?", [.text(key)]) { Database.blob($0, 0) }.first }
     public func setFact(_ key: String, _ value: Data) throws { try db.run("INSERT OR REPLACE INTO facts VALUES (?, ?)", [.text(key), .blob(value)]) }
 
+    /// Every fact whose name begins like this.
+    public func facts(_ start: String) throws -> [String: Data] {
+        Dictionary(try db.run("SELECT key, value FROM facts") { (Database.text($0, 0), Database.blob($0, 1)) }.filter { $0.0.hasPrefix(start) }, uniquingKeysWith: { a, _ in a })
+    }
+
     // MARK: Writing
 
     /// Applies all the changes or none, and returns what undoes them.
@@ -129,6 +136,12 @@ public actor Store {
                 case .deletePicture(let id):
                     if let old = try picture(id) { undo.append(.putPicture(id, old)) }
                     try db.run("DELETE FROM pictures WHERE id = ?", [.text(id.uuidString)])
+                case .putFact(let key, let data):
+                    undo.append(try fact(key).map { .putFact(key, $0) } ?? .deleteFact(key))
+                    try setFact(key, data)
+                case .deleteFact(let key):
+                    if let old = try fact(key) { undo.append(.putFact(key, old)) }
+                    try db.run("DELETE FROM facts WHERE key = ?", [.text(key)])
                 }
             }
             return undo.reversed()

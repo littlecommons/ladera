@@ -306,6 +306,7 @@ A star means it is required.
 - `validationNote`: text
 - `tags`: list of text
 - `favorite`: true or false
+- `sharedFrom`: group. written by the app: the link it was kept from { id*: text, revision*: whole number }
 
 ### variations
 
@@ -515,6 +516,7 @@ A star means it is required.
   - `validationNote`: text
   - `tags`: list of text
   - `favorite`: true or false
+  - `sharedFrom`: group. written by the app: the link it was kept from { id*: text, revision*: whole number }
 - `variation`: group. the variation that was followed { id: id, name*: text }
 - `changes`: list of groups. what the variation, or another amount, changed in the recipe { name*: text, from: text, to: text }
 - `targetRatio`: number, 0 to 1000. without a recipe: grams of water, or of beverage for espresso, aimed for with each gram of coffee

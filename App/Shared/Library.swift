@@ -8,6 +8,8 @@ import SwiftUI
 /// Everything the person keeps, ready for the screens. Each change goes to the phone's storage first.
 @Observable final class Library {
     private(set) var parcel = Parcel()
+    /// The links this person made, with their secret keys, newest first. They are apart from everything that can be shared.
+    private(set) var links: [MyLink] = []
     private(set) var isLoaded = false
     /// Why nothing can be saved, when it can't.
     private(set) var trouble: String?
@@ -66,6 +68,7 @@ import SwiftUI
         p.collections = try await read(Collection.self).sorted { $0.created > $1.created }
         p.devices = try await read(Device.self).sorted { $0.created < $1.created }
         parcel = p
+        links = try await store.facts(MyLink.place).values.compactMap { try? JSON.decoder().decode(MyLink.self, from: $0) }.sorted { $0.made > $1.made }
         if isLoaded { tellWidgets() }
         if bad > 0 { trouble = "\(bad) \(bad == 1 ? "item" : "items") couldn't be read. they are still on your phone." }
     }
@@ -121,6 +124,20 @@ import SwiftUI
             if !(error is CancellationError) { log.error("importing: \(error)"); withAnimation { notice = Notice(text: "that couldn't be imported. nothing was changed", undo: []) } }
             return nil
         }
+    }
+
+    /// Without an undo, because what is online doesn't come back with it.
+    @discardableResult
+    func keep(_ link: MyLink) async -> Bool { guard let data = try? JSON.encoder().encode(link) else { return false }; return await apply([.putFact(link.fact, data)]) }
+    @discardableResult
+    func forget(_ link: MyLink) async -> Bool { await apply([.deleteFact(link.fact)]) }
+    /// The key for a link that is about to be made. It is written down before anything is sent, so a second try after a lost
+    /// answer, even after a restart, uses the same one.
+    func newLinkKey(for recipe: UUID) async -> String? {
+        let place = "linking \(recipe)"
+        if let old = try? await store?.fact(place), let key = String(data: old, encoding: .utf8), !links.contains(where: { $0.key == key }) { return key }
+        let key = MyLink.newKey()
+        return await apply([.putFact(place, Data(key.utf8))]) ? key : nil
     }
 
     func undo(_ notice: Notice) async { withAnimation { self.notice = nil }; await apply(notice.undo) }
@@ -232,7 +249,8 @@ import SwiftUI
     /// Everything as one file, for the copy that is made by itself.
     func write(_ parcel: Parcel, to url: URL) async throws {
         guard let store else { throw CocoaError(.fileReadUnknown) }
-        let work = Task.detached { try await Backup.write(parcel, to: url, recording: { try await store.recordingData($0) }, picture: { try await store.picture($0) }) }
+        let links = links
+        let work = Task.detached { try await Backup.write(parcel, links: links, to: url, recording: { try await store.recordingData($0) }, picture: { try await store.picture($0) }) }
         try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 

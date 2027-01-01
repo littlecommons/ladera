@@ -208,12 +208,15 @@ struct StepLine: View {
     @Environment(\.brewerDrain) private var drain
     @Environment(\.machineName) private var machine
     var body: some View {
-        let more = RecipeWords.details(planned, on: machine)
+        let title = RecipeWords.step(planned.step, on: drain)
+        // The name somebody gave a swirl or a drawdown, where the whole step is shown and the name says more.
+        let named = isShort || ![.handsOn, .drawdown].contains(planned.step.kind) ? nil : planned.step.name.flatMap { title.localizedStandardContains($0) || ["drawdown", "drain"].contains($0.lowercased()) ? nil : $0 }
+        let more = [named, RecipeWords.details(planned, on: machine)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         HStack(spacing: 14) {
             if !type.isAccessibilitySize { StepGlass(step: planned.step, level: planned.step.kind == .drawdown ? 0 : planned.to / whole) }
             VStack(alignment: .leading, spacing: 2) {
                 if type.isAccessibilitySize, planned.knowsStart { Text(Say.clock(planned.start)).font(.serif(.body)).foregroundStyle(.quiet) }
-                Text(RecipeWords.step(planned.step, on: drain)).font(.serif(.headline))
+                Text(title).font(.serif(.headline))
                 if !more.isEmpty { Text(more).font(.footnote).foregroundStyle(.quiet).lineLimit(isShort ? 3 : nil) }
             }
             .multilineTextAlignment(.leading)

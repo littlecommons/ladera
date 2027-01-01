@@ -6,6 +6,8 @@ import SwiftUI
 /// Everything that can leave the app, one item or all of them. What is inside is said before it goes.
 struct ShareSheet: View {
     let items: [any Item]
+    /// Everything there is, for the person themself.
+    var isAll = false
     enum Form: String, CaseIterable { case complete, text, plain, table, picture }
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
@@ -23,6 +25,8 @@ struct ShareSheet: View {
     /// The coffee, recipe and equipment go along unless someone says no. Earlier brews go when they are asked for.
     @State private var withRelated = true
     @State private var withEarlier = false
+    /// The keys to the links they made. Only a complete copy can hold them.
+    @State private var withLinks = true
 
     private var brews: [Brew] { items.compactMap { $0 as? Brew } }
     private var earlier: [Brew] { library.earlier(than: items) }
@@ -52,7 +56,11 @@ struct ShareSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    if form == .complete || form == .text || asks { along }
+                    if Links.isOn, items.count == 1, let r = recipes.first {
+                        LinkBlock(recipe: r)
+                        // Without a heading it would look as if this were about the link.
+                        if !library.related(to: items).isEmpty || !earlier.isEmpty { Block("other ways") { along } }
+                    } else if form == .complete || form == .text || asks { along }
                     if asks { assistant }
                     Block(asks ? "or send it as a file" : "send it as a file") {
                         VStack(alignment: .leading, spacing: 10) {
@@ -62,6 +70,10 @@ struct ShareSheet: View {
                                 VStack(alignment: .leading, spacing: 10) {
                                     if !brews.isEmpty { ChipChoice("graph readings", selection: $readings, options: [(.all, "all of them"), (.summary, "one a second"), (.none, "none")]) }
                                     if form == .complete, parcel?.pictureIDs.isEmpty == false { SwitchBlock("pictures", isOn: $withPictures); if withPictures { Text("pictures go along whole, also what is outside the frame you chose.").font(.footnote).foregroundStyle(.quiet) } }
+                                    if isAll, form == .complete, !library.links.isEmpty {
+                                        SwitchBlock("the keys to recipes you shared", isOn: $withLinks)
+                                        Text(withLinks ? "whoever has this file can change and delete them. it's a copy for you, not for others." : "without them, only this device can change or delete the \(library.links.count == 1 ? "recipe" : "\(library.links.count) recipes") you shared.").font(.footnote).foregroundStyle(.quiet)
+                                    }
                                 }
                             }
                             if let file {
@@ -81,7 +93,7 @@ struct ShareSheet: View {
         }
         .tint(.ink)
         .sheet(item: $asking) { a in AskScreen(task: a.task ?? (a.items.contains { $0 is Recipe } ? .revision : .anything), items: a.items) }
-        .task(id: "\(form)\(readings)\(withPictures)\(withRelated)\(withEarlier)") { await make() }
+        .task(id: "\(form)\(readings)\(withPictures)\(withRelated)\(withEarlier)\(withLinks)") { await make() }
     }
 
     private var asks: Bool { !recipes.isEmpty || !brews.isEmpty || items.contains { $0 is Coffee } }
@@ -103,7 +115,7 @@ struct ShareSheet: View {
     private var assistant: some View {
         Block("ask an assistant") {
             VStack(alignment: .leading, spacing: 10) {
-                Button(copied == "guide" ? "copied. paste it to your assistant" : recipes.isEmpty && brews.isEmpty ? "copy for an assistant" : "copy and ask for a better recipe") { Task { await copyForAssistant() } }.buttonStyle(BigButton())
+                Button(copied == "guide" ? "copied. paste it to your assistant" : recipes.isEmpty && brews.isEmpty ? "copy for an assistant" : "copy and ask for a better recipe") { Task { await copyForAssistant() } }.buttonStyle(BigButton(isQuiet: Links.isOn && items.count == 1 && !recipes.isEmpty))
                 Text("copies this with instructions for any assistant, the graph as one reading a second. then copy its answer and import it here.").font(.footnote).foregroundStyle(.quiet)
                 FlowRow {
                     if recipes.count == 1, brews.isEmpty { Button(copied == "variation" ? "copied" : "copy and ask for a variation") { Task { await copyForAssistant(.variation) } } }
@@ -126,7 +138,7 @@ struct ShareSheet: View {
         parcel = await library.parcel(of: form == .complete || form == .text ? chosen : items)
         guard var p = parcel else { return }
         if !withPictures { p.pictures = [:] }
-        let form = form, readings = readings, full = p, brews = brews, recipe = recipes.first
+        let form = form, readings = readings, full = p, brews = brews, recipe = recipes.first, links = isAll && withLinks ? library.links : []
         let slug = (items.count == 1 ? items[0].title : "\(Brand.name) \(Day.today)").lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined().split(separator: "-").joined(separator: "-")
         var image: Data?
         if form == .picture, let b = brews.first { image = picture(of: b, full.recordings[b.id] ?? Recording()) }
@@ -134,7 +146,7 @@ struct ShareSheet: View {
         let made: (URL, Int)? = await Task.detached {
             let data: Data?, ending: String
             switch form {
-            case .complete: data = try? Exporter.zip(full, readings: readings); ending = "zip"
+            case .complete: data = try? Exporter.zip(full, readings: readings, links: links); ending = "zip"
             case .text: data = try? Exporter.json(full, readings: readings); ending = "json"
             case .plain: data = Data((brews.first.map { Exporter.markdown($0, full.recordings[$0.id]) } ?? recipe.map(Exporter.markdown) ?? "").utf8); ending = "md"
             case .table: data = Data((brews.count == 1 ? Exporter.csv(brews[0], full.recordings[brews[0].id] ?? Recording()) : Exporter.csv(brews)).utf8); ending = "csv"

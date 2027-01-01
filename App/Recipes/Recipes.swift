@@ -1,4 +1,5 @@
 import Brewing
+import Exchange
 import Model
 import SwiftUI
 
@@ -9,6 +10,12 @@ enum RecipeWords {
     static func source(_ s: Source) -> String {
         let kind = switch s.kind { case .roaster: "from the roaster"; case .community: "from others"; case .personal: "yours"; case .ai: "written by an assistant"; case .adaptation: "adapted" }
         return s.credit.map { "\(kind). \($0)" } ?? kind
+    }
+    /// Everything it is made with, each with its name.
+    static func setup(_ r: Recipe) -> [(String, String?)] {
+        let s = r.setup
+        return [("brewer", s.brewer?.name), ("filter", s.filter), ("grinder", s.grinder?.name), ("burrs", s.burrs), ("grind", s.grind), ("speed", s.speed.map { "\(Say.number($0, 0)) rpm" }),
+                ("slow feeding", s.slowFeeding.map { f in [f.feeder, f.setting, f.rate.map { "\(Say.number($0, 2)) g/s, \(f.rateIsMeasured ? "measured" : "estimated")" }].compactMap { $0 }.joined(separator: ", ") }), ("water", s.water?.name)] + s.accessoryRows.map { ($0.name, $0.value) }
     }
     static func step(_ s: Step, on drain: Brewer.Drain? = nil) -> String {
         switch s.kind {
@@ -147,6 +154,7 @@ struct RecipePage: View {
                     facts(r)
                     if let t = r.instructions { Block("notes") { Text(t) } }
                     versions(r)
+                    if Links.isOn, let from = r.sharedFrom, RecipeLink.isID(from.id) { SharedFromBlock(recipe: r, from: from) }
                     brews(r)
                 }
                 .column().padding(.vertical, 8)
@@ -201,10 +209,8 @@ struct RecipePage: View {
     private func facts(_ r: Recipe) -> some View {
         Block("with") {
             VStack(spacing: 0) {
-                let s = r.setup
-                let rows: [(String, String?)] = [("coffee", r.coffee?.name), ("brewer", s.brewer?.name), ("filter", s.filter), ("grinder", s.grinder?.name), ("burrs", s.burrs), ("grind", s.grind), ("speed", s.speed.map { "\(Say.number($0, 0)) rpm" }),
-                    ("slow feeding", s.slowFeeding.map { f in [f.feeder, f.setting, f.rate.map { "\(Say.number($0, 2)) g/s, \(f.rateIsMeasured ? "measured" : "estimated")" }].compactMap { $0 }.joined(separator: ", ") }), ("water", s.water?.name), ("kind", r.brewKind.words), ("from", RecipeWords.source(r.source)), ("link", r.source.link), ("approval", r.validationNote), ("tags", r.tags.isEmpty ? nil : r.tags.joined(separator: ", "))]
-                FactSheet(rows + s.accessoryRows.map { ($0.name, $0.value) })
+                let rows: [(String, String?)] = [("coffee", r.coffee?.name)] + RecipeWords.setup(r) + [("kind", r.brewKind.words), ("from", RecipeWords.source(r.source)), ("link", r.source.link), ("approval", r.validationNote), ("tags", r.tags.isEmpty ? nil : r.tags.joined(separator: ", "))]
+                FactSheet(rows)
             }
         }
     }

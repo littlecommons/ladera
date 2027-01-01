@@ -56,7 +56,11 @@ public struct ImportPlan: Sendable {
     /// How many of its coffees were bought more than once and could be one coffee with several bags.
     public var twins = 0
 
-    public var canImport: Bool { entries.contains { $0.choice != .skip } }
+    /// Links the person made that this phone doesn't have, with their keys. Only a complete copy holds any.
+    public var links: [MyLink] = []
+    public var takesLinks = true
+
+    public var canImport: Bool { entries.contains { $0.choice != .skip } || takesLinks && !links.isEmpty }
     public var problems: [Issue] { issues.filter { $0.level == .problem } + entries.flatMap { $0.issues.filter { $0.level == .problem } } }
 
     /// Everything that stopped it, to give back to whoever wrote the file.
@@ -80,7 +84,7 @@ public struct ImportPlan: Sendable {
         for e in entries where e.choice == .keepBoth { for id in Self.ownIDs(e.json, .group(Format.fields(of: e.kind))) { renamed[id] = UUID().uuidString } }
         // Photos are stored before, under the id they have.
         for id in photos.keys { renamed[id.uuidString] = nil }
-        var out: [Change] = []
+        var out: [Change] = takesLinks ? try links.map { .putFact($0.fact, try JSON.encoder().encode($0)) } : []
         for e in entries where e.choice != .skip && [.new, .grows, .conflict].contains(e.status) && !isOrphan(e) {
             var json = e.json.mapText { renamed[$0] ?? $0 }
             if !lost.isEmpty, let shown = json["pictures"]?.list {
@@ -195,7 +199,12 @@ public enum Importer {
 
     /// - Parameter joining: only for a file of another app where every purchase is a coffee: makes them bags of one.
     /// - Parameter measured: brews in the library that have readings.
-    public static func plan(_ data: Data, into library: Parcel, joining: Bool = false, measured: Set<UUID> = []) -> ImportPlan { plan(data, into: library, joining: joining, measured: measured, small: small) }
+    /// - Parameter links: the links this phone already has. A file never changes one of them.
+    public static func plan(_ data: Data, into library: Parcel, joining: Bool = false, measured: Set<UUID> = [], links: Set<String> = []) -> ImportPlan {
+        var p = plan(data, into: library, joining: joining, measured: measured, small: small)
+        p.links.removeAll { links.contains($0.id) }
+        return p
+    }
     static func plan(_ data: Data, into library: Parcel, joining: Bool = false, measured: Set<UUID> = [], small: Int) -> ImportPlan {
         var plan = ImportPlan()
         guard data.count <= (Zip.isZip(data) ? sizeLimit : textLimit) else { plan.issues = [Issue(.problem, "", "the file is too big")]; return plan }
@@ -359,7 +368,7 @@ private struct Reader {
                 guard let n = v.number ?? v.text.flatMap(Double.init) else { return stop("its version isn't a number") }
                 if n > Double(Format.version) { return stop("it was made for a newer version of this app (format \(Checker.tidy(n)), this one reads up to \(Format.version)). update the app and try again") }
             }
-            var some: [(ItemKind, JSONValue, String)] = [], used: Set<String> = ["format", "version", "exported", "conventions", "picturesLeftOut", "analysis"]
+            var some: [(ItemKind, JSONValue, String)] = [], used: Set<String> = ["format", "version", "exported", "conventions", "picturesLeftOut", "analysis", MyLink.field]
             for kind in ItemKind.allCases {
                 for key in top.keys.sorted() where [kind.plural, kind.rawValue].contains(key.lowercased()) {
                     used.insert(key)
@@ -372,6 +381,7 @@ private struct Reader {
             if some.isEmpty, top["format"] == nil, let kind = guess(value) { some = [(kind, value, kind.rawValue)] }
             else { for key in top.keys.sorted() where !used.contains(key) { plan.issues.append(Issue(.warning, key, "isn't part of the format and is left out")) } }
             if top["format"] == nil, !some.isEmpty { plan.issues.append(Issue(.warning, "", "it doesn't say it is a “\(Format.name)” file. its items were recognized by their fields")) }
+            plan.links = MyLink.read(top[MyLink.field])
             if let n = top["picturesLeftOut"]?.number, n > 0 { plan.issues.append(Issue(.note, "", "\(Checker.tidy(n)) \(n == 1 ? "picture was" : "pictures were") left out when it was made")) }
             lists = some
         default: return stop("it doesn't hold any items")
