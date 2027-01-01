@@ -1,7 +1,7 @@
 import Foundation
 import Model
 
-/// What of a recipe may go online with a link. It is a list of what is allowed, and nothing else ever gets out: a field that
+/// What of a recipe or a brew may go online with a link. It is a list of what is allowed, and nothing else ever gets out: a field that
 /// somebody adds to the app later stays on the phone until it is written down here too. The server keeps the same list.
 indirect enum Online: Sendable {
     /// Text up to this many characters.
@@ -14,6 +14,10 @@ indirect enum Online: Sendable {
     case choice([String])
     case list(Online, most: Int)
     case group([String: Online], must: [String] = [])
+    /// Points as `[seconds, value]`, where the time only goes forward. Null is a gap.
+    case line(ClosedRange<Double>)
+    /// A group with a `from` and a `to`, the right way round.
+    case stretch([String: Online], must: [String] = [])
 
     // MARK: The list
 
@@ -61,11 +65,28 @@ indirect enum Online: Sendable {
     static let water = group(["id": id, "name": short, "hardness": number(0...2000), "alkalinity": number(0...2000), "basis": short].merging(
         ["calcium", "magnesium", "bicarbonate", "sodium", "potassium", "chloride", "sulfate", "dissolvedSolids"].map { ($0, number(0...5000)) }, uniquingKeysWith: { a, _ in a }), must: ["name"])
 
-    static let file = group(["format": choice([Format.name]), "version": number(1...100), "recipes": list(recipe, most: 1), "coffees": list(coffee, most: 1), "brewers": list(brewer, most: 1), "grinders": list(grinder, most: 1), "waters": list(water, most: 1)],
-                            must: ["format", "version", "recipes"])
+    /// How a brew went. All times count from its start, and there is no place for a date, a bag, a device or where it was.
+    static let brew = group([
+        "method": choice(["pourOver", "espresso", "lowPressure", "soup", "turbo", "lever", "custom"]), "methodName": short, "duration": seconds, "dose": number(0.1...500), "temperature": number(0...100), "finalWeight": grams,
+        "ice": number(0...5000), "addedWater": number(0...5000), "beverage": grams, "tds": number(0...40), "targetRatio": number(0...1000), "setup": setup,
+        "daysSinceRoast": number(0...100_000), "daysFrozen": number(0...100_000), "fromFrozen": flag,
+        "changes": list(group(["name": short, "from": short, "to": short], must: ["name"]), most: 20), "firstDrip": seconds, "drawdownEnd": seconds,
+        "pours": list(stretch(["total": grams, "added": grams, "flow": number(0...100), "planned": group(["start": seconds, "total": grams, "flow": number(0...100)])], must: ["total"]), most: 60),
+        "stages": list(stretch(["name": short, "total": grams, "gained": grams, "pressure": number(0...20), "flow": number(0...100), "planned": group(["duration": seconds, "total": grams])]), most: 60),
+        "curve": group(["weight": line(-1000...10_000), "flow": line(-100...100), "pressure": line(-1...20)]),
+        "tasting": group(["ratings": list(group(["quality": choice(["sweetness", "acidity", "clarity", "body", "balance", "floral", "fruit", "ripeness", "finish", "astringency"]), "value": ten], must: ["quality", "value"]), most: 10),
+                          "enjoyment": ten, "extractionQuality": ten, "words": list(text(60), most: 30), "hot": note, "warm": note, "cool": note, "notes": long]),
+        "notes": long,
+    ], must: ["method", "duration"])
+    private static let seconds = number(0...86400), grams = number(0...10_000), ten = number(0...10)
+
+    private static let inFile: [String: Online] = ["format": choice([Format.name]), "version": number(1...100), "recipes": list(recipe, most: 1), "coffees": list(coffee, most: 1), "brewers": list(brewer, most: 1), "grinders": list(grinder, most: 1), "waters": list(water, most: 1)]
+    static let file = group(inFile, must: ["format", "version", "recipes"])
+    /// Beside a brew the recipe may be missing, because not every brew follows one.
+    static let fileOfBrew = group(inFile, must: ["format", "version"])
     static let by = text(60), caption = text(200)
-    /// All of the recipe, without its pictures.
-    static let mostText = 48_000
+    /// All of it in bytes, without its pictures. The lines of a brew take some room.
+    static let mostText = 48_000, mostOfBrew = 64_000, mostPoints = 400
 
     // MARK: Taking what is on it
 
@@ -95,6 +116,19 @@ indirect enum Online: Sendable {
             if items.count > most { return no("has more than \(most) \(place.hasSuffix("steps") ? "steps" : "parts")") }
             let out = items.enumerated().compactMap { i, x in one.pick(x, Self.words(place, i), &wrong) }
             return out.isEmpty ? nil : .array(out)
+        case .line(let range):
+            guard let points = v.list, points.count <= Self.mostPoints else { return no("has too many points") }
+            var out: [JSONValue] = [], last = -1.0, real = 0
+            for p in points {
+                guard let pair = p.list, pair.count == 2, let t = number(pair[0], 0...86400), t > last else { return no("has a point that can't be right") }
+                last = t
+                if pair[1] == .null { out.append(.array([.number(t), .null])) }
+                else if let y = number(pair[1], range) { out.append(.array([.number(t), .number(y)])); real += 1 } else { return no("has a value that can't be right") }
+            }
+            return real > 1 ? .array(out) : nil
+        case .stretch(let fields, let must):
+            guard let s = Self.group(fields.merging(["from": Self.seconds, "to": Self.seconds]) { a, _ in a }, must: must + ["from", "to"]).pick(v, place, &wrong) else { return nil }
+            return (s["from"]?.number ?? 0) <= (s["to"]?.number ?? 0) ? s : no("ends before it begins")
         case .group(let fields, let must):
             guard case .object(let given) = v else { return no("should be a group") }
             var out: [String: JSONValue] = [:]
@@ -123,7 +157,7 @@ indirect enum Online: Sendable {
     /// Where something is, as a person would say it: "step 3, note".
     private static func words(_ place: String, _ key: String) -> String {
         let names = ["machineNote": "note for the machine", "machineNotes": "what to do on the machine", "roasterNotes": "tasting notes", "methodName": "kind of brew", "instructions": "notes", "intent": "what it should taste like", "addedWater": "water added after", "yield": "drink in the cup", "madeFor": "what it was made for",
-                     "accessories": "what else is used", "settingReference": "what the numbers mean", "burrGeometry": "burr shape", "slowFeeding": "slow feeding", "heatLevel": "heat", "until": "what ends it", "flowCurve": "flow", "parts": "parts of the blend", "credit": "who it is from"]
+                     "accessories": "what else is used", "settingReference": "what the numbers mean", "burrGeometry": "burr shape", "slowFeeding": "slow feeding", "heatLevel": "heat", "until": "what ends it", "flowCurve": "flow", "parts": "parts of the blend", "credit": "who it is from", "tasting": "how it tasted", "changes": "what was different", "duration": "time"]
         let name = names[key] ?? key
         return ["", "setup", "source"].contains(place) ? name : "\(place), \(name)"
     }

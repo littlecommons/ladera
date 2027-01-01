@@ -28,7 +28,7 @@ struct SettingsScreen: View {
                     }
                 }
                 Block("share and import") {
-                    VStack(spacing: 0) { link("your data", copies.trouble != nil ? "no fresh copy" : "", .files); if Links.isOn { link("recipes you shared", library.links.isEmpty ? "" : "\(library.links.count)", .links) }; link("use it with an assistant", "", .assistants) }
+                    VStack(spacing: 0) { link("your data", copies.trouble != nil ? "no fresh copy" : "", .files); if Links.isOn { link("what you shared", library.links.isEmpty ? "" : "\(library.links.count)", .links) }; link("use it with an assistant", "", .assistants) }
                 }
                 Block("look") { Picker("look", selection: $preferences.look) { ForEach(Preferences.Look.allCases, id: \.self) { Text($0 == .system ? "like the phone" : $0.rawValue).tag($0) } }.pickerStyle(.segmented) }
                 VStack(spacing: 0) { link("help", "", .help); link("privacy", "", .privacy) }

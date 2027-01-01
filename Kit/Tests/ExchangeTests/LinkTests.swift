@@ -9,7 +9,7 @@ import Testing
 
 /// Every field the format has, filled in. Each text says where it is from, so nothing can hide in a small copy.
 /// A field somebody adds later is filled in here by itself.
-private func brim(_ shape: Shape, _ place: String) -> JSONValue {
+func brim(_ shape: Shape, _ place: String) -> JSONValue {
     switch shape {
     case .text: place.hasSuffix(".link") ? .string("https://example.org/\(place)") : .string(place)
     case .number(let r, _): .number(min(max(r?.lowerBound ?? 1, 1), r?.upperBound ?? 1))
@@ -23,18 +23,18 @@ private func brim(_ shape: Shape, _ place: String) -> JSONValue {
     case .group(let fields): .object(Dictionary(uniqueKeysWithValues: fields.map { ($0.key, brim($0.shape, "\(place).\($0.key)")) }))
     }
 }
-private func item<T: Item>(_ type: T.Type) throws -> T { try JSON.decoder().decode(T.self, from: brim(.group(Format.fields(of: T.kind)), T.kind.rawValue).data()) }
+func brimming<T: Item>(_ type: T.Type) throws -> T { try JSON.decoder().decode(T.self, from: brim(.group(Format.fields(of: T.kind)), T.kind.rawValue).data()) }
 
 /// A recipe with everything, and the things it belongs to.
 private func filled() throws -> (recipe: Recipe, library: Parcel) {
-    var r = try item(Recipe.self), p = Parcel()
-    p.coffees = [try item(Coffee.self)]; p.brewers = [try item(Brewer.self)]; p.grinders = [try item(Grinder.self)]; p.waters = [try item(Water.self)]
+    var r = try brimming(Recipe.self), p = Parcel()
+    p.coffees = [try brimming(Coffee.self)]; p.brewers = [try brimming(Brewer.self)]; p.grinders = [try brimming(Grinder.self)]; p.waters = [try brimming(Water.self)]
     r.coffee?.id = p.coffees[0].id; r.setup.brewer?.id = p.brewers[0].id; r.setup.grinder?.id = p.grinders[0].id; r.setup.water?.id = p.waters[0].id
     p.recipes = [r]
     return (r, p)
 }
 /// Where every value is, and every text with its place.
-private func places(_ v: JSONValue, _ at: String = "") -> (all: Set<String>, texts: [(place: String, text: String)]) {
+func places(_ v: JSONValue, _ at: String = "") -> (all: Set<String>, texts: [(place: String, text: String)]) {
     switch v {
     case .object(let o): o.reduce(into: (all: [], texts: [])) { sum, x in let p = places(x.value, at.isEmpty ? x.key : "\(at).\(x.key)"); sum.all.formUnion(p.all); sum.texts += p.texts }
     case .array(let a): a.reduce(into: (all: [], texts: [])) { sum, x in let p = places(x, at); sum.all.formUnion(p.all); sum.texts += p.texts }
@@ -155,8 +155,8 @@ private func answer(_ copy: SmallCopy, id: String = id, revision: Int = 1, pictu
 
     @Test func theSameRecipeComesBack() throws {
         let (r, p) = try filled(), opened = try SharedRecipe(answer: answer(SmallCopy(of: r, with: p, by: "someone")), id: id)
-        #expect(opened.by == "someone"); #expect(opened.recipe.name == r.name); #expect(opened.recipe.steps.count == r.steps.count); #expect(opened.recipe.steps[0].pressure == r.steps[0].pressure)
-        #expect(!opened.recipe.validated); #expect(!opened.recipe.favorite); #expect(opened.things.coffees[0].bags.isEmpty); #expect(opened.things.count == 4)
+        #expect(opened.by == "someone"); #expect(opened.recipe!.name == r.name); #expect(opened.recipe!.steps.count == r.steps.count); #expect(opened.recipe!.steps[0].pressure == r.steps[0].pressure)
+        #expect(!opened.recipe!.validated); #expect(!opened.recipe!.favorite); #expect(opened.things.coffees[0].bags.isEmpty); #expect(opened.things.count == 4)
     }
 
     @Test func aDamagedOrHostileAnswerIsRefused() throws {
@@ -172,7 +172,7 @@ private func answer(_ copy: SmallCopy, id: String = id, revision: Int = 1, pictu
         refused(Data(String(repeating: "[", count: 5000).utf8))
         // What isn't on the list is dropped, whatever it is.
         let more = try SharedRecipe(answer: answer(good) { a in var one = a["file"]!["recipes"]!.list![0]; one["validated"] = .bool(true); one["favorite"] = .bool(true); one["parent"] = .object(["name": .string("x")]); a["file"]?["recipes"] = .array([one]); a["file"]?["brews"] = .array([.object([:])]); a["file"]?["sharedLinks"] = .array([]); a["by"] = .string(String(repeating: "x", count: 100)) }, id: id)
-        #expect(!more.recipe.validated); #expect(!more.recipe.favorite); #expect(more.recipe.parent == nil); #expect(more.things.brews.isEmpty); #expect(more.by == nil)
+        #expect(!more.recipe!.validated); #expect(!more.recipe!.favorite); #expect(more.recipe!.parent == nil); #expect(more.things.brews.isEmpty); #expect(more.by == nil)
     }
 
     @Test func picturesOnlyComeFromTheirOwnLink() throws {
@@ -358,7 +358,22 @@ private final class PretendServer: AppProof, Sendable {
 
     /// The real server on this Mac with its stand-in for Apple: `LINKS=http://localhost:4400 swift test --filter TheWholeWay`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LINKS"] != nil)) func theWholeWayWithTheRealServer() async throws {
-        let origin = URL(string: ProcessInfo.processInfo.environment["LINKS"]!)!, s = PretendServer()
+        let c = LinkClient.trying(URL(string: ProcessInfo.processInfo.environment["LINKS"]!)!)
+        let copy = try copy(), made = try await c.store(copy, key: key)
+        let opened = try await c.open(made.id); #expect(opened.by == "someone"); #expect(opened.pictures.count == 1); #expect(opened.recipe?.name == copy.asOpened?.recipe?.name)
+        #expect(places(opened.file).all == places(copy.file).all)
+        let shot = try #require(try await c.picture(opened.pictures[0])); #expect(shot.count > 100)
+        #expect(try await c.store(copy, key: key, at: made.id).revision == 2)
+        await #expect(throws: LinkProblem.key) { _ = try await c.store(copy, key: MyLink.newKey(), at: made.id) }; await #expect(throws: LinkProblem.key) { try await c.delete(made.id, key: MyLink.newKey()) }
+        try await c.delete(made.id, key: key); await #expect(throws: LinkProblem.gone) { _ = try await c.open(made.id) }
+        try await c.delete(made.id, key: key)
+    }
+}
+
+extension LinkClient {
+    /// Talks to the server on this Mac, with its stand-in for Apple.
+    static func trying(_ origin: URL) -> LinkClient {
+        let s = PretendServer()
         struct Stand: AppProof {
             let origin: URL
             func ask(_ path: String, _ v: [String: JSONValue]) async throws -> JSONValue {
@@ -369,14 +384,6 @@ private final class PretendServer: AppProof, Sendable {
             func attest(_ key: String, hash: Data) async throws -> Data { try #require(await Data(base64Encoded: ask("attest", ["key": .string(key), "hash": .string(hash.base64EncodedString())])["attestation"]?.text ?? "")) }
             func assert(_ key: String, hash: Data) async throws -> Data { try #require(await Data(base64Encoded: ask("assert", ["key": .string(key), "hash": .string(hash.base64EncodedString())])["assertion"]?.text ?? "")) }
         }
-        let c = LinkClient(origin: origin, proof: Stand(origin: origin), known: { s.state.withLock(\.known) }, remember: { k in s.state.withLock { $0.known = k } }) { r, _ in let (d, a) = try await URLSession.shared.data(for: r); return (d, (a as! HTTPURLResponse).statusCode) }
-        let copy = try copy(), made = try await c.store(copy, key: key)
-        let opened = try await c.open(made.id); #expect(opened.by == "someone"); #expect(opened.pictures.count == 1); #expect(opened.recipe.name == copy.asOpened?.recipe.name)
-        #expect(places(opened.file).all == places(copy.file).all)
-        let shot = try #require(try await c.picture(opened.pictures[0])); #expect(shot.count > 100)
-        #expect(try await c.store(copy, key: key, at: made.id).revision == 2)
-        await #expect(throws: LinkProblem.key) { _ = try await c.store(copy, key: MyLink.newKey(), at: made.id) }; await #expect(throws: LinkProblem.key) { try await c.delete(made.id, key: MyLink.newKey()) }
-        try await c.delete(made.id, key: key); await #expect(throws: LinkProblem.gone) { _ = try await c.open(made.id) }
-        try await c.delete(made.id, key: key)
+        return LinkClient(origin: origin, proof: Stand(origin: origin), known: { s.state.withLock(\.known) }, remember: { k in s.state.withLock { $0.known = k } }) { r, _ in let (d, a) = try await URLSession.shared.data(for: r); return (d, (a as! HTTPURLResponse).statusCode) }
     }
 }

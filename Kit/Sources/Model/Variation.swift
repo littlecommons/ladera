@@ -249,6 +249,9 @@ public extension Setup {
         return s
     }
 
+    /// The names `changes` uses for equipment and settings.
+    static let changeNames: Set<String> = ["grind", "grinder", "burrs", "speed", "slow feeding", "pre-infusion", "pressure", "brewer", "heat", "filter", "water profile", "basket", "under the coffee", "on top of the coffee", "also used"]
+
     func changes(to new: Setup) -> [FieldChange] {
         func n(_ v: Double?, _ unit: String, _ digits: Int = 1) -> String? { v.map { Words.number($0, digits) + " " + unit } }
         let rows: [(String, String?, String?)] = [

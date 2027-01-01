@@ -62,6 +62,8 @@ struct Trace: Sendable {
     struct Jump: Identifiable, Sendable { let id: Int; let t, base, value: Double }
     var end = 0.0
     var beverage = false
+    /// From a link, without the reasons for its gaps.
+    var isShared = false
     /// When pressure began and when the flow ended, for a shot.
     var moments: [Double] = []
     /// When pressure began, also when it isn't marked.
@@ -189,7 +191,7 @@ struct BrewGraph: View {
             if hasPlan { key { Rectangle().fill(.soft).frame(width: 18, height: 11) } text: { "the recipe" } }
             if let old = trace.old { key { OldKey() } text: { "\(old.name), which you followed" } }
             if !trace.moments.isEmpty { key { Path { p in p.move(to: CGPoint(x: 1, y: 0)); p.addLine(to: CGPoint(x: 1, y: 13)) }.stroke(.ink, style: StrokeStyle(lineWidth: 1.5, dash: [2, 3])).frame(width: 2, height: 13) } text: { trace.pressure.isEmpty || trace.moments.count == 1 && trace.moments[0] > trace.end / 2 ? "the flow ended" : trace.moments.count == 1 ? "first pressure" : "first pressure, and where the flow ended" } }
-            if !trace.gaps.isEmpty { key { Rectangle().fill(Theme.ink.opacity(0.12)).frame(width: 18, height: 11) } text: { "hands on, not measured" } }
+            if !trace.gaps.isEmpty { key { Rectangle().fill(Theme.ink.opacity(0.12)).frame(width: 18, height: 11) } text: { trace.isShared ? "not measured" : "hands on, not measured" } }
             if !trace.jumps.isEmpty || !trace.pressureJumps.isEmpty { key { Image(systemName: "arrowtriangle.up.fill").font(.system(size: 9)).foregroundStyle(.plum) } text: { "a jump, left out" } }
         }
         .font(.caption).foregroundStyle(.quiet)

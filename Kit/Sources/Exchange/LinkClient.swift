@@ -5,6 +5,7 @@ import Foundation
 public enum LinkProblem: Error, Equatable, Sendable {
     /// The server doesn't know this installation, wants a new challenge, or doubts the proof. The app deals with these itself first.
     case device, challenge, app
+    /// The texts are the server's own words, in English and for developers. Nobody is shown them.
     case key, format(String), picture(String), large, words, full, slow, closed, blocked, gone, changed, broke
     case offline
     /// The connection broke after something was sent, so nobody knows whether it arrived.
@@ -27,23 +28,23 @@ public enum LinkProblem: Error, Equatable, Sendable {
     public var words: String {
         switch self {
         case .device, .challenge, .app: "the server couldn't make sure that this came from ladera. nothing was stored. try again, and if it stays like this, update the app."
-        case .key: "this phone can't change that recipe, because another key belongs to it. it may have been shared from another phone."
-        case .format(let d): "the server didn't take it\(d.isEmpty ? "" : ": \(d)"). nothing was stored. change that in the recipe and try again."
-        case .picture(let d): "a picture wasn't taken\(d.isEmpty ? "" : ": \(d)"). nothing was stored. leave the picture out, or add another one to its coffee or equipment."
+        case .key: "this phone can't change what's behind that link, because another key belongs to it. it may have been shared from another phone."
+        case .format: "the server didn't take it, because something in it isn't what it expects. nothing was stored. leave out the notes or the equipment, or update the app and try again."
+        case .picture: "a picture wasn't taken. nothing was stored. leave the picture out, or use another one."
         case .large: "it's too much for one link. nothing was stored. leave out a picture or some notes."
         case .words: "there's a word in it that can't go online. nothing was stored. look through the names and notes, change it and try again."
         case .full: "that's enough new links for today. nothing was stored. try again tomorrow, or send it as a file."
         case .slow: "that was too much at once. wait a minute and try again."
-        case .closed: "making links is closed for now. links that are there still open, and you can delete yours. you can send the recipe as a file."
+        case .closed: "making links is closed for now. links that are there still open, and you can delete yours. you can send a file instead."
         case .blocked: "this phone can't make links anymore. you can still open links and delete yours. write to us if you think that's a mistake."
-        case .gone: "there's no recipe behind this link. it was deleted, or a letter of the link is missing."
+        case .gone: "there's nothing behind this link. it was deleted, or a letter of the link is missing."
         case .changed: "it was changed or deleted at the same moment. look at it and try again."
         case .broke: "something broke on the server. try again in a while."
         case .offline: "there's no connection to the server. nothing was changed. try again when you're online."
         case .unsure: "the connection broke off before the server answered. try again in a moment."
-        case .unsupported: "this device can't prove that it runs the real app, and only the real app can make links. send the recipe as a file instead."
+        case .unsupported: "this device can't prove that it runs the real app, and only the real app can make links. send a file instead."
         case .apple: "Apple couldn't confirm this app right now. nothing was sent. try again in a while."
-        case .damaged: "what came back can't be read, so nothing was taken from it. ask for the recipe as a file."
+        case .damaged: "what came back can't be read, so nothing was taken from it. ask for a file instead."
         case .newer: "this was shared from a newer version of ladera. update the app and open it again."
         }
     }

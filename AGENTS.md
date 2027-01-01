@@ -13,7 +13,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
   - `Devices`: turns bytes from scales and sensors into readings. The Timemore part comes from dot remote (MIT).
   - `Brewing`: the brew engine (`BrewRun`), weight and flow, analysis, comparison.
   - `Storage`: one SQLite file with one JSON document for each item, undo for every change, the journal of the running brew.
-  - `Exchange`: files in and out, checking, reading another app's export (`Beanconqueror.swift`, its graphs and photos in `BeanconquerorFolder.swift`), the guide for assistants, what a deletion affects, the copy that is made by itself (`Backup.swift`). Sharing a recipe with a link: what may go online (`Online.swift`), the small copy (`SmallCopy.swift`), reading what comes back (`SharedRecipe.swift`), the talk with the server (`LinkClient.swift`). It never uses the network itself either.
+  - `Exchange`: files in and out, checking, reading another app's export (`Beanconqueror.swift`, its graphs and photos in `BeanconquerorFolder.swift`), the guide for assistants, what a deletion affects, the copy that is made by itself (`Backup.swift`). Sharing a recipe with a link: what may go online (`Online.swift`), the small copy (`SmallCopy.swift`), reading what comes back and what keeping it brings (`SharedRecipe.swift`), the talk with the server (`LinkClient.swift`). It never uses the network itself either.
   - `Glance`: the small copy the widgets read, the links they open, what the lock screen is told during a brew and how often.
   - `Simulation`: a pretend person with a pretend scale and sensor.
   - `Assistant`: builds requests to an AI service and reads the answers. It never uses the network itself; `App/Share/Ask.swift` does that and keeps the key in the Keychain.
@@ -137,6 +137,11 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - The key of a link is a fact in the library and no field of anything, so no recipe, coffee, brew or question can carry it. It goes along only in a complete copy of everything. The key is kept before the first request, so a link whose answer got lost is found again with the next try.
 - A link is never said to be deleted unless the server said so. When nobody knows, the entry stays and says so.
 - What comes back is treated as a stranger's file: limits on size, the same checks and preview as an import, pictures made anew. Nothing of the person's is replaced. Coffee and equipment of theirs are suggested when the names fit, and otherwise only the name is kept.
+- A brew can be shared with a link too (31 December 2026). The part of a brew that goes online is `HowItWent` (`Kit/Sources/Model/HowItWent.swift`, filled in `Brewing/Went.swift`): the figures and thinned lines the app shows, in seconds from the start, never the readings. There is no place in it for a date, a bag, a device, a vessel or the brew it followed. Notes on a brew stay unless asked for. A simulated brew can't be shared in a release.
+- A shared brew never becomes a brew of the person who opens it. They can keep the recipe as it was followed, or copy the brew as a recipe: real dose, pours or stages, rounded to what someone can follow (1 g, 1 s, 0.1 g/s, half a bar, a tenth of a gram for a shot). What nothing measures, such as swirls and notes, comes from the recipe. A swirl there was no time for is left out, a valve never.
+- Such a copy is an adaptation with the link as its source. When the person has the recipe unchanged it is saved as a variation of it, otherwise as a recipe of its own. One copy for each link; it can be changed before it's saved.
+- The same function makes a recipe of the person's own brew ("make a recipe from this brew").
+- A gap in a shared line says only "not measured", because nobody knows why.
 - A grind setting on another grinder says whose it is ("21 clicks on the Test Mill"), because the number means nothing there.
 - The app looks for a newer version only when someone touches the button. It becomes the next version of the kept recipe.
 - In debug builds links are on and go to `http://localhost:4400` (`npm run try` in `ladera-links`), or to `-server`. `-no-links` shows the app as a release has it. The stand-in for Apple isn't in a release build, and no exception for http was needed.
@@ -274,6 +279,9 @@ Every item of the original request. "Done" means built and seen working in the s
 | A copy by itself in a chosen folder, also in iCloud Drive | Done in the simulator with a folder on the phone, also when that folder is gone. iCloud Drive is untried |
 | Export as JSON, CSV, text to read, graph picture, or everything in a zip | Done |
 | Sharing a recipe with a link, with a page that shows what goes online, updating and deleting it, a list of them | Done, tested with the server on this Mac. Switched off in release builds |
+| Sharing a brew with a link: how it went, tasted, its coffee and recipe, each with a switch | Done, tested the same way. Switched off in release builds |
+| Copying a shared brew as a recipe or a variation, changed first when wanted, or keeping only its recipe | Done, tested. Nobody has brewed such a copy yet |
+| A recipe from one of your own brews, as it really went | Done, tested |
 | Opening a link or pasting one, a preview first, matched to your own things, a newer version when asked for | Done, tested the same way. Switched off in release builds |
 | Share a brew with an assistant, with earlier brews when wanted, thinning said out loud | Done |
 | The names of the equipment go along with a question, and a recipe named in it is found | Built |

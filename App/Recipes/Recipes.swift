@@ -7,6 +7,8 @@ enum RecipeWords {
     static func line(_ r: Recipe) -> String {
         ["\(Say.grams(r.dose))", (r.method.weighsBeverage ? r.yield : r.water).map { "\(Say.number($0)) g" + (r.ice.map { " on \(Say.number($0)) g of ice" } ?? "") + (r.addedWater.map { " and \(Say.number($0)) g after" } ?? "") }, r.temperature.map { "\(Say.number($0)) °C" }].compactMap { $0 }.joined(separator: " · ")
     }
+    static func expect(_ t: Span) -> String { Say.clock(t.low) == Say.clock(t.high) ? "expect \(Say.clock(t.low))" : "expect \(Say.clock(t.low)) to \(Say.clock(t.high))" }
+    static func kind(_ m: BrewMethod, _ name: String?) -> String { var r = Recipe(name: "", method: m, dose: 0); r.methodName = name; return r.brewKind.words }
     static func source(_ s: Source) -> String {
         let kind = switch s.kind { case .roaster: "from the roaster"; case .community: "from others"; case .personal: "yours"; case .ai: "written by an assistant"; case .adaptation: "adapted" }
         return s.credit.map { "\(kind). \($0)" } ?? kind
@@ -200,7 +202,7 @@ struct RecipePage: View {
             VStack(alignment: .leading, spacing: 8) {
                 let plan = r.plan(), whole = max(plan.map(\.to).max() ?? 1, 1)
                 ForEach(plan, id: \.step.id) { p in StepLine(planned: p, whole: whole, isShort: false).environment(\.brewerDrain, library.drain(for: r.setup.brewer)).environment(\.machineName, r.madeOn?.name).padding(14).frame(maxWidth: .infinity, alignment: .leading).block() }
-                if let t = r.time { Text("expect \(Say.clock(t.low)) to \(Say.clock(t.high))").foregroundStyle(.quiet).padding(.top, 6) }
+                if let t = r.time { Text(RecipeWords.expect(t)).foregroundStyle(.quiet).padding(.top, 6) }
                 ForEach(r.problems(), id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(.alert).padding(.top, 6) }
             }
         }

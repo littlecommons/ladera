@@ -61,6 +61,7 @@ public struct StageMeasure: Codable, Hashable, Sendable, Identifiable {
 public struct CurvePoint: Hashable, Sendable {
     public var t: Double
     public var grams, flow: Double?
+    public init(t: Double, grams: Double?, flow: Double?) { self.t = t; self.grams = grams; self.flow = flow }
 }
 
 public struct Analysis: Sendable, Hashable {

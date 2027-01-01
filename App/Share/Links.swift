@@ -4,7 +4,7 @@ import Model
 import OSLog
 import SwiftUI
 
-/// Sharing a recipe with a link, over the small server of little commons (`littlecommons.org/r/…`).
+/// Sharing a recipe or a brew with a link, over the small server of little commons (`littlecommons.org/r/…`).
 /// The app only talks to it when someone touches a button for that.
 nonisolated enum Links {
     /// The one switch. While it is false, a release build shows nothing about links and never contacts the server.
@@ -112,13 +112,39 @@ private nonisolated struct StandIn: AppProof {
 }
 #endif
 
+/// What a link can show.
+nonisolated enum Shared: Sendable {
+    case recipe(Recipe), brew(Brew)
+    var id: UUID { switch self { case .recipe(let r): r.id; case .brew(let b): b.id } }
+    var name: String { switch self { case .recipe(let r): r.name; case .brew(let b): b.title } }
+    var updated: Date { switch self { case .recipe(let r): r.updated; case .brew(let b): b.updated } }
+    var isBrew: Bool { if case .brew = self { true } else { false } }
+    /// The one thing on a share page, when it can have a link. Nobody gets to see a simulated brew as if it were real.
+    init?(_ items: [any Item]) {
+        guard Links.isOn, items.count == 1 else { return nil }
+        if let r = items[0] as? Recipe { self = .recipe(r) } else if let b = items[0] as? Brew, b.canBeShown { self = .brew(b) } else { return nil }
+    }
+}
+nonisolated extension Brew {
+    var canBeShown: Bool {
+        #if DEBUG
+        true
+        #else
+        !simulated
+        #endif
+    }
+}
+
 extension Library {
-    /// The link of a recipe or of an earlier version of it.
-    func link(for r: Recipe) -> MyLink? {
+    /// The link of a brew, or of a recipe or an earlier version of it.
+    func link(for s: Shared) -> MyLink? {
+        guard case .recipe(let r) = s else { return links.first { $0.brew == s.id } }
         var family: Set<UUID> = [r.id], at = r.parent?.id
         while let id = at, family.insert(id).inserted { at = recipe(id)?.parent?.id }
         return links.first { $0.recipe.map(family.contains) == true }
     }
+    /// What a link shows, as it is today.
+    func behind(_ l: MyLink) -> Shared? { l.brew != nil ? brew(l.brew).map { .brew($0) } : newest(l.recipe).map { .recipe($0) } }
     /// The newest version of a recipe, which is what someone means by "my recipe".
     func newest(_ id: UUID?) -> Recipe? {
         guard var r = recipe(id) else { return nil }
@@ -127,9 +153,10 @@ extension Library {
         return r
     }
     /// Its pictures, just as they would go online.
-    func shots(of r: Recipe) async -> [SmallCopy.Shot] {
+    func shots(of s: Shared) async -> [SmallCopy.Shot] {
         var out: [SmallCopy.Shot] = []
-        for (of, p) in SmallCopy.shown(with: r, in: parcel) {
+        let all = switch s { case .recipe(let r): SmallCopy.shown(with: r, in: parcel); case .brew(let b): SmallCopy.shown(with: b, in: parcel) }
+        for (of, p) in all {
             guard let data = await pictureData(p.id) else { continue }
             if let small = await Task.detached(operation: { Pictures.small(data, frame: p.frame) }).value { out.append(.init(id: p.id, of: of, data: small)) }
         }

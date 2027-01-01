@@ -99,7 +99,8 @@ nonisolated enum Rehearsals {
         case "vessel": if let v = p.vessels.first { ThingEditor(item: v) }
         case "new-variation": if let r = p.recipes.first { VariationEditor(variation: library.newVariation(of: r, for: p.coffees.first), base: r, isNew: true) }
         case "cup": if let b = p.brews.first(where: { !$0.method.weighsBeverage }) { CupSheet(brew: b, save: { _ in }, type: { _ in }) }
-        case "make-link": if p.recipes.indices.contains(n) { NavigationStack { MakeLink(recipe: p.recipes[n], link: library.link(for: p.recipes[n])) } }
+        case "make-link": if p.recipes.indices.contains(n) { NavigationStack { MakeLink(.recipe(p.recipes[n]), link: library.link(for: .recipe(p.recipes[n]))) } }
+        case "make-brew-link": if p.brews.indices.contains(n) { NavigationStack { MakeLink(.brew(p.brews[n]), link: library.link(for: .brew(p.brews[n]))) } }
         case "ask": AskScreen(task: .revision, items: Array(p.brews.prefix(1)) + Array(p.recipes.prefix(1)))
         case "collection": if let c = p.collections.first { CollectionEditor(collection: c) }
         default: EmptyView()
@@ -174,7 +175,7 @@ nonisolated enum Rehearsals {
             case "recipe": if let r = library.parcel.recipes.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(RecipesScreen.Place.recipe(r.id)) }
             case "variation": if let v = library.parcel.variations.first { navigator.open(RecipesScreen.Place.variation(v.id)) }
             case "brew": if let b = library.parcel.brews.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.open(BrewsScreen.Place.brew(b.id)) }
-            case "share-brew": if let b = library.parcel.brews.first { navigator.sharing = .init(items: [b]) }
+            case "share-brew": if let b = library.parcel.brews.dropFirst(value("-n").flatMap(Int.init) ?? 0).first { navigator.sharing = .init(items: [b]) }
             case "share-all": navigator.sharing = .init(items: library.everything, isAll: true)
             // Links: "-open share-recipe -n 1", "-open make-link -n 1", "-open links" and "-link id" for one somebody shared.
             case "share-recipe": if library.parcel.recipes.indices.contains(value("-n").flatMap(Int.init) ?? 0) { navigator.sharing = .init(items: [library.parcel.recipes[value("-n").flatMap(Int.init) ?? 0]]) }

@@ -210,6 +210,9 @@ struct NextSteps: View {
     @State private var version: Recipe?
     @State private var variation: Variation?
     @State private var isSharing = false
+    /// This brew as a recipe of its own, when enough of it was measured.
+    @State private var again: Recipe?
+    @State private var copying: Recipe?
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             FlowRow(spacing: 10) {
@@ -217,6 +220,7 @@ struct NextSteps: View {
                 Button("brew it again", systemImage: "drop.fill") { start(BrewPlan(again: library.brew(brew.id) ?? brew, in: library)) }
                 if let v = keepable { Button("keep the change as a variation", systemImage: "arrow.triangle.branch") { variation = v } }
                 if brew.recipe != nil { Button("make a new version", systemImage: "square.and.pencil") { version = library.next(from: brew) } }
+                if let again { Button("make a recipe from this brew", systemImage: "waveform.path") { copying = again } }
                 if let compare, let other = library.before(brew) { Button("compare with \(Say.day(other.started))", systemImage: "square.on.square") { compare(other.id) } }
                 Button("share or ask an assistant", systemImage: "sparkles") { isSharing = true }
             }
@@ -224,6 +228,11 @@ struct NextSteps: View {
             if let words = changed { Text("this brew used \(words). a variation keeps the recipe and only this change. a new version replaces the recipe.").font(.footnote).foregroundStyle(.quiet) }
         }
         .sheet(item: $version) { RecipeEditor(recipe: $0, isNew: true) }
+        .sheet(item: $copying) { RecipeEditor(recipe: $0, isNew: true, title: "this brew as a recipe") }
+        .task(id: library.brew(brew.id)?.updated) {
+            let b = library.brew(brew.id) ?? brew, r = await library.recording(b.id)
+            again = await Task.detached { b.canBeShown ? HowItWent(b, r ?? Recording()).recipe(of: b) : nil }.value
+        }
         .sheet(item: $variation) { v in if let base = library.recipe(v.base.id) { VariationEditor(variation: v, base: base, isNew: true) } }
         .sheet(isPresented: $isSharing) { ShareSheet(items: [library.brew(brew.id) ?? brew]) }
     }

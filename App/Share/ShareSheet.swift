@@ -56,8 +56,8 @@ struct ShareSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    if Links.isOn, items.count == 1, let r = recipes.first {
-                        LinkBlock(recipe: r)
+                    if let shared = Shared(items) {
+                        LinkBlock(shared: shared)
                         // Without a heading it would look as if this were about the link.
                         if !library.related(to: items).isEmpty || !earlier.isEmpty { Block("other ways") { along } }
                     } else if form == .complete || form == .text || asks { along }
@@ -71,8 +71,8 @@ struct ShareSheet: View {
                                     if !brews.isEmpty { ChipChoice("graph readings", selection: $readings, options: [(.all, "all of them"), (.summary, "one a second"), (.none, "none")]) }
                                     if form == .complete, parcel?.pictureIDs.isEmpty == false { SwitchBlock("pictures", isOn: $withPictures); if withPictures { Text("pictures go along whole, also what is outside the frame you chose.").font(.footnote).foregroundStyle(.quiet) } }
                                     if isAll, form == .complete, !library.links.isEmpty {
-                                        SwitchBlock("the keys to recipes you shared", isOn: $withLinks)
-                                        Text(withLinks ? "whoever has this file can change and delete them. it's a copy for you, not for others." : "without them, only this device can change or delete the \(library.links.count == 1 ? "recipe" : "\(library.links.count) recipes") you shared.").font(.footnote).foregroundStyle(.quiet)
+                                        SwitchBlock("the keys to what you shared", isOn: $withLinks)
+                                        Text(withLinks ? "whoever has this file can change and delete them. it's a copy for you, not for others." : "without them, only this device can change or delete what you shared with \(library.links.count == 1 ? "a link" : "\(library.links.count) links").").font(.footnote).foregroundStyle(.quiet)
                                     }
                                 }
                             }
@@ -115,7 +115,7 @@ struct ShareSheet: View {
     private var assistant: some View {
         Block("ask an assistant") {
             VStack(alignment: .leading, spacing: 10) {
-                Button(copied == "guide" ? "copied. paste it to your assistant" : recipes.isEmpty && brews.isEmpty ? "copy for an assistant" : "copy and ask for a better recipe") { Task { await copyForAssistant() } }.buttonStyle(BigButton(isQuiet: Links.isOn && items.count == 1 && !recipes.isEmpty))
+                Button(copied == "guide" ? "copied. paste it to your assistant" : recipes.isEmpty && brews.isEmpty ? "copy for an assistant" : "copy and ask for a better recipe") { Task { await copyForAssistant() } }.buttonStyle(BigButton(isQuiet: Shared(items) != nil))
                 Text("copies this with instructions for any assistant, the graph as one reading a second. then copy its answer and import it here.").font(.footnote).foregroundStyle(.quiet)
                 FlowRow {
                     if recipes.count == 1, brews.isEmpty { Button(copied == "variation" ? "copied" : "copy and ask for a variation") { Task { await copyForAssistant(.variation) } } }
