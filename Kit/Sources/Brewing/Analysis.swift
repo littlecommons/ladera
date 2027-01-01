@@ -92,11 +92,11 @@ public struct Analysis: Sendable, Hashable {
         metrics = beverage ? Self.shot(brew, recording, curve) : Self.pourOver(brew, pours, curve)
         // Another app wrote these down, and it doesn't say which came from a scale.
         if brew.duration <= 0, brew.recordedIn != nil { metrics.removeAll { $0.id == "time" } }
-        if beverage, !metrics.contains(where: { $0.id == "firstDrip" }), let t = brew.events.first(where: { $0.kind == .firstDrip })?.at { metrics.append(Metric("firstDrip", "first drip", t - brew.from, "s", .measured, how: "when you marked it")) }
-        if let app = brew.recordedIn, recording.weight.isEmpty { for i in metrics.indices where metrics[i].nature == .measured { metrics[i].how = "as it was written down in \(app)" } }
-        if let r = brew.ratio { metrics.append(Metric("ratio", "ratio", r, "", .calculated, how: beverage ? "beverage in the cup divided by dry coffee" : brew.besides > 0 ? "all the water divided by dry coffee: poured, \([brew.ice.map { _ in "ice" }, brew.addedWater.map { _ in "added afterwards" }].compactMap { $0 }.joined(separator: " and "))" : "water poured divided by dry coffee", planned: brew.recipe?.ratio)) }
-        if brew.besides > 0, let w = brew.finalWeight, let d = brew.dose, d > 0 { metrics.append(Metric("pouredRatio", "ratio through the coffee", w / d, "", .calculated, how: "only the water that was poured, divided by dry coffee", planned: brew.recipe?.pouredRatio)) }
-        if let e = brew.extraction { metrics.append(Metric("extraction", "extraction yield", e, "%", .calculated, how: "measured strength (TDS)\(brew.tdsMeter.map { " from \($0.name)" } ?? "") times the coffee in the cup, divided by dry coffee")) }
+        if beverage, !metrics.contains(where: { $0.id == "firstDrip" }), let t = brew.events.first(where: { $0.kind == .firstDrip })?.at { metrics.append(Metric("firstDrip", tr("first drip"), t - brew.from, "s", .measured, how: tr("when you marked it"))) }
+        if let app = brew.recordedIn, recording.weight.isEmpty { for i in metrics.indices where metrics[i].nature == .measured { metrics[i].how = tr("as it was written down in \(app)") } }
+        if let r = brew.ratio { metrics.append(Metric("ratio", tr("ratio"), r, "", .calculated, how: beverage ? tr("beverage in the cup divided by dry coffee") : brew.besides > 0 ? tr("all the water divided by dry coffee: poured, \([brew.ice.map { _ in "ice" }, brew.addedWater.map { _ in tr("added afterwards") }].compactMap { $0 }.joined(separator: tr(" and ")))") : tr("water poured divided by dry coffee"), planned: brew.recipe?.ratio)) }
+        if brew.besides > 0, let w = brew.finalWeight, let d = brew.dose, d > 0 { metrics.append(Metric("pouredRatio", tr("ratio through the coffee"), w / d, "", .calculated, how: tr("only the water that was poured, divided by dry coffee"), planned: brew.recipe?.pouredRatio)) }
+        if let e = brew.extraction { metrics.append(Metric("extraction", tr("extraction yield"), e, "%", .calculated, how: tr("measured strength (TDS)\(brew.tdsMeter.map { tr(" from \($0.name)") } ?? "") times the coffee in the cup, divided by dry coffee"))) }
     }
 
     /// Grams after taking off the offset, and flow as the slope of one second around each point.
@@ -194,28 +194,28 @@ public struct Analysis: Sendable, Hashable {
         guard let main = step.endings.first, main.when != ended.when else { return nil }
         func n(_ v: Double?) -> String { Words.number(v ?? 0) }
         let went = switch ended.when {
-        case .time: "went on after \(n(ended.value)) s"
-        case .weight: "went on at \(n(ended.value)) g"
-        case .pressureOver: "went on at \(n(ended.value)) bar"
-        case .pressureUnder: "went on under \(n(ended.value)) bar"
-        case .firstDrip: "went on at the first drops"
-        case .flowOver: "went on over \(Words.flow(ended.value ?? 0)) g/s"
-        case .flowUnder: "went on under \(Words.flow(ended.value ?? 0)) g/s"
-        case .pour: "went on when you poured"
+        case .time: tr("went on after \(n(ended.value)) s")
+        case .weight: tr("went on at \(n(ended.value)) g")
+        case .pressureOver: tr("went on at \(n(ended.value)) bar")
+        case .pressureUnder: tr("went on under \(n(ended.value)) bar")
+        case .firstDrip: tr("went on at the first drops")
+        case .flowOver: tr("went on over \(Words.flow(ended.value ?? 0)) g/s")
+        case .flowUnder: tr("went on under \(Words.flow(ended.value ?? 0)) g/s")
+        case .pour: tr("went on when you poured")
         }
-        guard let v = main.value else { return main.when == .firstDrip ? "\(went). the first drops didn't come" : went }
+        guard let v = main.value else { return main.when == .firstDrip ? tr("\(went). the first drops didn't come") : went }
         switch main.when {
         case .pressureOver:
-            guard let most = bars.max() else { return "\(went). there was no pressure to see" }
-            return most >= v ? "\(went). \(n(v)) bar didn't last" : "\(went). \(n(v)) bar didn't come, the most was \(n(most))"
+            guard let most = bars.max() else { return tr("\(went). there was no pressure to see") }
+            return most >= v ? tr("\(went). \(n(v)) bar didn't last") : tr("\(went). \(n(v)) bar didn't come, the most was \(n(most))")
         case .pressureUnder:
-            guard let least = bars.min() else { return "\(went). there was no pressure to see" }
-            return least < v ? "\(went). it wasn't under \(n(v)) bar for long enough" : "\(went). it didn't fall under \(n(v)) bar, the least was \(n(least))"
-        case .weight: return grams.map { "\(went). \(n(v)) g weren't there yet, only \(n($0))" } ?? went
+            guard let least = bars.min() else { return tr("\(went). there was no pressure to see") }
+            return least < v ? tr("\(went). it wasn't under \(n(v)) bar for long enough") : tr("\(went). it didn't fall under \(n(v)) bar, the least was \(n(least))")
+        case .weight: return grams.map { tr("\(went). \(n(v)) g weren't there yet, only \(n($0))") } ?? went
         case .flowOver:
-            guard let most = flows.max() else { return "\(went). there was no flow to see" }
-            return most >= v ? "\(went). \(Words.flow(v)) g/s didn't last" : "\(went). the flow didn't reach \(Words.flow(v)) g/s, the most was \(Words.flow(most))"
-        case .flowUnder: return "\(went). the flow didn't stay under \(Words.flow(v)) g/s"
+            guard let most = flows.max() else { return tr("\(went). there was no flow to see") }
+            return most >= v ? tr("\(went). \(Words.flow(v)) g/s didn't last") : tr("\(went). the flow didn't reach \(Words.flow(v)) g/s, the most was \(Words.flow(most))")
+        case .flowUnder: return tr("\(went). the flow didn't stay under \(Words.flow(v)) g/s")
         case .time, .firstDrip, .pour: return went
         }
     }
@@ -244,31 +244,31 @@ public struct Analysis: Sendable, Hashable {
     }
 
     private static func pourOver(_ brew: Brew, _ pours: [PourMeasure], _ curve: [CurvePoint]) -> [Metric] {
-        var m = [Metric("time", "total time", brew.duration, "s", .measured, how: "from the first water to the end of the brew", planned: brew.recipe?.time?.middle)]
-        if let w = brew.finalWeight { m.append(Metric("water", "water poured", w, "g", .measured, how: "weight added to the scale, without the stretches when the dripper was held", planned: brew.recipe?.water)) }
+        var m = [Metric("time", tr("total time"), brew.duration, "s", .measured, how: tr("from the first water to the end of the brew"), planned: brew.recipe?.time?.middle)]
+        if let w = brew.finalWeight { m.append(Metric("water", tr("water poured"), w, "g", .measured, how: tr("weight added to the scale, without the stretches when the dripper was held"), planned: brew.recipe?.water)) }
         // Ice that nobody weighed is still in the cup. It counts as planned, and says so.
-        for (id, name, w, planned) in [("ice", "ice", brew.ice, brew.recipe?.ice), ("addedWater", "water added after", brew.addedWater, brew.recipe?.addedWater)] {
-            if let w { m.append(Metric(id, name, w.grams, "g", w.isMeasured ? .measured : .interpreted, how: w.isMeasured ? "read from the scale" : "taken from what you planned. it wasn't weighed here", planned: planned)) }
+        for (id, name, w, planned) in [("ice", tr("ice"), brew.ice, brew.recipe?.ice), ("addedWater", tr("water added after"), brew.addedWater, brew.recipe?.addedWater)] {
+            if let w { m.append(Metric(id, name, w.grams, "g", w.isMeasured ? .measured : .interpreted, how: w.isMeasured ? tr("read from the scale") : tr("taken from what you planned. it wasn't weighed here"), planned: planned)) }
         }
         if let b = brew.beverage {
-            let how = brew.cupWeight.map { "the full \($0.vessel?.name ?? "cup"), \(Words.number($0.full)) g, less \(Words.number($0.empty)) g empty" }
-            m.append(Metric("beverage", "coffee in the cup", b, "g", how == nil ? .measured : .calculated, how: how ?? "typed in after the brew"))
+            let how = brew.cupWeight.map { tr("the full \($0.vessel?.name ?? tr("cup")), \(Words.number($0.full)) g, less \(Words.number($0.empty)) g empty") }
+            m.append(Metric("beverage", tr("coffee in the cup"), b, "g", how == nil ? .measured : .calculated, how: how ?? tr("typed in after the brew")))
         }
         if let first = pours.first {
-            m.append(Metric("bloomWeight", "bloom water", first.total, "g", .interpreted, how: "total when the first pour ended", planned: first.plannedTotal))
+            m.append(Metric("bloomWeight", tr("bloom water"), first.total, "g", .interpreted, how: tr("total when the first pour ended"), planned: first.plannedTotal))
             if pours.count > 1 {
                 let planned = brew.recipe?.plan().filter { $0.step.kind == .pour }.dropFirst().first?.start
-                m.append(Metric("bloomTime", "bloom time", pours[1].from - first.from, "s", .interpreted, how: "from the start of the first pour to the start of the second", planned: planned))
+                m.append(Metric("bloomTime", tr("bloom time"), pours[1].from - first.from, "s", .interpreted, how: tr("from the start of the first pour to the start of the second"), planned: planned))
             }
         }
         let flowing = pours.reduce(0) { $0 + $1.duration }
-        if flowing > 0 { m.append(Metric("averageFlow", "average pour flow", pours.reduce(0) { $0 + $1.added } / flowing, "g/s", .calculated, how: "water added in all pours divided by the time spent pouring")) }
+        if flowing > 0 { m.append(Metric("averageFlow", tr("average pour flow"), pours.reduce(0) { $0 + $1.added } / flowing, "g/s", .calculated, how: tr("water added in all pours divided by the time spent pouring"))) }
         let asked = pours.compactMap { p in p.plannedFlow.map { abs(p.averageFlow - $0) * p.duration } }
-        if !asked.isEmpty, flowing > 0 { m.append(Metric("flowError", "distance from the target flow", asked.reduce(0, +) / flowing, "g/s", .calculated, how: "average gap between each pour's flow and the recipe's, longer pours counting more")) }
-        if let drip = brew.events.first(where: { $0.kind == .firstDrip })?.at { m.append(Metric("firstDrip", "first drip", drip - brew.from, "s", .measured, how: "when you marked it. the scale can't see it in a pour-over")) }
-        if let peak = pours.map(\.peakFlow).max() { m.append(Metric("peakFlow", "highest pour flow", peak, "g/s", .calculated, how: "steepest slope of the weight over one second, within pours")) }
+        if !asked.isEmpty, flowing > 0 { m.append(Metric("flowError", tr("distance from the target flow"), asked.reduce(0, +) / flowing, "g/s", .calculated, how: tr("average gap between each pour's flow and the recipe's, longer pours counting more"))) }
+        if let drip = brew.events.first(where: { $0.kind == .firstDrip })?.at { m.append(Metric("firstDrip", tr("first drip"), drip - brew.from, "s", .measured, how: tr("when you marked it. the scale can't see it in a pour-over"))) }
+        if let peak = pours.map(\.peakFlow).max() { m.append(Metric("peakFlow", tr("highest pour flow"), peak, "g/s", .calculated, how: tr("steepest slope of the weight over one second, within pours"))) }
         if let end = brew.events.last(where: { $0.kind == .drawdownEnd })?.at ?? (brew.events.contains { $0.kind == .lifted && abs($0.at - brew.to) < 1 } ? brew.to : nil), let last = pours.last, end > last.to {
-            m.append(Metric("drawdown", "drawdown", end - last.to, "s", .interpreted, how: "from the end of the last pour until you marked it drained or lifted the dripper. the scale can't see liquid leave the bed"))
+            m.append(Metric("drawdown", tr("drawdown"), end - last.to, "s", .interpreted, how: tr("from the end of the last pour until you marked it drained or lifted the dripper. the scale can't see liquid leave the bed")))
         }
         return m
     }
@@ -277,26 +277,26 @@ public struct Analysis: Sendable, Hashable {
         // The recipe's time is that of the shot. Without a sensor the whole time is all there is.
         let start = brew.marks?.begin ?? brew.marks?.firstPressure ?? brew.from, shotTime = brew.shotTime.flatMap { abs($0 - brew.duration) > 0.3 ? $0 : nil }
         var m: [Metric] = []
-        if let shotTime { m.append(Metric("shotTime", "shot time", shotTime, "s", .interpreted, how: "from \(brew.marks?.begin != nil ? "the beginning you set" : "the first pressure") until \(brew.marks?.end != nil ? "the end you set" : brew.marks?.flowEnd != nil ? "nothing flowed into the cup any more" : "the end")", planned: brew.recipe?.time?.middle)) }
-        m.append(Metric("time", shotTime == nil ? "total time" : "whole time", brew.duration, "s", .measured, how: brew.marks?.isMoved == true ? "between the beginning and the end you set" : "from the start to the end of the recording, with the waiting before and after", planned: shotTime == nil ? brew.recipe?.time?.middle : nil))
-        if let w = brew.finalWeight { m.append(Metric("yield", "beverage in the cup", w, "g", .measured, how: "weight added to the cup", planned: brew.recipe?.yield)) }
+        if let shotTime { m.append(Metric("shotTime", tr("shot time"), shotTime, "s", .interpreted, how: tr("from \(brew.marks?.begin != nil ? tr("the beginning you set") : tr("the first pressure")) until \(brew.marks?.end != nil ? tr("the end you set") : brew.marks?.flowEnd != nil ? tr("nothing flowed into the cup any more") : tr("the end"))"), planned: brew.recipe?.time?.middle)) }
+        m.append(Metric("time", shotTime == nil ? tr("total time") : tr("whole time"), brew.duration, "s", .measured, how: brew.marks?.isMoved == true ? tr("between the beginning and the end you set") : tr("from the start to the end of the recording, with the waiting before and after"), planned: shotTime == nil ? brew.recipe?.time?.middle : nil))
+        if let w = brew.finalWeight { m.append(Metric("yield", tr("beverage in the cup"), w, "g", .measured, how: tr("weight added to the cup"), planned: brew.recipe?.yield)) }
         let first = curve.first { ($0.grams ?? 0) >= Rule.firstDrip && ($0.flow ?? 0) > 0.05 }?.t
-        if let first { m.append(Metric("firstDrip", "first drip", first - start, "s", .interpreted, how: "when the cup had gained 0.4 g, counted from \(start > brew.from ? "the first pressure" : "the start")")) }
+        if let first { m.append(Metric("firstDrip", tr("first drip"), first - start, "s", .interpreted, how: tr("when the cup had gained 0.4 g, counted from \(start > brew.from ? tr("the first pressure") : tr("the start"))"))) }
         let stop = brew.marks?.end ?? brew.marks?.flowEnd ?? brew.to
-        if shotTime == nil, brew.marks?.end == nil, let end = brew.marks?.flowEnd, end <= brew.to { m.append(Metric("flowEnd", "flow ended", end - start, "s", .interpreted, how: "when less than 0.3 g/s ran into the cup, counted from \(start > brew.from ? "the first pressure" : "the start"). single drops afterwards don't count")) }
+        if shotTime == nil, brew.marks?.end == nil, let end = brew.marks?.flowEnd, end <= brew.to { m.append(Metric("flowEnd", tr("flow ended"), end - start, "s", .interpreted, how: tr("when less than 0.3 g/s ran into the cup, counted from \(start > brew.from ? tr("the first pressure") : tr("the start")). single drops afterwards don't count"))) }
         let p = recording.steadyPressure.filter { $0.t >= brew.from && $0.t <= brew.to }
         if let peak = p.map(\.bar).max(), peak > 0 {
-            m.append(Metric("peakPressure", "highest pressure", peak, "bar", .measured, how: "highest single reading of the sensor, without jumps that were gone at once"))
-            if let mean = average(p.filter { $0.bar >= 0.5 }.map { ($0.t, $0.bar) }) { m.append(Metric("averagePressure", "average pressure", mean, "bar", .calculated, how: "time average while it was 0.5 bar or more")) }
+            m.append(Metric("peakPressure", tr("highest pressure"), peak, "bar", .measured, how: tr("highest single reading of the sensor, without jumps that were gone at once")))
+            if let mean = average(p.filter { $0.bar >= 0.5 }.map { ($0.t, $0.bar) }) { m.append(Metric("averagePressure", tr("average pressure"), mean, "bar", .calculated, how: tr("time average while it was 0.5 bar or more"))) }
         }
         let flows = curve.filter { first != nil && $0.t >= first! && $0.t <= stop }.compactMap(\.flow)
-        if let first, let w = brew.finalWeight, stop > first { m.append(Metric("averageFlow", "average beverage flow", w / (stop - first), "g/s", .calculated, how: "beverage weight divided by the time from the first drip to the end of the flow. it is not flow into the puck")) }
-        if let peak = flows.max() { m.append(Metric("peakFlow", "highest beverage flow", peak, "g/s", .calculated, how: "steepest slope of the cup's weight over one second")) }
+        if let first, let w = brew.finalWeight, stop > first { m.append(Metric("averageFlow", tr("average beverage flow"), w / (stop - first), "g/s", .calculated, how: tr("beverage weight divided by the time from the first drip to the end of the flow. it is not flow into the puck"))) }
+        if let peak = flows.max() { m.append(Metric("peakFlow", tr("highest beverage flow"), peak, "g/s", .calculated, how: tr("steepest slope of the cup's weight over one second"))) }
         if brew.recipe != nil {
             let off = deviation(brew, recording, curve, until: stop)
-            if let off { m.append(Metric("pressureError", "distance from the target pressure", off, "bar", .calculated, how: "average gap between the reading and the recipe's target, whichever way it went")) }
+            if let off { m.append(Metric("pressureError", tr("distance from the target pressure"), off, "bar", .calculated, how: tr("average gap between the reading and the recipe's target, whichever way it went"))) }
             let misses = curve.filter { first != nil && $0.t >= first! && $0.t <= stop }.compactMap { p in p.flow.flatMap { f in flowTarget(at: p.t, brew: brew, grams: p.grams).map { abs($0 - f) } } }
-            if !misses.isEmpty { m.append(Metric("flowError", "distance from the target flow", misses.reduce(0, +) / Double(misses.count), "g/s", .calculated, how: "average gap between the beverage flow and the recipe's target since the first drip")) }
+            if !misses.isEmpty { m.append(Metric("flowError", tr("distance from the target flow"), misses.reduce(0, +) / Double(misses.count), "g/s", .calculated, how: tr("average gap between the beverage flow and the recipe's target since the first drip"))) }
         }
         return m
     }

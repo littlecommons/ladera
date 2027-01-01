@@ -79,7 +79,7 @@ public extension Step {
     /// The sentence for people. The last stage goes on to its weight however long that takes, so its time isn't an end.
     func endingWords(isLast: Bool = false) -> String {
         let all = endings, goesToWeight = isLast && all.contains { $0.when == .weight }
-        return (goesToWeight ? all.filter { $0.when != .time } : all).words + (usualTime != nil && !goesToWeight ? " (the usual time)" : "")
+        return (goesToWeight ? all.filter { $0.when != .time } : all).words + (usualTime != nil && !goesToWeight ? tr(" (the usual time)") : "")
     }
 
     /// Says what ends a stage. The older fields take it as long as they can, so an older ladera follows the recipe too.
@@ -134,33 +134,33 @@ private extension Optional where Wrapped == [Ending] { var orNone: [Ending] { se
 public extension [Ending] {
     /// "until 7.5 bar, at 12 g, or after 10 seconds".
     var words: String {
-        guard let main = first else { return "until you tap" }
+        guard let main = first else { return tr("until you tap") }
         func n(_ e: Ending) -> String { Words.number(e.value ?? 0) }
         func flow(_ e: Ending) -> String { Words.flow(e.value ?? 0) + " g/s" }
-        func seconds(_ e: Ending) -> String { "after \(n(e)) \(e.value == 1 ? "second" : "seconds")" }
+        func seconds(_ e: Ending) -> String { tr("after \(n(e)) \(e.value == 1 ? tr("second") : tr("seconds"))") }
         let start = switch main.when {
         case .time: seconds(main)
-        case .weight: "until \(n(main)) g are in the cup"
-        case .pressureOver: "until \(n(main)) bar"
-        case .pressureUnder: "until it falls under \(n(main)) bar"
-        case .firstDrip: "until the first drops"
-        case .flowOver: "until more than \(flow(main)) run into the cup"
-        case .flowUnder: "until less than \(flow(main)) run into the cup"
-        case .pour: "until you pour again"
+        case .weight: tr("until \(n(main)) g are in the cup")
+        case .pressureOver: tr("until \(n(main)) bar")
+        case .pressureUnder: tr("until it falls under \(n(main)) bar")
+        case .firstDrip: tr("until the first drops")
+        case .flowOver: tr("until more than \(flow(main)) run into the cup")
+        case .flowUnder: tr("until less than \(flow(main)) run into the cup")
+        case .pour: tr("until you pour again")
         }
         let rest = dropFirst().map { e in
             switch e.when {
             case .time: seconds(e)
-            case .weight: "at \(n(e)) g"
-            case .pressureOver: "at \(n(e)) bar"
-            case .pressureUnder: "under \(n(e)) bar"
-            case .firstDrip: "at the first drops"
-            case .flowOver: "over \(flow(e))"
-            case .flowUnder: "under \(flow(e))"
-            case .pour: "when you pour again"
+            case .weight: tr("at \(n(e)) g")
+            case .pressureOver: tr("at \(n(e)) bar")
+            case .pressureUnder: tr("under \(n(e)) bar")
+            case .firstDrip: tr("at the first drops")
+            case .flowOver: tr("over \(flow(e))")
+            case .flowUnder: tr("under \(flow(e))")
+            case .pour: tr("when you pour again")
             }
         }
         guard let last = rest.last else { return start }
-        return ([start] + rest.dropLast()).joined(separator: ", ") + ", or " + last
+        return ([start] + rest.dropLast()).joined(separator: ", ") + tr(", or ") + last
     }
 }

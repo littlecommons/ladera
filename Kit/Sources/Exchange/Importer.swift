@@ -65,7 +65,7 @@ public struct ImportPlan: Sendable {
 
     /// Everything that stopped it, to give back to whoever wrote the file.
     public var report: String {
-        "This file could not be imported completely. Please fix these problems and send the whole file again, in the same format:\n\n"
+        tr("This file could not be imported completely. Please fix these problems and send the whole file again, in the same format:\n\n")
             + problems.map { "- \($0.place.isEmpty ? "file" : $0.place): \($0.text)" }.joined(separator: "\n") + "\n"
     }
 
@@ -179,13 +179,13 @@ extension ImportPlan.Entry {
                 return c
             })
         }
-        issues += lost.map { Issue(.problem, "\(place), steps", "“\($0)” isn't a step of “\(recipe.name)”") }
-        guard lost.isEmpty, let v = try? JSON.decoder().decode(Variation.self, from: json.data()) else { if lost.isEmpty { issues.append(Issue(.problem, place, "couldn't be read")) }; status = .invalid; choice = .skip; return }
+        issues += lost.map { Issue(.problem, "\(place), steps", tr("“\($0)” isn't a step of “\(recipe.name)”")) }
+        guard lost.isEmpty, let v = try? JSON.decoder().decode(Variation.self, from: json.data()) else { if lost.isEmpty { issues.append(Issue(.problem, place, tr("couldn't be read"))) }; status = .invalid; choice = .skip; return }
         let whole = recipe.with(v)
         for problem in whole.problems() where !recipe.problems().contains(problem) { issues.append(Issue(.warning, place, problem)) }
         item = v; title = v.title; candidates = []
         differences = recipe.changes(to: whole).map { Comparison.Row(name: $0.name, values: [$0.from, $0.to]) }
-        if v.isPlain { issues.append(Issue(.note, place, "changes nothing in “\(recipe.name)”")) }
+        if v.isPlain { issues.append(Issue(.note, place, tr("changes nothing in “\(recipe.name)”"))) }
         if status == .needsRecipe { status = .new; choice = .add }
     }
 }
@@ -207,7 +207,7 @@ public enum Importer {
     }
     static func plan(_ data: Data, into library: Parcel, joining: Bool = false, measured: Set<UUID> = [], small: Int) -> ImportPlan {
         var plan = ImportPlan()
-        guard data.count <= (Zip.isZip(data) ? sizeLimit : textLimit) else { plan.issues = [Issue(.problem, "", "the file is too big")]; return plan }
+        guard data.count <= (Zip.isZip(data) ? sizeLimit : textLimit) else { plan.issues = [Issue(.problem, "", tr("the file is too big"))]; return plan }
         var files: [String: Data] = [:], text = data, folder: BeanconquerorFolder?
         if Zip.isZip(data) {
             do {
@@ -219,12 +219,12 @@ public enum Importer {
                         for name in zip.names where name.lowercased().hasSuffix(".json") { files[name] = try zip.file(name) }
                     } else { files = try Zip.read(data) }
                     guard let main = files["export.json"] ?? files.filter({ $0.key.lowercased().hasSuffix(".json") }).min(by: { $0.key.count < $1.key.count })?.value else {
-                        plan.issues = [Issue(.problem, "", "the zip has no export.json in it")]; return plan
+                        plan.issues = [Issue(.problem, "", tr("the zip has no export.json in it"))]; return plan
                     }
                     text = main
                 }
             } catch {
-                plan.issues = [Issue(.problem, "", error as? ZipError == .tooBig ? "the zip holds too much" : "the zip is damaged")]; return plan
+                plan.issues = [Issue(.problem, "", error as? ZipError == .tooBig ? tr("the zip holds too much") : tr("the zip is damaged"))]; return plan
             }
         }
         var found: JSONValue
@@ -240,7 +240,7 @@ public enum Importer {
                 plan.recordings = theirs.recordings; plan.photos = theirs.photos; plan.album = folder?.zip
                 found = try Exporter.document(theirs.parcel, readings: .none, picturesInside: false, on: .now)
                 found["picturesLeftOut"] = nil
-            } catch { plan.issues = [Issue(.problem, "", "a part of it is damaged")]; return plan }
+            } catch { plan.issues = [Issue(.problem, "", tr("a part of it is damaged"))]; return plan }
         }
         var reader = Reader(library: library, files: files, plan: plan)
         reader.read(found)
@@ -258,10 +258,10 @@ enum Repair {
 
     static func read(_ data: Data) -> Outcome {
         if let v = try? JSONValue(data: data) { return .success((v, [])) }
-        guard var text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else { return .failure(Issue(.problem, "", "this isn't text or a zip, so there is nothing to read")) }
+        guard var text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else { return .failure(Issue(.problem, "", tr("this isn't text or a zip, so there is nothing to read"))) }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
-        if text.isEmpty { return .failure(Issue(.problem, "", "it is empty")) }
-        guard let from = text.firstIndex(where: { $0 == "{" || $0 == "[" }) else { return .failure(Issue(.problem, "", "there is no JSON in it")) }
+        if text.isEmpty { return .failure(Issue(.problem, "", tr("it is empty"))) }
+        guard let from = text.firstIndex(where: { $0 == "{" || $0 == "[" }) else { return .failure(Issue(.problem, "", tr("there is no JSON in it"))) }
         // Prose may use brackets too, and may quote a small piece before the whole file, so the first that looks
         // like a file wins, and otherwise the first that holds anything.
         var at: String.Index? = from, tries = 0, cut = false, spare: (JSONValue, [Issue])?
@@ -270,9 +270,9 @@ enum Repair {
             var after = text.index(after: start)
             if let end = close(text, from: start) {
                 let piece = String(text[start...end])
-                var notes = start == text.startIndex && text.index(after: end) == text.endIndex ? [] : [Issue(.note, "", "text around the JSON was ignored")]
+                var notes = start == text.startIndex && text.index(after: end) == text.endIndex ? [] : [Issue(.note, "", tr("text around the JSON was ignored"))]
                 var value = try? JSONValue(data: Data(piece.utf8))
-                if value == nil { value = try? JSONValue(data: Data(tidy(piece).utf8)); notes.append(Issue(.note, "", "small mistakes in the JSON were fixed: quotes, commas or comments")) }
+                if value == nil { value = try? JSONValue(data: Data(tidy(piece).utf8)); notes.append(Issue(.note, "", tr("small mistakes in the JSON were fixed: quotes, commas or comments"))) }
                 if let value, looksRight(value) {
                     if isFile(value) { return .success((value, notes)) }
                     spare = spare ?? (value, notes)
@@ -282,9 +282,9 @@ enum Repair {
             at = text[after...].firstIndex { $0 == "{" || $0 == "[" }
         }
         if let spare { return .success(spare) }
-        if cut { return .failure(Issue(.problem, "", "the JSON stops before it is finished. it was probably cut off when it was copied")) }
+        if cut { return .failure(Issue(.problem, "", tr("the JSON stops before it is finished. it was probably cut off when it was copied"))) }
         let why = reason(tidy(String(text[from...])), text[..<from].count { $0 == "\n" })
-        return .failure(Issue(.problem, "", "the JSON has a mistake that can't be fixed safely" + (why.map { ": \($0)" } ?? "")))
+        return .failure(Issue(.problem, "", tr("the JSON has a mistake that can't be fixed safely") + (why.map { ": \($0)" } ?? "")))
     }
 
     private static func looksRight(_ v: JSONValue) -> Bool {
@@ -297,7 +297,7 @@ enum Repair {
     }
 
     private static func reason(_ s: String, _ before: Int) -> String? {
-        do { _ = try JSONValue(data: Data(s.utf8)); return nil } catch { return (error as? JSONMistake).map { "\($0.text), near line \($0.line + before)" } }
+        do { _ = try JSONValue(data: Data(s.utf8)); return nil } catch { return (error as? JSONMistake).map { tr("\($0.text), near line \($0.line + before)") } }
     }
 
     /// The bracket that closes the one at `start`, ignoring brackets inside text.
@@ -360,13 +360,13 @@ private struct Reader {
         let lists: [(ItemKind, JSONValue, String)]
         switch value {
         case .array(let items): lists = items.enumerated().compactMap { i, v in guess(v).map { ($0, v, "\($0.rawValue) \(i + 1)") } }
-            if lists.isEmpty { return stop("the list doesn't hold anything this app knows") }
-            plan.issues.append(Issue(.warning, "", "it doesn't say it is a “\(Format.name)” file. its items were recognized by their fields"))
+            if lists.isEmpty { return stop(tr("the list doesn't hold anything this app knows")) }
+            plan.issues.append(Issue(.warning, "", tr("it doesn't say it is a “\(Format.name)” file. its items were recognized by their fields")))
         case .object(let top):
-            if let format = top["format"], format.text != Format.name { return stop("it says its format is “\(format.text ?? "?")”, and this app reads “\(Format.name)”") }
+            if let format = top["format"], format.text != Format.name { return stop(tr("it says its format is “\(format.text ?? "?")”, and this app reads “\(Format.name)”")) }
             if let v = top["version"], top["format"] != nil {
-                guard let n = v.number ?? v.text.flatMap(Double.init) else { return stop("its version isn't a number") }
-                if n > Double(Format.version) { return stop("it was made for a newer version of this app (format \(Checker.tidy(n)), this one reads up to \(Format.version)). update the app and try again") }
+                guard let n = v.number ?? v.text.flatMap(Double.init) else { return stop(tr("its version isn't a number")) }
+                if n > Double(Format.version) { return stop(tr("it was made for a newer version of this app (format \(Checker.tidy(n)), this one reads up to \(Format.version)). update the app and try again")) }
             }
             var some: [(ItemKind, JSONValue, String)] = [], used: Set<String> = ["format", "version", "exported", "conventions", "picturesLeftOut", "analysis", MyLink.field]
             for kind in ItemKind.allCases {
@@ -379,15 +379,15 @@ private struct Reader {
                 }
             }
             if some.isEmpty, top["format"] == nil, let kind = guess(value) { some = [(kind, value, kind.rawValue)] }
-            else { for key in top.keys.sorted() where !used.contains(key) { plan.issues.append(Issue(.warning, key, "isn't part of the format and is left out")) } }
-            if top["format"] == nil, !some.isEmpty { plan.issues.append(Issue(.warning, "", "it doesn't say it is a “\(Format.name)” file. its items were recognized by their fields")) }
+            else { for key in top.keys.sorted() where !used.contains(key) { plan.issues.append(Issue(.warning, key, tr("isn't part of the format and is left out"))) } }
+            if top["format"] == nil, !some.isEmpty { plan.issues.append(Issue(.warning, "", tr("it doesn't say it is a “\(Format.name)” file. its items were recognized by their fields"))) }
             plan.links = MyLink.read(top[MyLink.field])
-            if let n = top["picturesLeftOut"]?.number, n > 0 { plan.issues.append(Issue(.note, "", "\(Checker.tidy(n)) \(n == 1 ? "picture was" : "pictures were") left out when it was made")) }
+            if let n = top["picturesLeftOut"]?.number, n > 0 { plan.issues.append(Issue(.note, "", tr("\(Checker.tidy(n)) \(n == 1 ? tr("picture was") : tr("pictures were")) left out when it was made"))) }
             lists = some
-        default: return stop("it doesn't hold any items")
+        default: return stop(tr("it doesn't hold any items"))
         }
-        if lists.isEmpty { return stop("it doesn't hold any items") }
-        if lists.count > 20_000 { return stop("it holds more items than this app can take at once") }
+        if lists.isEmpty { return stop(tr("it doesn't hold any items")) }
+        if lists.count > 20_000 { return stop(tr("it holds more items than this app can take at once")) }
 
         // First every item is checked, then links are joined up, because an item may point to a later one.
         var checked: [(kind: ItemKind, json: JSONValue?, issues: [Issue], place: String, raw: JSONValue)] = []
@@ -411,17 +411,17 @@ private struct Reader {
             if !bad {
                 json = join(json, kind: c.kind, all: all, at: c.place, &issues)
                 // A variation names steps of a recipe that has to be found first.
-                if c.kind != .variation { do { item = try decode(json, c.kind) } catch { issues.append(Issue(.problem, c.place, "couldn't be read: \(Self.say(error))")) } }
+                if c.kind != .variation { do { item = try decode(json, c.kind) } catch { issues.append(Issue(.problem, c.place, tr("couldn't be read: \(Self.say(error))"))) } }
             }
             var entry = ImportPlan.Entry(id: "\(c.kind.rawValue)-\(i)", kind: c.kind, title: item?.title ?? c.raw["name"]?.text ?? c.place, status: .new, issues: issues, choice: .add, differences: [], pictures: [], hasRecording: json["recording"] != nil, item: item, json: json)
             if c.kind == .variation, !bad {
-                if json["name"]?.text ?? "" == "" { entry.title = json["number"]?.number.map { "day \(Checker.tidy($0))" } ?? json["coffee"]?["name"]?.text ?? "variation" }
+                if json["name"]?.text ?? "" == "" { entry.title = json["number"]?.number.map { tr("day \(Checker.tidy($0))") } ?? json["coffee"]?["name"]?.text ?? "variation" }
                 findRecipe(&entry, all: all, at: c.place)
             }
             if entry.status == .needsRecipe || entry.status == .invalid { plan.entries.append(entry); continue }
             if let item = entry.item { judge(&entry, item, all: all, at: c.place) } else { entry.status = .invalid; entry.choice = .skip }
             if entry.status != .invalid, let twin = plan.entries.first(where: { $0.kind == entry.kind && $0.status != .invalid && $0.json["id"] == entry.json["id"] }) {
-                entry.issues.append(Issue(.problem, c.place, "has the same id as “\(twin.title)” in this file")); entry.status = .invalid; entry.choice = .skip
+                entry.issues.append(Issue(.problem, c.place, tr("has the same id as “\(twin.title)” in this file"))); entry.status = .invalid; entry.choice = .skip
             }
             plan.entries.append(entry)
         }
@@ -439,7 +439,7 @@ private struct Reader {
             checked[i].json = json
             for (w, use) in words where !w.isEmpty && !library.accessories.contains(where: { same($0.name, w) }) && !checked.contains(where: { $0.kind == .accessory && same($0.json?["name"]?.text, w) }) {
                 var a = Accessory(name: w, use: use); a.goesWith = [Link(id: UUID(uuidString: id), name: name)]; a.isUsual = use == .other
-                if let j = try? Parcel.json(a) { checked.append((.accessory, j, [Issue(.note, "accessory", "was part of “\(name)” in an older file. now it is a thing of its own")], "accessory", j)) }
+                if let j = try? Parcel.json(a) { checked.append((.accessory, j, [Issue(.note, "accessory", tr("was part of “\(name)” in an older file. now it is a thing of its own"))], "accessory", j)) }
             }
         }
     }
@@ -455,8 +455,8 @@ private struct Reader {
         let found = here.isEmpty ? there : here
         if found.count == 1 { entry.json["base"] = .object(["id": .string(found[0].id.uuidString), "name": .string(found[0].name)]); return entry.settle(over: found[0], given: given) }
         entry.status = .needsRecipe; entry.choice = .skip
-        entry.candidates = (found.isEmpty ? newest : found).map { Link(id: $0.id, name: $0.version > 1 ? "\($0.name), version \($0.version)" : $0.name) }
-        entry.issues.append(Issue(.warning, "\(place), base", found.isEmpty ? "you have no recipe called “\(name)”. say which one it changes" : "you have \(found.count) recipes called “\(name)”. say which one it changes"))
+        entry.candidates = (found.isEmpty ? newest : found).map { Link(id: $0.id, name: $0.version > 1 ? tr("\($0.name), version \($0.version)") : $0.name) }
+        entry.issues.append(Issue(.warning, "\(place), base", found.isEmpty ? tr("you have no recipe called “\(name)”. say which one it changes") : tr("you have \(found.count) recipes called “\(name)”. say which one it changes")))
     }
 
     private mutating func stop(_ text: String) { plan.issues.append(Issue(.problem, "", text)) }
@@ -520,10 +520,10 @@ private struct Reader {
             p["file"] = nil; p["data"] = nil
             if let data {
                 if let good = Pictures.isReady(data) ? data : Pictures.prepare(data), let u = UUID(uuidString: id) { plan.pictures[u] = good; kept.append(p) }
-                else { issues.append(Issue(.warning, "\(place), pictures", "one picture couldn't be read and is left out")) }
+                else { issues.append(Issue(.warning, "\(place), pictures", tr("one picture couldn't be read and is left out"))) }
             } else if known.contains(id) { kept.append(p) } else { lost += 1 }
         }
-        if lost > 0 { issues.append(Issue(.warning, "\(place), pictures", "\(lost) \(lost == 1 ? "picture isn't" : "pictures aren't") in the file")) }
+        if lost > 0 { issues.append(Issue(.warning, "\(place), pictures", tr("\(lost) \(lost == 1 ? tr("picture isn't") : tr("pictures aren't")) in the file"))) }
         value["pictures"] = kept.isEmpty ? nil : .array(kept)
         return value
     }
@@ -540,7 +540,7 @@ private struct Reader {
             let here = all.filter { $0.kind == target && same($0.json["name"]?.text) }.compactMap { $0.json["id"]?.text }
             let there = library[target].filter { same($0.title) && !$0.isArchived }.map(\.id.uuidString)
             if let id = here.count == 1 ? here[0] : here.isEmpty && there.count == 1 ? there[0] : nil { link["id"] = .string(id) }
-            else { issues.append(Issue(.note, "\(place), \(label)", "“\(name)” isn't in your library, so only its name is kept")) }
+            else { issues.append(Issue(.note, "\(place), \(label)", tr("“\(name)” isn't in your library, so only its name is kept"))) }
             return link
         }
         var json = json
@@ -574,11 +574,11 @@ private struct Reader {
     }
 
     private static func say(_ error: any Error) -> String {
-        guard let e = error as? DecodingError else { return "it has a mistake" }
+        guard let e = error as? DecodingError else { return tr("it has a mistake") }
         switch e {
-        case .keyNotFound(let key, _): return "“\(key.stringValue)” is missing"
+        case .keyNotFound(let key, _): return tr("“\(key.stringValue)” is missing")
         case .typeMismatch(_, let c), .valueNotFound(_, let c), .dataCorrupted(let c): return c.codingPath.map(\.stringValue).joined(separator: ", ")
-        @unknown default: return "it has a mistake"
+        @unknown default: return tr("it has a mistake")
         }
     }
 
@@ -588,12 +588,12 @@ private struct Reader {
         entry.pictures = (entry.json["pictures"]?.list ?? []).compactMap { $0["id"]?.text.flatMap(UUID.init(uuidString:)) }
         if var r = item as? Recipe {
             for problem in r.problems() { entry.issues.append(Issue(.warning, place, problem)) }
-            if r.water == nil, !r.method.weighsBeverage { entry.issues.append(Issue(.warning, "\(place), water", "is missing, so there is no ratio")) }
-            if r.yield == nil, r.method.weighsBeverage { entry.issues.append(Issue(.warning, "\(place), yield", "is missing, so the shot has no end")) }
+            if r.water == nil, !r.method.weighsBeverage { entry.issues.append(Issue(.warning, "\(place), water", tr("is missing, so there is no ratio"))) }
+            if r.yield == nil, r.method.weighsBeverage { entry.issues.append(Issue(.warning, "\(place), yield", tr("is missing, so the shot has no end"))) }
             // Only a person can say a recipe works.
             if r.validated, r.source.kind == .ai {
                 r.validated = false; r.validationNote = nil; entry.json["validated"] = nil; entry.json["validationNote"] = nil
-                entry.issues.append(Issue(.warning, "\(place), validated", "is turned off, because an assistant wrote this recipe and nobody has brewed it"))
+                entry.issues.append(Issue(.warning, "\(place), validated", tr("is turned off, because an assistant wrote this recipe and nobody has brewed it")))
             }
             if let parent = r.parent?.id.flatMap({ id in library.recipes.first { $0.id == id } }), parent.id != r.id {
                 if r.version <= parent.version { r.version = parent.version + 1; entry.json["version"] = .number(Double(r.version)) }
@@ -602,7 +602,7 @@ private struct Reader {
             entry.item = r
         }
         guard let mine = library[entry.kind].first(where: { $0.id == item.id }) else {
-            if entry.kind != .brew, library[entry.kind].contains(where: { $0.title.compare(item.title, options: .caseInsensitive) == .orderedSame }) { entry.issues.append(Issue(.note, place, "you already have one with this name. this one is added next to it")) }
+            if entry.kind != .brew, library[entry.kind].contains(where: { $0.title.compare(item.title, options: .caseInsensitive) == .orderedSame }) { entry.issues.append(Issue(.note, place, tr("you already have one with this name. this one is added next to it"))) }
             return
         }
         // What a variation changes in its recipe is worth more than what changed in the file.
@@ -623,10 +623,10 @@ private struct Reader {
             let start = Seeds.recipes.first { $0.id == item.id }
             if let start, bare(mine) == bare(start) {
                 entry.choice = .replace
-                entry.issues.append(Issue(.warning, "", "takes the place of the starting recipe “\(mine.title)”, which you haven't changed"))
+                entry.issues.append(Issue(.warning, "", tr("takes the place of the starting recipe “\(mine.title)”, which you haven't changed")))
             } else if let start, isSame(start) {
                 entry.choice = .skip
-                entry.issues.append(Issue(.warning, "", "is one of the app's starting recipes. you have your own version of it, and it stays as it is"))
+                entry.issues.append(Issue(.warning, "", tr("is one of the app's starting recipes. you have your own version of it, and it stays as it is")))
             }
         }
         if let a = mine as? Recipe, let b = entry.item as? Recipe { entry.differences = Comparison.changes(from: a, to: b) }
@@ -639,11 +639,11 @@ private struct Reader {
     private static func differences(_ a: JSONValue?, _ b: JSONValue?) -> [Comparison.Row] {
         guard case .object(let a)? = a, case .object(let b)? = b else { return [] }
         func say(_ v: JSONValue?) -> String? {
-            switch v { case nil, .null?: nil; case .bool(let b)?: b ? "yes" : "no"; case .number(let n)?: Checker.tidy(n); case .string(let s)?: s; case .array(let l)?: "\(l.count)"; case .object(let o)?: o["name"]?.text ?? "as it is" }
+            switch v { case nil, .null?: nil; case .bool(let b)?: b ? tr("yes") : tr("no"); case .number(let n)?: Checker.tidy(n); case .string(let s)?: s; case .array(let l)?: "\(l.count)"; case .object(let o)?: o["name"]?.text ?? tr("as it is") }
         }
         return Set(a.keys).union(b.keys).sorted().filter { a[$0] != b[$0] }.map { key in
             var values = [say(a[key]), say(b[key])]
-            if values[0] == values[1] { values[1] = values[1] == "as it is" ? "changed" : (values[1] ?? "") + ", changed" }
+            if values[0] == values[1] { values[1] = values[1] == tr("as it is") ? tr("changed") : (values[1] ?? "") + tr(", changed") }
             return Comparison.Row(name: key, values: values)
         }
     }

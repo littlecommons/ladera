@@ -1,3 +1,4 @@
+import Model
 import Foundation
 
 /// JSON as a plain value, so a file can be checked and repaired before it becomes an item.
@@ -79,7 +80,7 @@ public enum JSONValue: Equatable, Sendable {
     }
 
     var kindName: String {
-        switch self { case .null: "nothing"; case .bool: "yes or no"; case .number: "a number"; case .string(let s): "the text “\(s.prefix(40))”"; case .array: "a list"; case .object: "a group of fields" }
+        switch self { case .null: tr("nothing"); case .bool: tr("yes or no"); case .number: tr("a number"); case .string(let s): tr("the text “\(s.prefix(40))”"); case .array: tr("a list"); case .object: tr("a group of fields") }
     }
 }
 
@@ -98,7 +99,7 @@ struct JSONParser {
 
     mutating func whole() throws -> JSONValue {
         let v = try value(0); space()
-        guard i == bytes.count else { throw mistake("there is something after the end") }
+        guard i == bytes.count else { throw mistake(tr("there is something after the end")) }
         return v
     }
 
@@ -106,28 +107,28 @@ struct JSONParser {
     private mutating func take(_ b: UInt8) -> Bool { space(); if i < bytes.count, bytes[i] == b { i += 1; return true }; return false }
 
     private mutating func value(_ depth: Int) throws -> JSONValue {
-        guard depth < 64 else { throw mistake("it is nested too deeply") }
+        guard depth < 64 else { throw mistake(tr("it is nested too deeply")) }
         space()
-        guard i < bytes.count else { throw mistake("it stops too early") }
+        guard i < bytes.count else { throw mistake(tr("it stops too early")) }
         switch bytes[i] {
         case 123:
             i += 1; var o: [String: JSONValue] = [:]
             if take(125) { return .object(o) }
             repeat {
                 space()
-                guard i < bytes.count, bytes[i] == 34 else { throw mistake("a field name in quotes should be here") }
+                guard i < bytes.count, bytes[i] == 34 else { throw mistake(tr("a field name in quotes should be here")) }
                 let key = try string()
-                guard take(58) else { throw mistake("a colon is missing after “\(key)”") }
-                guard o[key] == nil else { throw mistake("“\(key)” is there twice") }
+                guard take(58) else { throw mistake(tr("a colon is missing after “\(key)”")) }
+                guard o[key] == nil else { throw mistake(tr("“\(key)” is there twice")) }
                 o[key] = try value(depth + 1)
             } while take(44)
-            guard take(125) else { throw mistake("a comma or } is missing") }
+            guard take(125) else { throw mistake(tr("a comma or } is missing")) }
             return .object(o)
         case 91:
             i += 1; var a: [JSONValue] = []
             if take(93) { return .array(a) }
             repeat { a.append(try value(depth + 1)) } while take(44)
-            guard take(93) else { throw mistake("a comma or ] is missing") }
+            guard take(93) else { throw mistake(tr("a comma or ] is missing")) }
             return .array(a)
         case 34: return .string(try string())
         default:
@@ -140,7 +141,7 @@ struct JSONParser {
             case "null": return .null
             default:
                 // Double also reads words like nan and hex, which JSON doesn't have.
-                guard word.utf8.allSatisfy({ (48...57).contains($0) || [43, 45, 46, 69, 101].contains($0) }), let n = Double(word), n.isFinite else { i = start; throw mistake("“\(word.prefix(30))” isn't a value") }
+                guard word.utf8.allSatisfy({ (48...57).contains($0) || [43, 45, 46, 69, 101].contains($0) }), let n = Double(word), n.isFinite else { i = start; throw mistake(tr("“\(word.prefix(30))” isn't a value")) }
                 return .number(n)
             }
         }
@@ -153,7 +154,7 @@ struct JSONParser {
         while i < bytes.count {
             let b = bytes[i]
             if b == 34 { i += 1; return String(decoding: out, as: UTF8.self) }
-            if b < 32 { throw mistake("a text isn't closed") }
+            if b < 32 { throw mistake(tr("a text isn't closed")) }
             if b != 92 { out.append(b); i += 1; continue }
             guard i + 1 < bytes.count else { break }
             i += 2
@@ -167,13 +168,13 @@ struct JSONParser {
             case 98: out.append(8)
             case 102: out.append(12)
             case 117:
-                guard var code = hex(i) else { throw mistake("a \\u is wrong") }
+                guard var code = hex(i) else { throw mistake(tr("a \\u is wrong")) }
                 i += 4
                 if (0xD800..<0xDC00).contains(code), i + 6 <= bytes.count, bytes[i] == 92, bytes[i + 1] == 117, let low = hex(i + 2), (0xDC00..<0xE000).contains(low) { code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00); i += 6 }
                 out += String(Unicode.Scalar(code).map(Character.init) ?? "\u{FFFD}").utf8
-            default: throw mistake("a backslash is in the wrong place")
+            default: throw mistake(tr("a backslash is in the wrong place"))
             }
         }
-        throw mistake("a text isn't closed")
+        throw mistake(tr("a text isn't closed"))
     }
 }

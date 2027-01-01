@@ -81,7 +81,7 @@ struct CoffeeApp: App {
         let isOutside = url.startAccessingSecurityScopedResource()
         defer { if isOutside { url.stopAccessingSecurityScopedResource() } }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-        guard size <= Importer.sizeLimit, let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { withAnimation { library.notice = .init(text: size > Importer.sizeLimit ? "that file is too big" : "that file couldn't be read", undo: []) }; return }
+        guard size <= Importer.sizeLimit, let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { withAnimation { library.notice = .init(text: size > Importer.sizeLimit ? tr("that file is too big") : tr("that file couldn't be read"), undo: []) }; return }
         importing = Incoming(data: data)
     }
 }
@@ -93,11 +93,11 @@ struct RootView: View {
     var body: some View {
         @Bindable var navigator = navigator
         TabView(selection: $navigator.tab) {
-            Tab("today", systemImage: "drop.fill", value: Navigator.Tab.today) { stack(.today) { TodayScreen() } }
-            Tab("coffees", systemImage: "square.grid.2x2.fill", value: Navigator.Tab.coffees) { stack(.coffees) { CoffeesScreen() } }
-            Tab("recipes", systemImage: "stairs", value: Navigator.Tab.recipes) { stack(.recipes) { RecipesScreen() } }
-            Tab("brews", systemImage: "chart.xyaxis.line", value: Navigator.Tab.brews) { stack(.brews) { BrewsScreen() } }
-            Tab("settings", systemImage: "gearshape.fill", value: Navigator.Tab.settings) { stack(.settings) { SettingsScreen() } }
+            Tab(tr("today"), systemImage: "drop.fill", value: Navigator.Tab.today) { stack(.today) { TodayScreen() } }
+            Tab(tr("coffees"), systemImage: "square.grid.2x2.fill", value: Navigator.Tab.coffees) { stack(.coffees) { CoffeesScreen() } }
+            Tab(tr("recipes"), systemImage: "stairs", value: Navigator.Tab.recipes) { stack(.recipes) { RecipesScreen() } }
+            Tab(tr("brews"), systemImage: "chart.xyaxis.line", value: Navigator.Tab.brews) { stack(.brews) { BrewsScreen() } }
+            Tab(tr("settings"), systemImage: "gearshape.fill", value: Navigator.Tab.settings) { stack(.settings) { SettingsScreen() } }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tint(.water)
@@ -147,20 +147,20 @@ struct TodayScreen: View {
             VStack(alignment: .leading, spacing: 32) {
                 if let t = library.trouble { Label(t, systemImage: "exclamationmark.triangle").foregroundStyle(.alert) }
                 if let left { interrupted(left) }
-                if let p = library.usualPlan { start(p) } else if library.isLoaded { EmptyState(title: "what will you brew?", text: "add a coffee or a recipe, or just measure a brew without one.") }
+                if let p = library.usualPlan { start(p) } else if library.isLoaded { EmptyState(title: tr("what will you brew?"), text: tr("add a coffee or a recipe, or just measure a brew without one.")) }
                 HStack(spacing: 10) {
-                    if let p = library.usualPlan { Button("another recipe") { navigator.brew(p, choosing: true) } }
-                    Button("no recipe") { navigator.brew(BrewPlan(recipe: nil, in: library)) }
+                    if let p = library.usualPlan { Button(tr("another recipe")) { navigator.brew(p, choosing: true) } }
+                    Button(tr("no recipe")) { navigator.brew(BrewPlan(recipe: nil, in: library)) }
                 }
                 .buttonStyle(ChipButton())
                 coffees
                 devices
                 let brews = library.parcel.brews.filter { !$0.isArchived }.prefix(4)
-                if !brews.isEmpty { Block("lately") { VStack(spacing: 0) { ForEach(brews) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain).itemMenu(b) } } } }
+                if !brews.isEmpty { Block(tr("lately")) { VStack(spacing: 0) { ForEach(brews) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain).itemMenu(b) } } } }
             }
             .column().padding(.vertical, 8)
         }
-        .page().navigationTitle("today")
+        .page().navigationTitle(tr("today"))
         .toolbar { ToolbarItem(placement: .topBarTrailing) { CornerMark() }.sharedBackgroundVisibility(.hidden) }
         .task(id: library.isLoaded) { if library.isLoaded, navigator.brewing == nil { left = await Task.detached { Library.journal.recover() }.value } }
     }
@@ -172,12 +172,12 @@ struct TodayScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(r.name).font(.system(.largeTitle, design: .serif, weight: .medium)).multilineTextAlignment(.leading)
-                    Text(Say.kept([p.dose.map(Say.grams), p.output.map(Say.grams), p.temperature.map { "\(Say.number($0)) °C" }, p.setup.grind.map { "grind \($0)" }].compactMap { $0 }.joined(separator: " · ")))
+                    Text(Say.kept([p.dose.map(Say.grams), p.output.map(Say.grams), p.temperature.map { "\(Say.number($0)) °C" }, p.setup.grind.map { tr("grind \($0)") }].compactMap { $0 }.joined(separator: " · ")))
                     if let c = library.coffee(p.coffee)?.name { Text(c).foregroundStyle(.quiet) }
                 }
                 .multilineTextAlignment(.leading).padding(20)
                 RecipeShape(recipe: r).fill(.water).frame(height: landscape)
-                    .overlay(alignment: .bottomTrailing) { Text("brew").font(.system(.largeTitle, design: .serif, weight: .medium)).foregroundStyle(.onWater).padding(.horizontal, 20).padding(.bottom, 14) }
+                    .overlay(alignment: .bottomTrailing) { Text(tr("brew")).font(.system(.largeTitle, design: .serif, weight: .medium)).foregroundStyle(.onWater).padding(.horizontal, 20).padding(.bottom, 14) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).background(.field).clipShape(.rect(cornerRadius: 28))
         }
@@ -186,11 +186,11 @@ struct TodayScreen: View {
 
     private func interrupted(_ d: Journal.Draft) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("a brew was interrupted").font(.serif(.title2))
-            Text("\(d.brew.title), \(Say.day(d.brew.started)). everything up to \(Say.clock(d.brew.duration)) was kept.")
+            Text(tr("a brew was interrupted")).font(.serif(.title2))
+            Text(tr("\(d.brew.title), \(Say.day(d.brew.started)). everything up to \(Say.clock(d.brew.duration)) was kept."))
             FlowRow {
-                Button("save it") { let b = d.finished; left = nil; Task { await library.keep(b, d.recording); navigator.open(BrewsScreen.Place.brew(b.id)) } }.buttonStyle(ChipButton(isOn: true))
-                Button("throw it away") { withAnimation { left = nil }; Library.journal.discard() }.buttonStyle(ChipButton())
+                Button(tr("save it")) { let b = d.finished; left = nil; Task { await library.keep(b, d.recording); navigator.open(BrewsScreen.Place.brew(b.id)) } }.buttonStyle(ChipButton(isOn: true))
+                Button(tr("throw it away")) { withAnimation { left = nil }; Library.journal.discard() }.buttonStyle(ChipButton())
             }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).background(.soft, in: .rect(cornerRadius: 22))
@@ -199,18 +199,18 @@ struct TodayScreen: View {
     @ViewBuilder private var coffees: some View {
         let open = library.parcel.coffees.filter { !$0.isArchived && ($0.bags.isEmpty || !$0.openBags.isEmpty) }.prefix(12)
         if !open.isEmpty {
-            Block("your coffees") {
+            Block(tr("your coffees")) {
                 ScrollView(.horizontal) { HStack(alignment: .top, spacing: 14) { ForEach(open) { c in NavigationLink(value: CoffeesScreen.Place.coffee(c.id)) { CoffeeTile(coffee: c).frame(width: 150) }.buttonStyle(.plain).itemMenu(c) } } }.scrollIndicators(.hidden).scrollClipDisabled()
             }
         }
     }
 
     private var devices: some View {
-        Block("devices") {
+        Block(tr("devices")) {
             VStack(alignment: .leading, spacing: 12) {
                 if let t = radio.trouble { Text(t).foregroundStyle(.alert) }
-                ForEach(radio.connections) { DeviceLine(name: "scale", connection: $0) }
-                NavigationLink(radio.connections.isEmpty ? "add a scale or sensor" : "manage them", value: SettingsScreen.Place.devices).buttonStyle(ChipButton())
+                ForEach(radio.connections) { DeviceLine(name: tr("scale"), connection: $0) }
+                NavigationLink(radio.connections.isEmpty ? tr("add a scale or sensor") : tr("manage them"), value: SettingsScreen.Place.devices).buttonStyle(ChipButton())
             }
         }
     }
@@ -223,14 +223,14 @@ private struct CornerMark: View {
         Link(destination: Brand.site) {
             HStack(spacing: 7) {
                 LittleCommonsBird().stroke(style: StrokeStyle(lineWidth: bird * LittleCommonsBird.line, lineCap: .round, lineJoin: .round)).frame(width: bird * LittleCommonsBird.aspect, height: bird).environment(\.layoutDirection, .leftToRight)
-                Text("by little commons").font(.footnote).fixedSize()
+                Text(tr("by little commons")).font(.footnote).fixedSize()
             }
             .foregroundStyle(.quiet).frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.plain)
         // It always shows, so at the largest text sizes it must not push the title away.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .accessibilityElement(children: .ignore).accessibilityLabel("by little commons").accessibilityHint("opens the browser").accessibilityAddTraits(.isLink)
+        .accessibilityElement(children: .ignore).accessibilityLabel(tr("by little commons")).accessibilityHint(tr("opens the browser")).accessibilityAddTraits(.isLink)
     }
 }
 
@@ -249,7 +249,7 @@ extension Journal.Draft {
 struct ImportButtons: View {
     @Environment(Navigator.self) private var navigator
     var body: some View {
-        Button("import", systemImage: "square.and.arrow.down") { navigator.importing = .init(data: nil) }
+        Button(tr("import"), systemImage: "square.and.arrow.down") { navigator.importing = .init(data: nil) }
     }
 }
 
@@ -259,13 +259,13 @@ struct AssistantButton: View {
     @Environment(Library.self) private var library
     @Environment(Navigator.self) private var navigator
     @Environment(AssistantSettings.self) private var settings
-    private var words: String { task == .coffee ? "read a bag with an assistant" : "ask an assistant for one" }
+    private var words: String { task == .coffee ? tr("read a bag with an assistant") : tr("ask an assistant for one") }
     var body: some View {
         if settings.isReady { Button(words, systemImage: "sparkles") { navigator.asking = .init(task: task) } }
         else {
             Button(words, systemImage: "sparkles") {
                 UIPasteboard.general.string = AssistantGuide.text(for: task, with: library.parcel)
-                withAnimation { library.notice = .init(text: task == .coffee ? "instructions copied. paste them to your assistant with a picture of the bag, copy its answer and import it here" : "instructions copied. paste them to your assistant, copy its answer and import it here", undo: []) }
+                withAnimation { library.notice = .init(text: task == .coffee ? tr("instructions copied. paste them to your assistant with a picture of the bag, copy its answer and import it here") : tr("instructions copied. paste them to your assistant, copy its answer and import it here"), undo: []) }
             }
         }
     }

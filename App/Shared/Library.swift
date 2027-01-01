@@ -41,10 +41,10 @@ import SwiftUI
             }
             try await reload()
         } catch StorageError.madeByNewerVersion {
-            trouble = "your coffees were saved by a newer version of this app. update it to see them. nothing was changed."
+            trouble = tr("your coffees were saved by a newer version of this app. update it to see them. nothing was changed.")
         } catch {
             log.error("storage: \(error)")
-            trouble = "your coffees couldn't be opened. nothing was deleted. restart the phone and try again."
+            trouble = tr("your coffees couldn't be opened. nothing was deleted. restart the phone and try again.")
         }
         isLoaded = true
         tellWidgets()
@@ -70,7 +70,7 @@ import SwiftUI
         parcel = p
         links = try await store.facts(MyLink.place).values.compactMap { try? JSON.decoder().decode(MyLink.self, from: $0) }.sorted { $0.made > $1.made }
         if isLoaded { tellWidgets() }
-        if bad > 0 { trouble = "\(bad) \(bad == 1 ? "item" : "items") couldn't be read. they are still on your phone." }
+        if bad > 0 { trouble = tr("\(bad) \(bad == 1 ? tr("item") : tr("items")) couldn't be read. they are still on your phone.") }
     }
 
     /// Applies changes, and offers to take them back when there is something to say about them.
@@ -85,7 +85,7 @@ import SwiftUI
             return true
         } catch {
             log.error("saving: \(error)")
-            withAnimation { notice = Notice(text: "that couldn't be saved. is the phone full?", undo: []) }
+            withAnimation { notice = Notice(text: tr("that couldn't be saved. is the phone full?"), undo: []) }
             return false
         }
     }
@@ -117,11 +117,11 @@ import SwiftUI
             undo = try await store.apply(changes) + undo
             changed = .now
             try await reload()
-            withAnimation { notice = Notice(text: text + (lost.isEmpty ? "" : lost.count == 1 ? ". one picture couldn't be read" : ". \(lost.count) pictures couldn't be read"), undo: undo) }
+            withAnimation { notice = Notice(text: text + (lost.isEmpty ? "" : lost.count == 1 ? tr(". one picture couldn't be read") : tr(". \(lost.count) pictures couldn't be read")), undo: undo) }
             return changes
         } catch {
             if !undo.isEmpty { _ = try? await store.apply(undo); try? await reload() }
-            if !(error is CancellationError) { log.error("importing: \(error)"); withAnimation { notice = Notice(text: "that couldn't be imported. nothing was changed", undo: []) } }
+            if !(error is CancellationError) { log.error("importing: \(error)"); withAnimation { notice = Notice(text: tr("that couldn't be imported. nothing was changed"), undo: []) } }
             return nil
         }
     }
@@ -134,7 +134,7 @@ import SwiftUI
     /// The key for a link that is about to be made. It is written down before anything is sent, so a second try after a lost
     /// answer, even after a restart, uses the same one.
     func newLinkKey(for recipe: UUID) async -> String? {
-        let place = "linking \(recipe)"
+        let place = tr("linking \(recipe)")
         if let old = try? await store?.fact(place), let key = String(data: old, encoding: .utf8), !links.contains(where: { $0.key == key }) { return key }
         let key = MyLink.newKey()
         return await apply([.putFact(place, Data(key.utf8))]) ? key : nil
@@ -166,13 +166,13 @@ import SwiftUI
     private static func pictureIDs(_ item: any Item) -> [UUID] { item.shownPictures.map(\.id) }
 
     func archive(_ item: any Item, _ away: Bool = true) async {
-        func put<T: Item>(_ item: T) async { var x = item; x.archived = away ? .now : nil; await save(x, saying: away ? "“\(item.title)” was archived" : "“\(item.title)” is back") }
+        func put<T: Item>(_ item: T) async { var x = item; x.archived = away ? .now : nil; await save(x, saying: away ? tr("“\(item.title)” was archived") : tr("“\(item.title)” is back")) }
         await put(item)
     }
 
     func delete(_ items: [any Item], givingBack: Bool = false) async {
         let back = givingBack ? Removal.returnable(items, in: parcel) : 0
-        let what = (items.count == 1 ? "“\(items[0].title)” was deleted" : "\(items.count) items were deleted") + (back > 0 ? ", and \(Say.grams(back)) of coffee went back" : "")
+        let what = (items.count == 1 ? tr("“\(items[0].title)” was deleted") : tr("\(items.count) items were deleted")) + (back > 0 ? tr(", and \(Say.grams(back)) of coffee went back") : "")
         await apply(Removal.changes(deleting: items, givingBack: givingBack, in: parcel), saying: what)
     }
 

@@ -64,7 +64,7 @@ public struct Brew: Item {
     public var archived: Date?
 
     public init() {}
-    public var title: String { coffee?.name ?? recipe?.name ?? "brew" }
+    public var title: String { coffee?.name ?? recipe?.name ?? tr("brew") }
 
     /// Only with a measured strength and a weighed beverage. For espresso the scale weighs the beverage itself.
     public var extraction: Double? {

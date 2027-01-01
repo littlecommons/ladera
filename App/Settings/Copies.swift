@@ -31,11 +31,11 @@ import UniformTypeIdentifiers
     var words: String? {
         switch trouble {
         case nil: nil
-        case .gone: "the folder can't be found anymore. choose it again, or another one."
-        case .full: "there's no space left for a copy."
-        case .large: "there are too many pictures for one file."
-        case .unreadable: "some of your things can't be read right now, so the older copies stay as they are."
-        case .other: "the last try didn't work. ladera tries again the next time."
+        case .gone: tr("the folder can't be found anymore. choose it again, or another one.")
+        case .full: tr("there's no space left for a copy.")
+        case .large: tr("there are too many pictures for one file.")
+        case .unreadable: tr("some of your things can't be read right now, so the older copies stay as they are.")
+        case .other: tr("the last try didn't work. ladera tries again the next time.")
         }
     }
 
@@ -75,7 +75,7 @@ import UniformTypeIdentifiers
         isWorking = true
         // The system lets the app finish this after someone left it.
         var pass = UIBackgroundTaskIdentifier.invalid
-        pass = UIApplication.shared.beginBackgroundTask(withName: "copy") { [weak self] in self?.working?.cancel(); UIApplication.shared.endBackgroundTask(pass); pass = .invalid }
+        pass = UIApplication.shared.beginBackgroundTask(withName: tr("copy")) { [weak self] in self?.working?.cancel(); UIApplication.shared.endBackgroundTask(pass); pass = .invalid }
         let made = made, parcel = library.parcel, device = UIDevice.current.model
         working = Task {
             let start = Date.now, items = parcel.count
@@ -92,7 +92,7 @@ import UniformTypeIdentifiers
                 let isNew = trouble == nil
                 say(Self.trouble(error))
                 // Said once. After that it stands in the settings until a copy works again.
-                if isNew { withAnimation { library.notice = .init(text: "no copy could be made. “your data” in the settings says why", undo: []) } }
+                if isNew { withAnimation { library.notice = .init(text: tr("no copy could be made. “your data” in the settings says why"), undo: []) } }
             }
             try? FileManager.default.removeItem(at: temporary)
             isWorking = false; working = nil
@@ -144,26 +144,26 @@ struct CopiesBlock: View {
     @State private var isPicking = false
 
     var body: some View {
-        Block("a copy by itself") {
+        Block(tr("a copy by itself")) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("everything you keep is only on this device. ladera can put a fresh copy in a folder you choose. in iCloud Drive it's still there when the device isn't.").foregroundStyle(.quiet)
-                SwitchBlock("keep a copy in a folder", isOn: Binding(get: { copies.isOn }, set: { on in if on, !copies.hasFolder { isPicking = true } else { copies.turn(on: on, library) } })) {
+                Text(tr("everything you keep is only on this device. ladera can put a fresh copy in a folder you choose. in iCloud Drive it's still there when the device isn't.")).foregroundStyle(.quiet)
+                SwitchBlock(tr("keep a copy in a folder"), isOn: Binding(get: { copies.isOn }, set: { on in if on, !copies.hasFolder { isPicking = true } else { copies.turn(on: on, library) } })) {
                     VStack(alignment: .leading, spacing: 12) {
                         if let words = copies.words { Label(words, systemImage: "exclamationmark.triangle").foregroundStyle(.alert) }
                         if let last = copies.made.last {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(copies.trouble == nil ? "last copy" : "last good copy").font(.footnote).foregroundStyle(.quiet)
+                                Text(copies.trouble == nil ? tr("last copy") : tr("last good copy")).font(.footnote).foregroundStyle(.quiet)
                                 Text(Say.day(last.at)).font(.serif(.title3))
-                                Text("in “\(copies.folder ?? "")”, \(Int64(last.size).formatted(.byteCount(style: .file)))").font(.subheadline).foregroundStyle(.quiet)
+                                Text(tr("in “\(copies.folder ?? "")”, \(Int64(last.size).formatted(.byteCount(style: .file)))")).font(.subheadline).foregroundStyle(.quiet)
                             }
                             .accessibilityElement(children: .combine)
                         }
                         FlowRow {
-                            Button(copies.isWorking ? "making a copy…" : "make one now") { copies.make(library) }.disabled(copies.isWorking)
-                            Button("choose another folder") { isPicking = true }.disabled(copies.isWorking)
+                            Button(copies.isWorking ? tr("making a copy…") : tr("make one now")) { copies.make(library) }.disabled(copies.isWorking)
+                            Button(tr("choose another folder")) { isPicking = true }.disabled(copies.isWorking)
                         }
                         .buttonStyle(ChipButton(rest: Theme.paper))
-                        Text("a new one is made when you leave the app after a change, at most once a day when your pictures make it large. the last three days stay. to get everything back, bring a copy in below.").font(.subheadline).foregroundStyle(.quiet)
+                        Text(tr("a new one is made when you leave the app after a change, at most once a day when your pictures make it large. the last three days stay. to get everything back, bring a copy in below.")).font(.subheadline).foregroundStyle(.quiet)
                     }
                     .padding(.bottom, 8)
                 }

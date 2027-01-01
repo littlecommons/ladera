@@ -80,7 +80,7 @@ public extension HowItWent {
     /// The person's own brew as a recipe of its own. Nil when too little was measured.
     func recipe(of b: Brew) -> Recipe? {
         guard canBecomeRecipe(following: b.recipe), b.recordedIn == nil || !pours.isEmpty || curve != nil else { return nil }
-        var r = recipe(named: (b.recipe?.name ?? b.coffee?.name).map { "\($0), as brewed" } ?? "as brewed", following: b.recipe, coffee: b.coffee.map { Link(id: $0.id, name: $0.name) })
+        var r = recipe(named: (b.recipe?.name ?? b.coffee?.name).map { tr("\($0), as brewed") } ?? tr("as brewed"), following: b.recipe, coffee: b.coffee.map { Link(id: $0.id, name: $0.name) })
         for i in r.steps.indices { r.steps[i].id = UUID() }
         r.source = b.recipe.map { Source(.adaptation, credit: $0.source.credit.map { c in "“\(b.recipe!.name)”, \(c)" } ?? "“\($0.name)”", link: $0.source.link) } ?? Source(.personal)
         return r.problems().isEmpty ? r : nil

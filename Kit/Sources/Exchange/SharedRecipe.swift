@@ -30,7 +30,7 @@ public enum RecipeLink {
     /// The same mail the page writes.
     public static func report(_ id: String, isBrew: Bool = false, at origin: URL = origin) -> URL {
         var c = URLComponents(); c.scheme = "mailto"; c.path = "hello@littlecommons.org"
-        c.queryItems = [.init(name: "subject", value: "report a shared \(isBrew ? "brew" : "recipe"): \(id)"), .init(name: "body", value: "\(url(id, at: origin).absoluteString)\n\nwhat is wrong with it?\n")]
+        c.queryItems = [.init(name: "subject", value: tr("report a shared \(isBrew ? tr("brew") : tr("recipe")): \(id)")), .init(name: "body", value: tr("\(url(id, at: origin).absoluteString)\n\nwhat is wrong with it?\n"))]
         return c.url!
     }
 }
@@ -136,7 +136,7 @@ public struct SharedRecipe: Sendable, Identifiable {
             return r.problems().isEmpty ? r : nil
         }
     }
-    private static func name(_ of: String?, _ by: String?) -> String { "\(of ?? "a brew"), as \(by.map { "\($0) brewed it" } ?? "it was brewed")" }
+    private static func name(_ of: String?, _ by: String?) -> String { tr("\(of ?? tr("a brew")), as \(by.map { tr("\($0) brewed it") } ?? tr("it was brewed"))") }
 
     /// Reads the answer of the server.
     public init(answer: Data, id: String, at origin: URL = RecipeLink.origin) throws {
@@ -158,7 +158,7 @@ public struct SharedRecipe: Sendable, Identifiable {
     // MARK: What it is
 
     /// What it is called: a brew by its coffee, a recipe by its name.
-    public var title: String { (went == nil ? recipe?.name : things.coffees.first?.name ?? recipe?.name) ?? "a brew" }
+    public var title: String { (went == nil ? recipe?.name : things.coffees.first?.name ?? recipe?.name) ?? tr("a brew") }
     public var ways: [Way] { [recipe == nil ? nil : .recipe, again == nil ? nil : .brew].compactMap { $0 } }
     public func made(_ way: Way) -> Recipe? { way == .recipe ? recipe : again }
 
@@ -210,7 +210,7 @@ public struct SharedRecipe: Sendable, Identifiable {
     public func grind(onAnother: Bool, _ way: Way = .recipe) -> String? {
         guard let s = made(way)?.setup, let g = s.grind else { return nil }
         guard onAnother, g.contains(where: \.isNumber), let name = s.grinder?.name, !g.contains(name) else { return g }
-        return "\(g) on the \(name)"
+        return tr("\(g) on the \(name)")
     }
 
     /// The recipe this brew followed, when the person has the very same one. A copy of the brew is then a variation of it.
@@ -219,7 +219,7 @@ public struct SharedRecipe: Sendable, Identifiable {
         func isSame(_ mine: Recipe) -> Bool {
             guard !mine.isArchived, !mine.isCopy(of: id), mine.method == recipe.method, mine.steps.count == recipe.steps.count, mine.sharedFrom?.id == id || mine.name == recipe.name else { return false }
             // Notes may have been left out, and equipment is named differently by everyone.
-            return mine.changes(to: recipe).allSatisfy { c in Setup.changeNames.contains(c.name) || c.name.hasSuffix(" note") || c.name.hasSuffix("on the machine") }
+            return mine.changes(to: recipe).allSatisfy { c in Setup.changeNames.contains(c.name) || c.name.hasSuffix(tr("note")) || c.name.hasSuffix(tr("on the machine")) }
         }
         return library.newestRecipes.first(where: isSame)
     }
@@ -284,8 +284,8 @@ public struct SharedRecipe: Sendable, Identifiable {
             source["link"] = r["source"]?["link"]; r["source"] = source
         }
         if let old {
-            r["parent"] = .object(["id": .string(old.id.uuidString), "name": .string("\(old.name), version \(old.version)")])
-            r["version"] = .number(Double(old.version + 1)); r["changes"] = .string("the newer one behind the link")
+            r["parent"] = .object(["id": .string(old.id.uuidString), "name": .string(tr("\(old.name), version \(old.version)"))])
+            r["version"] = .number(Double(old.version + 1)); r["changes"] = .string(tr("the newer one behind the link"))
         }
         if let original, let v = variation(r, of: original, at: origin), let json = try? Parcel.json(v) { out["recipes"] = nil; out["variations"] = .array([json]) } else { out["recipes"] = .array([r]) }
         return Importer.plan((try? out.data()) ?? Data(), into: library)
@@ -293,7 +293,7 @@ public struct SharedRecipe: Sendable, Identifiable {
 
     /// Where a copy of a brew comes from: the recipe that was followed, who brewed it, and the link.
     private func fork(at origin: URL) -> Source {
-        Source(.adaptation, credit: recipe.map { r in "“\(r.name)”" + (by.map { ", as \($0) brewed it" } ?? ", as somebody brewed it") } ?? by.map { "a brew by \($0)" } ?? "a brew somebody shared", link: RecipeLink.url(id, at: origin).absoluteString)
+        Source(.adaptation, credit: recipe.map { r in "“\(r.name)”" + (by.map { tr(", as \($0) brewed it") } ?? tr(", as somebody brewed it")) } ?? by.map { tr("a brew by \($0)") } ?? tr("a brew somebody shared"), link: RecipeLink.url(id, at: origin).absoluteString)
     }
     /// Nil when it can't be said as changes to that recipe.
     private func variation(_ json: JSONValue, of original: Recipe, at origin: URL) -> Variation? {
@@ -303,7 +303,7 @@ public struct SharedRecipe: Sendable, Identifiable {
         same(&new.coffee, original.coffee); same(&new.setup.brewer, original.setup.brewer); same(&new.setup.grinder, original.setup.grinder); same(&new.setup.water, original.setup.water)
         var v = Variation(of: original)
         v.take(new, over: original)
-        v.name = "as \(by.map { "\($0) brewed it" } ?? "it was brewed")"; v.source = fork(at: origin)
+        v.name = tr("as \(by.map { tr("\($0) brewed it") } ?? tr("it was brewed"))"); v.source = fork(at: origin)
         let whole = original.with(v)
         return !v.isPlain && whole.changes(to: new).isEmpty && whole.problems().isEmpty ? v : nil
     }

@@ -50,11 +50,11 @@ public struct Coffee: Item {
 
 public enum Roast: String, Codable, CaseIterable, Sendable {
     case light, mediumLight, medium, mediumDark, dark
-    public var words: String { switch self { case .mediumLight: "medium light"; case .mediumDark: "medium dark"; default: rawValue } }
+    public var words: String { switch self { case .mediumLight: tr("medium light"); case .mediumDark: tr("medium dark"); default: tr(choice: rawValue) } }
 }
 public enum Meant: String, Codable, CaseIterable, Sendable {
     case filter, espresso, both
-    public var words: String { self == .both ? "filter and espresso" : rawValue }
+    public var words: String { self == .both ? tr("filter and espresso") : tr(choice: rawValue) }
 }
 
 /// One coffee in a blend. Bags rarely say everything, so anything may be missing.

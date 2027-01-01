@@ -109,16 +109,16 @@ public struct SmallCopy: Sendable {
             var b = (try? JSONValue(data: JSON.encoder().encode(w))) ?? .object([:])
             b["setup"] = w.setup.map { setup($0, b["setup"]) }
             if b["setup"] == .object([:]) { b["setup"] = nil }
-            brew = Online.brew.pick(b, "the brew", &wrong)
-            if brew == nil, wrong.isEmpty { wrong.append("there's nothing in this brew to share") }
+            brew = Online.brew.pick(b, tr("the brew"), &wrong)
+            if brew == nil, wrong.isEmpty { wrong.append(tr("there's nothing in this brew to share")) }
         }
-        if let by, case .string(let name)? = Online.by.pick(.string(by), "your name", &wrong) { self.by = name }
+        if let by, case .string(let name)? = Online.by.pick(.string(by), tr("your name"), &wrong) { self.by = name }
         self.pictures = Array(pictures.filter { p in
             guard choice.pictures, !choice.without.contains(p.id) else { return false }
             return switch p.of { case .brew: went != nil; case .recipe: recipe != nil; case .coffee: choice.coffee; case .brewer, .grinder: choice.equipment }
         }.prefix(Self.mostPictures))
         problems = wrong
-        if problems.isEmpty, let n = try? text.count, n > (went == nil ? Online.mostText : Online.mostOfBrew) { problems = ["\(went == nil ? "the recipe" : "it") is too long to go online. shorten its notes, or leave them out"] }
+        if problems.isEmpty, let n = try? text.count, n > (went == nil ? Online.mostText : Online.mostOfBrew) { problems = [tr("\(went == nil ? tr("the recipe") : tr("it")) is too long to go online. shorten its notes, or leave them out")] }
     }
 
     private static func find<T: Item>(_ all: [T], _ l: Link?) -> T? { l?.id.flatMap { id in all.first { $0.id == id } } }

@@ -282,48 +282,48 @@ public extension Recipe {
     /// Everything that would stop this recipe from being followed, in plain words.
     func problems() -> [String] {
         var found: [String] = []
-        if name.trimmingCharacters(in: .whitespaces).isEmpty { found.append("it needs a name") }
-        if !(dose > 0 && dose <= 500) { found.append("the dose must be between 0 and 500 g") }
-        if let temperature, !(0...100).contains(temperature) { found.append("the temperature must be between 0 and 100 °C") }
-        for (name, grams) in [("ice", ice), ("water to add", addedWater)] { if let grams, !(grams >= 0 && grams <= 5000) { found.append("the \(name) must be between 0 and 5000 g") } }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { found.append(tr("it needs a name")) }
+        if !(dose > 0 && dose <= 500) { found.append(tr("the dose must be between 0 and 500 g")) }
+        if let temperature, !(0...100).contains(temperature) { found.append(tr("the temperature must be between 0 and 100 °C")) }
+        for (name, grams) in [(tr("ice"), ice), (tr("water to add"), addedWater)] { if let grams, !(grams >= 0 && grams <= 5000) { found.append(tr("the \(name) must be between 0 and 5000 g")) } }
         var clock = -Double.infinity, reached = 0.0, valve: Step.Action?
         for (i, step) in steps.enumerated() {
-            let label = "step \(i + 1)"
-            if let start = step.start { if start < clock { found.append("\(label) starts before the step before it") }; clock = start }
-            if let d = step.duration, !(d >= 0 && d <= 86400) { found.append("\(label) has a length that can't be right") }
+            let label = tr("step \(i + 1)")
+            if let start = step.start { if start < clock { found.append(tr("\(label) starts before the step before it")) }; clock = start }
+            if let d = step.duration, !(d >= 0 && d <= 86400) { found.append(tr("\(label) has a length that can't be right")) }
             if let target = step.target {
-                if target < reached - 0.01 { found.append("\(label) goes to \(target.formatted()) g, less than the step before it") }
+                if target < reached - 0.01 { found.append(tr("\(label) goes to \(target.formatted()) g, less than the step before it")) }
                 reached = max(reached, target)
             }
-            if step.kind == .pour, step.target == nil, step.duration == nil { found.append("\(label) is a pour without a weight or a length") }
-            if step.kind == .handsOn, step.duration == nil { found.append("\(label) needs a length in seconds") }
+            if step.kind == .pour, step.target == nil, step.duration == nil { found.append(tr("\(label) is a pour without a weight or a length")) }
+            if step.kind == .handsOn, step.duration == nil { found.append(tr("\(label) needs a length in seconds")) }
             if !step.until.isEmpty {
-                if step.kind != .stage, step.kind != .wait { found.append("\(label) isn't a stage or a wait, and only those can have a list of what ends them") }
-                else if let odd = step.until.first(where: { !$0.when.fits(step.kind) }) { found.append("\(label) can't end by “\(odd.when.rawValue)”, because it is a \(step.kind.rawValue)") }
-                if step.until.count > Ending.most { found.append("\(label) has more than \(Ending.most) things that end it") }
-                if Set(step.until.map(\.when)).count < step.until.count { found.append("\(label) says the same kind of ending twice") }
-                if step.until.contains(where: { $0.when.hasValue && $0.value == nil }) { found.append("\(label) waits for something without saying how much") }
+                if step.kind != .stage, step.kind != .wait { found.append(tr("\(label) isn't a stage or a wait, and only those can have a list of what ends them")) }
+                else if let odd = step.until.first(where: { !$0.when.fits(step.kind) }) { found.append(tr("\(label) can't end by “\(tr(choice: odd.when.rawValue))”, because it is a \(tr(choice: step.kind.rawValue))")) }
+                if step.until.count > Ending.most { found.append(tr("\(label) has more than \(Ending.most) things that end it")) }
+                if Set(step.until.map(\.when)).count < step.until.count { found.append(tr("\(label) says the same kind of ending twice")) }
+                if step.until.contains(where: { $0.when.hasValue && $0.value == nil }) { found.append(tr("\(label) waits for something without saying how much")) }
             }
-            if let t = step.temperature, !(0...100).contains(t) { found.append("\(label) has a temperature that can't be right") }
+            if let t = step.temperature, !(0...100).contains(t) { found.append(tr("\(label) has a temperature that can't be right")) }
             if let action = step.action, action.movesValve {
-                if action == valve { found.append("\(label) \(action == .openValve ? "opens" : "closes") the valve, but it is \(action == .openValve ? "open" : "closed") already") }
+                if action == valve { found.append(tr("\(label) \(action == .openValve ? tr("opens") : tr("closes")) the valve, but it is \(action == .openValve ? tr("open") : tr("closed")) already")) }
                 valve = action
             }
-            if let flow = step.flow, !(flow.target > 0 && flow.target <= 50) { found.append("\(label) has a flow that can't be right") }
+            if let flow = step.flow, !(flow.target > 0 && flow.target <= 50) { found.append(tr("\(label) has a flow that can't be right")) }
             for curve in [step.pressure, step.flowCurve].compactMap({ $0 }) {
-                if curve.points.isEmpty { found.append("\(label) has an empty target curve") }
-                if zip(curve.points, curve.points.dropFirst()).contains(where: { $0.at > $1.at }) { found.append("\(label) has target points out of order") }
+                if curve.points.isEmpty { found.append(tr("\(label) has an empty target curve")) }
+                if zip(curve.points, curve.points.dropFirst()).contains(where: { $0.at > $1.at }) { found.append(tr("\(label) has target points out of order")) }
             }
-            if let p = step.pressure?.points.map(\.value).max(), p > 20 { found.append("\(label) asks for more than 20 bar") }
+            if let p = step.pressure?.points.map(\.value).max(), p > 20 { found.append(tr("\(label) asks for more than 20 bar")) }
         }
-        if method == .pourOver, let water, reached > 0, abs(reached - water) > 1 { found.append("the pours add up to \(reached.formatted()) g, but the recipe says \(water.formatted()) g") }
+        if method == .pourOver, let water, reached > 0, abs(reached - water) > 1 { found.append(tr("the pours add up to \(reached.formatted()) g, but the recipe says \(water.formatted()) g")) }
         return found
     }
 
     /// A new version to change. The old one stays as it is.
     func nextVersion() -> Recipe {
         var copy = self
-        copy.id = UUID(); copy.version = version + 1; copy.parent = Link(id: id, name: "\(name), version \(version)")
+        copy.id = UUID(); copy.version = version + 1; copy.parent = Link(id: id, name: tr("\(name), version \(version)"))
         copy.changes = nil; copy.validated = false; copy.validationNote = nil; copy.archived = nil
         copy.created = .now; copy.updated = .now
         copy.steps = steps.map { var s = $0; s.id = UUID(); return s }

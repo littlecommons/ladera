@@ -31,10 +31,10 @@ nonisolated extension GlanceFile {
     static var example: GlanceFile {
         var g = GlanceFile()
         let pour: [(Double, Double)] = [(0, 0), (10, 50), (45, 50), (70, 150), (90, 150), (115, 240), (160, 240)]
-        g.next = .init(name: "three clear pours", dose: 15, output: 240, temperature: 98, grind: "58", line: .init(pour))
+        g.next = .init(name: tr("three clear pours"), dose: 15, output: 240, temperature: 98, grind: "58", line: .init(pour))
         func bean(_ n: Int, _ name: String, _ left: Double, _ days: Int) -> Bean { .init(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000\(n)")!, name: name, left: left, full: 250, roasted: Day(.now.addingTimeInterval(Double(-days) * 86_400))) }
-        g.coffees = [bean(1, "a washed one", 167, 12), bean(2, "a natural", 230, 6), bean(3, "decaf", 84, 31)]
-        g.last = .init(id: UUID(uuidString: "00000000-0000-0000-0000-000000000009")!, name: "a washed one", recipe: "three clear pours", started: .now.addingTimeInterval(-7200), dose: 15, output: 240, seconds: 158, enjoyment: 8, line: .init(pour))
+        g.coffees = [bean(1, tr("a washed one"), 167, 12), bean(2, tr("a natural"), 230, 6), bean(3, tr("decaf"), 84, 31)]
+        g.last = .init(id: UUID(uuidString: "00000000-0000-0000-0000-000000000009")!, name: tr("a washed one"), recipe: tr("three clear pours"), started: .now.addingTimeInterval(-7200), dose: 15, output: 240, seconds: 158, enjoyment: 8, line: .init(pour))
         return g
     }
 }
@@ -93,7 +93,7 @@ private enum Facts {
     }
     /// Days since the roast, without those in the freezer. It counts and says nothing about how good it is.
     static func days(_ b: GlanceFile.Bean, on date: Date) -> String? {
-        b.age(on: Day(date)).map { a in a.isFrozen ? "frozen, \(a.outside) \(a.outside == 1 ? "day" : "days")" : a.total == 0 ? "roasted today" : "\(a.outside) \(a.outside == 1 ? "day" : "days")" }
+        b.age(on: Day(date)).map { a in a.isFrozen ? tr("frozen, \(a.outside) \(a.outside == 1 ? tr("day") : tr("days"))") : a.total == 0 ? tr("roasted today") : "\(a.outside) \(a.outside == 1 ? tr("day") : tr("days"))" }
     }
 }
 
@@ -103,8 +103,8 @@ private enum Facts {
 struct NextBrewWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "next", provider: Glimpses()) { e in NextBrewView(next: e.file?.next).widgetURL(GlanceLink.next.url) }
-            .configurationDisplayName("brew")
-            .description("your next brew, with everything as it was last time.")
+            .configurationDisplayName(tr("brew"))
+            .description(tr("your next brew, with everything as it was last time."))
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
             .contentMarginsDisabled()
     }
@@ -120,18 +120,18 @@ struct NextBrewView: View {
         Group {
             if let next {
                 switch family {
-                case .accessoryInline: Label("brew \(next.name)", systemImage: "drop.fill")
-                case .accessoryCircular: ZStack { AccessoryWidgetBackground(); Image(systemName: "drop.fill").font(.title2).widgetAccentable() }.accessibilityLabel("brew \(next.name)")
+                case .accessoryInline: Label(tr("brew \(next.name)"), systemImage: "drop.fill")
+                case .accessoryCircular: ZStack { AccessoryWidgetBackground(); Image(systemName: "drop.fill").font(.title2).widgetAccentable() }.accessibilityLabel(tr("brew \(next.name)"))
                 case .accessoryRectangular:
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("brew").font(.caption).foregroundStyle(.secondary)
+                        Text(tr("brew")).font(.caption).foregroundStyle(.secondary)
                         Text(next.name).font(.headline).widgetAccentable().lineLimit(1).minimumScaleFactor(0.8)
                         if let g = Facts.grams(next.dose, next.output) { Text(g).font(.subheadline.monospacedDigit()).lineLimit(1) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 default: page(next)
                 }
-            } else { Nothing(title: "what will you brew?", text: "open ladera once, and your next brew is here.") }
+            } else { Nothing(title: tr("what will you brew?"), text: tr("open ladera once, and your next brew is here.")) }
         }
         .paper()
     }
@@ -146,12 +146,12 @@ struct NextBrewView: View {
                 if isWide, let c = n.coffee { Text(c).font(.subheadline).foregroundStyle(.quiet).lineLimit(1).privacySensitive() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(16)
-            Text("brew").font(.serif(isWide ? .title2 : .title3)).onWater(mode).padding(.horizontal, 16).padding(.bottom, 11)
+            Text(tr("brew")).font(.serif(isWide ? .title2 : .title3)).onWater(mode).padding(.horizontal, 16).padding(.bottom, 11)
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(["brew \(n.name)", facts(n, true), n.coffee].compactMap { $0 }.joined(separator: ", ")).accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel([tr("brew \(n.name)"), facts(n, true), n.coffee].compactMap { $0 }.joined(separator: ", ")).accessibilityAddTraits(.isButton)
     }
     private func facts(_ n: GlanceFile.Next, _ isWide: Bool) -> String {
-        ([Facts.grams(n.dose, n.output)] + (isWide ? [n.temperature.map { Say.kept("\(Say.number($0)) °C") }, n.grind.map { "grind \($0)" }] : [])).compactMap { $0 }.joined(separator: " · ")
+        ([Facts.grams(n.dose, n.output)] + (isWide ? [n.temperature.map { Say.kept("\(Say.number($0)) °C") }, n.grind.map { tr("grind \($0)") }] : [])).compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -161,8 +161,8 @@ struct NextBrewView: View {
 struct CoffeesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "coffees", provider: Glimpses()) { e in CoffeesView(coffees: e.file?.coffees ?? [], date: e.date) }
-            .configurationDisplayName("coffees")
-            .description("what is left of your open coffees, and the days since the roast.")
+            .configurationDisplayName(tr("coffees"))
+            .description(tr("what is left of your open coffees, and the days since the roast."))
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
             .contentMarginsDisabled()
     }
@@ -190,13 +190,13 @@ struct CoffeesView: View {
                 case .systemSmall: one(first)
                 default: if coffees.count == 1 { one(first) } else { many }
                 }
-            } else { Nothing(title: "no open coffee", text: "add one, and what's left of it is here.") }
+            } else { Nothing(title: tr("no open coffee"), text: tr("add one, and what's left of it is here.")) }
         }
         .paper().widgetURL(((family == .systemMedium || family == .systemLarge) && coffees.count > 1 ? nil : coffees.first).map { GlanceLink.coffee($0.id).url } ?? GlanceLink.coffees.url)
     }
 
-    private func left(_ b: GlanceFile.Bean) -> String { b.left.map { "\(Say.kept(Say.grams($0.rounded()))) left" } ?? "open" }
-    private func words(_ b: GlanceFile.Bean) -> String { [b.name, left(b), Facts.days(b, on: date).map { $0.hasPrefix("frozen") || $0.hasPrefix("roasted") ? $0 : "\($0) since the roast" }].compactMap { $0 }.joined(separator: ", ") }
+    private func left(_ b: GlanceFile.Bean) -> String { b.left.map { tr("\(Say.kept(Say.grams($0.rounded()))) left") } ?? tr("open") }
+    private func words(_ b: GlanceFile.Bean) -> String { [b.name, left(b), Facts.days(b, on: date).map { $0.hasPrefix("frozen") || $0.hasPrefix("roasted") ? $0 : tr("\($0) since the roast") }].compactMap { $0 }.joined(separator: ", ") }
 
     /// The coffee stands in the widget as high as it stands in its bag.
     private func one(_ b: GlanceFile.Bean) -> some View {
@@ -205,7 +205,7 @@ struct CoffeesView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(b.name).font(.serif(.headline)).lineLimit(2).minimumScaleFactor(0.75).privacySensitive()
                 Spacer(minLength: 0)
-                if let g = b.left { HStack(alignment: .firstTextBaseline, spacing: 4) { Text(Say.number(g, 0)).font(.system(.largeTitle, design: .serif, weight: .medium)); Text("g left").font(.footnote) }.lineLimit(1).minimumScaleFactor(0.6) }
+                if let g = b.left { HStack(alignment: .firstTextBaseline, spacing: 4) { Text(Say.number(g, 0)).font(.system(.largeTitle, design: .serif, weight: .medium)); Text(tr("g left")).font(.footnote) }.lineLimit(1).minimumScaleFactor(0.6) }
                 if let d = Facts.days(b, on: date) { Text(d).font(.footnote).lineLimit(1).minimumScaleFactor(0.7) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(16)
@@ -245,8 +245,8 @@ struct LastBrewWidget: Widget {
         StaticConfiguration(kind: "last", provider: Glimpses()) { e in
             LastBrewView(last: e.file?.last).widgetURL(e.file?.last.map { ($0.enjoyment == nil ? GlanceLink.taste($0.id) : .brew($0.id)).url } ?? GlanceLink.next.url)
         }
-        .configurationDisplayName("last brew")
-        .description("your last brew and how much you liked it. if you haven't said yet, it takes you there.")
+        .configurationDisplayName(tr("last brew"))
+        .description(tr("your last brew and how much you liked it. if you haven't said yet, it takes you there."))
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
@@ -259,7 +259,7 @@ struct LastBrewView: View {
     @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
-        Group { if let last { page(last) } else { Nothing(title: "no brew yet", text: "your last one shows up here, with how much you liked it.") } }.paper()
+        Group { if let last { page(last) } else { Nothing(title: tr("no brew yet"), text: tr("your last one shows up here, with how much you liked it.")) } }.paper()
     }
 
     private func page(_ b: GlanceFile.Last) -> some View {
@@ -278,13 +278,13 @@ struct LastBrewView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(16)
             Group {
                 if let e = b.enjoyment { if !isWide { Text(Say.number(e)).font(.system(.title, design: .serif, weight: .medium)).privacySensitive() } }
-                else { Text("how was it?").font(.serif(isWide ? .title3 : .headline)) }
+                else { Text(tr("how was it?")).font(.serif(isWide ? .title3 : .headline)) }
             }
             .onWater(mode).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 16).padding(.bottom, 11)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([b.name, day(b), b.enjoyment.map { "you gave it \(Say.number($0)) of 10" } ?? "write down how it was"].joined(separator: ", ")).accessibilityAddTraits(.isButton)
+        .accessibilityLabel([b.name, day(b), b.enjoyment.map { tr("you gave it \(Say.number($0)) of 10") } ?? tr("write down how it was")].joined(separator: ", ")).accessibilityAddTraits(.isButton)
     }
     /// The day and no hour: the widget may be older than an hour.
-    private func day(_ b: GlanceFile.Last) -> String { Calendar.current.isDateInToday(b.started) ? "today" : Say.day(b.started) }
+    private func day(_ b: GlanceFile.Last) -> String { Calendar.current.isDateInToday(b.started) ? tr("today") : Say.day(b.started) }
 }

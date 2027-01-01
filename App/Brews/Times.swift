@@ -25,22 +25,22 @@ struct TimesCorrection: View {
                     VStack(alignment: .leading, spacing: 28) {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(alignment: .firstTextBaseline, spacing: 6) { Text(Say.number(b.duration, 1)).font(.system(size: 64, weight: .medium, design: .serif)).monospacedDigit().contentTransition(.numericText()); Text("s").font(.serif(.title3)) }
-                            if let w = b.finalWeight { Text("\(Say.weight(w)) g \(isShot ? "in the cup" : "of water")").font(.serif(.title3)) }
+                            if let w = b.finalWeight { Text("\(Say.weight(w)) g \(isShot ? tr("in the cup") : tr("of water"))").font(.serif(.title3)) }
                         }
                         .accessibilityElement(children: .combine)
                         TimesGraph(brew: brew, recording: recording, latest: latest, begin: from, end: to)
-                        moment("it began at", from, starts(recording), isSet: begin != nil)
-                        moment("it was over at", to, ends(recording), isSet: end != nil)
+                        moment(tr("it began at"), from, starts(recording), isSet: begin != nil)
+                        moment(tr("it was over at"), to, ends(recording), isSet: end != nil)
                         VStack(alignment: .leading, spacing: 12) {
-                            if begin != nil || end != nil { Button("back to what was measured", systemImage: "arrow.uturn.backward") { withAnimation { begin = nil; end = nil } }.buttonStyle(ChipButton(rest: Theme.block)) }
-                            Text("time, weight and \(isShot ? "stages" : "pours") follow. every reading is kept.").font(.footnote).foregroundStyle(.quiet)
+                            if begin != nil || end != nil { Button(tr("back to what was measured"), systemImage: "arrow.uturn.backward") { withAnimation { begin = nil; end = nil } }.buttonStyle(ChipButton(rest: Theme.block)) }
+                            Text(tr("time, weight and \(isShot ? tr("stages") : tr("pours")) follow. every reading is kept.")).font(.footnote).foregroundStyle(.quiet)
                         }
                     }
                     .column().padding(.vertical, 12)
                 }
             }
-            .page().navigationTitle("times").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("save") { save(moved); dismiss() } } }
+            .page().navigationTitle(tr("times")).navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("cancel")) { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button(tr("save")) { save(moved); dismiss() } } }
             .task { begin = brew.marks?.begin; end = brew.marks?.end; recording = await library.recording(brew.id) ?? Recording() }
         }
         .tint(.ink)
@@ -60,12 +60,12 @@ struct TimesCorrection: View {
     private func starts(_ r: Recording) -> [(String, Double)] {
         let known = brew.marks(in: r), drip = brew.events.first { $0.kind == .firstDrip }?.at
         let water = brew.method.weighsBeverage ? nil : Analysis(brew: whole(r), recording: r).pours.first?.from
-        return tidy([("the start", 0), ("first pressure", known?.firstPressure), ("first water", water), ("first drip", drip ?? (brew.method.weighsBeverage ? Analysis(brew: whole(r), recording: r)["firstDrip"].map { $0.value + (known?.firstPressure ?? 0) } : nil))])
+        return tidy([(tr("the start"), 0), (tr("first pressure"), known?.firstPressure), (tr("first water"), water), (tr("first drip"), drip ?? (brew.method.weighsBeverage ? Analysis(brew: whole(r), recording: r)["firstDrip"].map { $0.value + (known?.firstPressure ?? 0) } : nil))])
     }
     private func ends(_ r: Recording) -> [(String, Double)] {
         let lift = brew.excluded.last { $0.reason == .lifted && $0.from <= r.weight.last?.t ?? 0 }?.from
         let last = brew.method.weighsBeverage ? nil : Analysis(brew: whole(r), recording: r).pours.last?.to
-        return tidy([("the flow ended", brew.marks(in: r)?.flowEnd), ("last pour ended", last), ("drained", brew.events.last { $0.kind == .drawdownEnd }?.at), (brew.method.weighsBeverage ? "the cup was lifted" : "lifted off", lift), ("as measured", measured)])
+        return tidy([(tr("the flow ended"), brew.marks(in: r)?.flowEnd), (tr("last pour ended"), last), (tr("drained"), brew.events.last { $0.kind == .drawdownEnd }?.at), (brew.method.weighsBeverage ? tr("the cup was lifted") : tr("lifted off"), lift), (tr("as measured"), measured)])
     }
     private func whole(_ r: Recording) -> Brew { var b = brew; b.marks = nil; b.duration = brew.latestEnd(in: r); return b }
     private func tidy(_ all: [(String, Double?)]) -> [(String, Double)] { all.reduce(into: []) { out, m in if let t = m.1, !out.contains(where: { abs($0.1 - t) < 0.1 }) { out.append((m.0, t)) } } }
@@ -98,10 +98,10 @@ private struct TimesGraph: View {
                     ForEach([Held.begin, .end], id: \.self) { h in Rectangle().fill(.ink).frame(width: held == h ? 4 : 2.5).offset(x: min(max(x(h == .begin ? begin : end, w) - 1.25, 0), w - 2.5)) }
                     handle(.begin, w); handle(.end, w)
                 }
-                .coordinateSpace(.named("times"))
+                .coordinateSpace(.named(tr("times")))
             }
             .frame(height: high).clipShape(.rect(cornerRadius: 18)).environment(\.layoutDirection, .leftToRight)
-            HStack { Text("0 s"); Spacer(); if let trace { Text([trace.pressure.isEmpty ? nil : "pressure above", trace.weight.isEmpty ? nil : "weight"].compactMap { $0 }.joined(separator: ", ")) }; Spacer(); Text("\(Say.number(latest, 0)) s") }.font(.caption.monospacedDigit()).foregroundStyle(.quiet)
+            HStack { Text("0 s"); Spacer(); if let trace { Text([trace.pressure.isEmpty ? nil : tr("pressure above"), trace.weight.isEmpty ? nil : tr("weight")].compactMap { $0 }.joined(separator: ", ")) }; Spacer(); Text("\(Say.number(latest, 0)) s") }.font(.caption.monospacedDigit()).foregroundStyle(.quiet)
         }
         .task {
             var b = brew; b.marks = nil; b.duration = latest
@@ -123,9 +123,9 @@ private struct TimesGraph: View {
         }
         .frame(width: 48, height: high).contentShape(.rect)
         .position(x: min(max(at, 18), w - 18), y: high / 2)
-        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("times")).onChanged { d in held = which; t.wrappedValue = Double(d.location.x / w) * latest }.onEnded { _ in held = nil })
+        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(tr("times"))).onChanged { d in held = which; t.wrappedValue = Double(d.location.x / w) * latest }.onEnded { _ in held = nil })
         .animation(.snappy(duration: 0.15), value: held)
-        .accessibilityElement().accessibilityLabel(isFirst ? "where it began" : "where it was over").accessibilityValue("\(Say.number(t.wrappedValue, 1)) seconds")
+        .accessibilityElement().accessibilityLabel(isFirst ? tr("where it began") : tr("where it was over")).accessibilityValue(tr("\(Say.number(t.wrappedValue, 1)) seconds"))
         .accessibilityAdjustableAction { d in t.wrappedValue += d == .increment ? 0.5 : -0.5 }
     }
 }
@@ -157,11 +157,11 @@ struct WeightRepair: View {
             Color.clear.frame(height: 0)
             if let right, let was = brew.finalWeight, brew.beverage == nil {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("was it \(Say.weight(right)) g?").font(.serif(.title3))
-                    Text("\(Say.weight(was)) g is saved, but that counts what was put on the scale after the cup was lifted. before that it was \(Say.weight(right)) g.").font(.subheadline)
+                    Text(tr("was it \(Say.weight(right)) g?")).font(.serif(.title3))
+                    Text(tr("\(Say.weight(was)) g is saved, but that counts what was put on the scale after the cup was lifted. before that it was \(Say.weight(right)) g.")).font(.subheadline)
                     FlowRow {
-                        Button("use \(Say.weight(right)) g") { var b = brew; b.finalWeight = right; save(b) }.buttonStyle(ChipButton(isOn: true))
-                        Button("\(Say.weight(was)) g is right") { var b = brew; b.beverage = was; save(b) }.buttonStyle(ChipButton())
+                        Button(tr("use \(Say.weight(right)) g")) { var b = brew; b.finalWeight = right; save(b) }.buttonStyle(ChipButton(isOn: true))
+                        Button(tr("\(Say.weight(was)) g is right")) { var b = brew; b.beverage = was; save(b) }.buttonStyle(ChipButton())
                     }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading).block().padding(.bottom, 24)

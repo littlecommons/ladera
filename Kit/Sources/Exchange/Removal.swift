@@ -13,29 +13,29 @@ public enum Removal {
         switch item {
         case let c as Coffee:
             let doses = c.bags.flatMap { b in b.containers.filter { b.left(in: $0) > 0.05 } }.count
-            out = [count(doses, "container of it goes too", "containers of it go too"), c.pictures.isEmpty ? nil : "its pictures go too",
-                   count(brews { $0.coffee?.id }, "brew stays as it is", "brews stay as they are"), count(recipes { $0.coffee?.id }, "recipe keeps its name", "recipes keep its name"),
-                   count(library.collections.filter { $0.entries.contains { $0.coffee?.id == c.id } }.count, "collection keeps its name", "collections keep its name")]
+            out = [count(doses, tr("container of it goes too"), tr("containers of it go too")), c.pictures.isEmpty ? nil : tr("its pictures go too"),
+                   count(brews { $0.coffee?.id }, tr("brew stays as it is"), tr("brews stay as they are")), count(recipes { $0.coffee?.id }, tr("recipe keeps its name"), tr("recipes keep its name")),
+                   count(library.collections.filter { $0.entries.contains { $0.coffee?.id == c.id } }.count, tr("collection keeps its name"), tr("collections keep its name"))]
         case is Recipe:
-            out = [count(library.variations(of: item.id).count, "variation of it goes too", "variations of it go too"), count(brews { $0.recipe?.id }, "brew keeps its own copy", "brews keep their own copy"), count(recipes { $0.parent?.id }, "newer version stays", "newer versions stay")]
+            out = [count(library.variations(of: item.id).count, tr("variation of it goes too"), tr("variations of it go too")), count(brews { $0.recipe?.id }, tr("brew keeps its own copy"), tr("brews keep their own copy")), count(recipes { $0.parent?.id }, tr("newer version stays"), tr("newer versions stay"))]
         case let b as Brew:
             let found = library.coffees.lazy.compactMap { c in c.use(for: b.id).map { (c, $0.bag, $0.use) } }.first
-            out = ["its graph and notes go too", b.pictures.isEmpty ? nil : "its pictures go too", found.map { c, bag, use in
+            out = [tr("its graph and notes go too"), b.pictures.isEmpty ? nil : tr("its pictures go too"), found.map { c, bag, use in
                 let grams = Checker.tidy(Exporter.round(use.grams, 1))
-                if bag.wasWeighed(after: use) { return "the \(grams) g it used stay as they are, because you weighed the coffee afterwards" }
-                return "it used \(grams) g of \(c.name)" + (bag.finished != nil ? ". that bag stays finished" : "")
+                if bag.wasWeighed(after: use) { return tr("the \(grams) g it used stay as they are, because you weighed the coffee afterwards") }
+                return tr("it used \(grams) g of \(c.name)") + (bag.finished != nil ? tr(". that bag stays finished") : "")
             }]
-        case is Grinder: out = [count(recipes { $0.setup.grinder?.id }, "recipe keeps its name", "recipes keep its name"), count(brews { $0.grinder?.id }, "brew keeps its own copy", "brews keep their own copy")]
-        case is Brewer: out = [count(recipes { $0.setup.brewer?.id }, "recipe keeps its name", "recipes keep its name"), count(brews { $0.brewer?.id }, "brew keeps its own copy", "brews keep their own copy")]
-        case is Water: out = [count(recipes { $0.setup.water?.id }, "recipe keeps its name", "recipes keep its name"), count(brews { $0.water?.id }, "brew keeps its own copy", "brews keep their own copy")]
-        case is Variation: out = ["the recipe stays as it is", count(brews { $0.variation?.id }, "brew keeps its own copy", "brews keep their own copy")]
-        case is Accessory: out = [count(library.brews.filter { b in b.setup.accessories.contains { $0.id == item.id } || b.tdsMeter?.id == item.id || b.setup.slowFeeding?.feeder == item.title }.count, "brew keeps its name", "brews keep its name")]
-        case is Vessel: out = [count(library.brews.filter { $0.cupWeight?.vessel?.id == item.id }.count, "brew keeps the weight it had", "brews keep the weight it had")]
-        case let c as Collection: out = [c.entries.isEmpty ? nil : "the coffees in it stay"]
-        case is Device: out = ["the app won't connect to it until you add it again", "brews made with it stay as they are"]
+        case is Grinder: out = [count(recipes { $0.setup.grinder?.id }, tr("recipe keeps its name"), tr("recipes keep its name")), count(brews { $0.grinder?.id }, tr("brew keeps its own copy"), tr("brews keep their own copy"))]
+        case is Brewer: out = [count(recipes { $0.setup.brewer?.id }, tr("recipe keeps its name"), tr("recipes keep its name")), count(brews { $0.brewer?.id }, tr("brew keeps its own copy"), tr("brews keep their own copy"))]
+        case is Water: out = [count(recipes { $0.setup.water?.id }, tr("recipe keeps its name"), tr("recipes keep its name")), count(brews { $0.water?.id }, tr("brew keeps its own copy"), tr("brews keep their own copy"))]
+        case is Variation: out = [tr("the recipe stays as it is"), count(brews { $0.variation?.id }, tr("brew keeps its own copy"), tr("brews keep their own copy"))]
+        case is Accessory: out = [count(library.brews.filter { b in b.setup.accessories.contains { $0.id == item.id } || b.tdsMeter?.id == item.id || b.setup.slowFeeding?.feeder == item.title }.count, tr("brew keeps its name"), tr("brews keep its name"))]
+        case is Vessel: out = [count(library.brews.filter { $0.cupWeight?.vessel?.id == item.id }.count, tr("brew keeps the weight it had"), tr("brews keep the weight it had"))]
+        case let c as Collection: out = [c.entries.isEmpty ? nil : tr("the coffees in it stay")]
+        case is Device: out = [tr("the app won't connect to it until you add it again"), tr("brews made with it stay as they are")]
         default: break
         }
-        if let p = (item as? any Pictured)?.pictures, !p.isEmpty { out.append("your photo of it goes too") }
+        if let p = (item as? any Pictured)?.pictures, !p.isEmpty { out.append(tr("your photo of it goes too")) }
         return out.compactMap { $0 }
     }
 

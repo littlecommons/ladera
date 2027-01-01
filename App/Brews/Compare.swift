@@ -20,41 +20,41 @@ struct CompareScreen: View {
             VStack(alignment: .leading, spacing: 30) {
                 VStack(alignment: .leading, spacing: 8) { ForEach(data) { legend($0) } }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("line them up by").font(.footnote).foregroundStyle(.quiet)
+                    Text(tr("line them up by")).font(.footnote).foregroundStyle(.quiet)
                     FlowRow { ForEach(options, id: \.self) { a in Button(words(a)) { alignment = a; align() }.buttonStyle(ChipButton(isOn: alignment == a, rest: Theme.block)).accessibilityAddTraits(alignment == a ? .isSelected : []) } }
-                    ForEach(data.filter { !$0.isAligned }) { Text("brew \($0.number) doesn't have that moment, so it's lined up by its start.").font(.footnote).foregroundStyle(.quiet) }
+                    ForEach(data.filter { !$0.isAligned }) { Text(tr("brew \($0.number) doesn't have that moment, so it's lined up by its start.")).font(.footnote).foregroundStyle(.quiet) }
                 }
-                if data.contains(where: { !$0.trace.pressure.isEmpty }) { lane("pressure, bar", \.pressure, \.pressureJumps, 190) }
-                lane(data.allSatisfy(\.brew.method.weighsBeverage) ? "beverage in the cup, g" : "weight, g", \.weight, \.jumps, 200)
-                lane("flow, g/s", \.flow, nil, 120)
-                Block("what was different") { Differences(rows: rows.filter(\.differs), names: names) }
+                if data.contains(where: { !$0.trace.pressure.isEmpty }) { lane(tr("pressure, bar"), \.pressure, \.pressureJumps, 190) }
+                lane(data.allSatisfy(\.brew.method.weighsBeverage) ? tr("beverage in the cup, g") : tr("weight, g"), \.weight, \.jumps, 200)
+                lane(tr("flow, g/s"), \.flow, nil, 120)
+                Block(tr("what was different")) { Differences(rows: rows.filter(\.differs), names: names) }
                 let same = rows.filter { !$0.differs }
-                if !same.isEmpty { VStack(alignment: .leading, spacing: 14) { Button(showsSame ? "hide what was the same" : "show what was the same") { withAnimation { showsSame.toggle() } }.buttonStyle(ChipButton(rest: Theme.block)); if showsSame { Differences(rows: same, names: names) } } }
-                if !results.isEmpty { Block("how they went") { Differences(rows: results, names: names) } }
+                if !same.isEmpty { VStack(alignment: .leading, spacing: 14) { Button(showsSame ? tr("hide what was the same") : tr("show what was the same")) { withAnimation { showsSame.toggle() } }.buttonStyle(ChipButton(rest: Theme.block)); if showsSame { Differences(rows: same, names: names) } } }
+                if !results.isEmpty { Block(tr("how they went")) { Differences(rows: results, names: names) } }
                 let parts = Comparison.parts(data.map(\.analysis))
-                if !parts.isEmpty { Block(brews.contains { $0.method.weighsBeverage } ? "stage by stage" : "pour by pour") { Differences(rows: parts, names: names) } }
-                if !tastes.isEmpty { Block("how they tasted") { Differences(rows: tastes, names: names) } }
-                Text("two brews can differ for reasons nobody wrote down. to learn what one change does, change only that.").font(.footnote).foregroundStyle(.quiet)
+                if !parts.isEmpty { Block(brews.contains { $0.method.weighsBeverage } ? tr("stage by stage") : tr("pour by pour")) { Differences(rows: parts, names: names) } }
+                if !tastes.isEmpty { Block(tr("how they tasted")) { Differences(rows: tastes, names: names) } }
+                Text(tr("two brews can differ for reasons nobody wrote down. to learn what one change does, change only that.")).font(.footnote).foregroundStyle(.quiet)
             }
             .column(820).padding(.vertical, 8)
         }
-        .page().navigationTitle("compare").navigationBarTitleDisplayMode(.inline)
+        .page().navigationTitle(tr("compare")).navigationBarTitleDisplayMode(.inline)
         .task(id: ids) { await load() }
     }
 
     private var brews: [Brew] { data.map(\.brew) }
-    private var names: [String] { data.map { "brew \($0.number)" } }
+    private var names: [String] { data.map { tr("brew \($0.number)") } }
     private var options: [Comparison.Alignment] { brews.contains { $0.method.weighsBeverage } ? [.start, .firstDrip, .end] : [.start, .secondPour] + (brews.allSatisfy { $0.events.contains { $0.kind == .firstDrip } } ? [.firstDrip] : []) + [.end] }
-    private func words(_ a: Comparison.Alignment) -> String { switch a { case .start: "start"; case .firstDrip: "first drip"; case .secondPour: "second pour"; case .end: "end" } }
+    private func words(_ a: Comparison.Alignment) -> String { switch a { case .start: tr("start"); case .firstDrip: tr("first drip"); case .secondPour: tr("second pour"); case .end: tr("end") } }
     private var rows: [Comparison.Row] { Comparison.rows(brews) }
     private var results: [Comparison.Row] {
         var seen: [String] = []; for l in data { for m in l.analysis.metrics where !seen.contains(m.id) { seen.append(m.id) } }
         return seen.map { id in Comparison.Row(name: data.compactMap { $0.analysis[id]?.name }.first ?? id, values: data.map { l in l.analysis[id].map { BrewWords.metric($0, $0.value) } }) }
     }
     private var tastes: [Comparison.Row] {
-        var out = [Comparison.Row(name: "enjoyment", values: brews.map { $0.tasting?.enjoyment.map { Say.number($0) } })]
+        var out = [Comparison.Row(name: tr("enjoyment"), values: brews.map { $0.tasting?.enjoyment.map { Say.number($0) } })]
         out += Tasting.Quality.allCases.map { q in Comparison.Row(name: BrewWords.quality(q), values: brews.map { $0.tasting?[q].map { Say.number($0) } }) }
-        out.append(Comparison.Row(name: "words", values: brews.map { b in (b.tasting?.words).flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") } }))
+        out.append(Comparison.Row(name: tr("words"), values: brews.map { b in (b.tasting?.words).flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") } }))
         return out.filter { $0.values.contains { $0 != nil } }
     }
 
@@ -62,7 +62,7 @@ struct CompareScreen: View {
         let look = Self.looks[(l.number - 1) % 4]
         return HStack(spacing: 12) {
             Path { p in p.move(to: CGPoint(x: 0, y: 6)); p.addLine(to: CGPoint(x: 40, y: 6)) }.stroke(look.0, style: StrokeStyle(lineWidth: 3.5, lineCap: look.1.isEmpty ? .round : .butt, dash: look.1)).frame(width: 40, height: 12)
-            VStack(alignment: .leading) { Text("\(l.number). \(l.brew.title)").font(.serif(.headline)); Text("\(BrewWords.numbers(l.brew)), \(Say.day(l.brew.started))\(l.brew.simulated ? ", simulated" : "")").font(.subheadline).foregroundStyle(.quiet) }
+            VStack(alignment: .leading) { Text("\(l.number). \(l.brew.title)").font(.serif(.headline)); Text("\(BrewWords.numbers(l.brew)), \(Say.day(l.brew.started))\(l.brew.simulated ? tr(", simulated") : "")").font(.subheadline).foregroundStyle(.quiet) }
         }
         .accessibilityElement(children: .combine)
     }

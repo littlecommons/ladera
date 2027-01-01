@@ -6,8 +6,8 @@ enum BrewWords {
     static func numbers(_ b: Brew) -> String {
         [b.dose.map(Say.grams), (b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.finalWeight).map { "\(Say.weight($0)) g" }, b.duration > 0 ? Say.clock(b.shotTime ?? b.duration) : nil].compactMap { $0 }.joined(separator: " · ")
     }
-    static func quality(_ q: Tasting.Quality) -> String { q == .fruit ? "fruitiness" : q == .floral ? "florals" : q.rawValue }
-    static func nature(_ n: Metric.Nature) -> String { switch n { case .measured: "measured"; case .calculated: "calculated"; case .interpreted: "interpreted" } }
+    static func quality(_ q: Tasting.Quality) -> String { q == .fruit ? tr("fruitiness") : q == .floral ? tr("florals") : tr(choice: q.rawValue) }
+    static func nature(_ n: Metric.Nature) -> String { switch n { case .measured: tr("measured"); case .calculated: tr("calculated"); case .interpreted: tr("interpreted") } }
     static func metric(_ m: Metric, _ value: Double) -> String {
         switch m.unit { case "s": value >= 60 ? Say.clock(value) : "\(Say.number(value, 0)) s"; case "g/s", "bar": "\(Say.flow(value)) \(m.unit)"; case "": m.id == "ratio" ? "1:\(Say.number(value))" : Say.number(value); default: "\(Say.number(value)) \(m.unit)" }
     }
@@ -42,7 +42,7 @@ extension Library {
     /// The lines of a brew to follow, and what to call it. Nil when it's gone or nothing was measured.
     func followed(_ id: UUID?) async -> (lines: Followed, name: String)? {
         guard let b = brew(id), let r = await recording(b.id), let f = await Task.detached(operation: { Followed(b, r) }).value else { return nil }
-        return (f, "your \(b.simulated ? "simulated " : "")brew, \(Say.day(b.started))")
+        return (f, tr("your \(b.simulated ? tr("simulated ") : "")brew, \(Say.day(b.started))"))
     }
     /// Forty-eight points between 0 and 1, enough to recognise a brew by its shape.
     func outline(of brew: Brew) async -> [CGPoint] {
@@ -73,16 +73,16 @@ struct BrewRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(brew.title).font(.serif(.headline)).lineLimit(2)
                 Text(BrewWords.numbers(brew)).font(.subheadline.monospacedDigit())
-                if let r = brew.recipe { let c = brew.differences; Text(c.isEmpty ? r.name : "\(r.name), changed: \(c.prefix(3).map(\.short).joined(separator: ", "))\(c.count > 3 ? " and more" : "")").font(.footnote).lineLimit(2) }
+                if let r = brew.recipe { let c = brew.differences; Text(c.isEmpty ? r.name : tr("\(r.name), changed: \(c.prefix(3).map(\.short).joined(separator: ", "))\(c.count > 3 ? tr(" and more") : "")")).font(.footnote).lineLimit(2) }
                 HStack(spacing: 6) {
                     Text(Say.day(brew.started))
-                    if brew.simulated { Label("simulated", systemImage: "theatermasks") }
-                    if brew.favorite { Image(systemName: "star.fill").accessibilityLabel("favorite") }
+                    if brew.simulated { Label(tr("simulated"), systemImage: "theatermasks") }
+                    if brew.favorite { Image(systemName: "star.fill").accessibilityLabel(tr("favorite")) }
                 }
                 .font(.footnote).foregroundStyle(.quiet)
             }
             Spacer(minLength: 0)
-            if let e = brew.tasting?.enjoyment { Text(Say.number(e)).font(.serif(.title2)).accessibilityLabel("enjoyed \(Say.number(e)) of 10") }
+            if let e = brew.tasting?.enjoyment { Text(Say.number(e)).font(.serif(.title2)).accessibilityLabel(tr("enjoyed \(Say.number(e)) of 10")) }
         }
         .padding(.vertical, 9).contentShape(.rect).opacity(brew.isArchived ? 0.55 : 1)
         .overlay(alignment: .bottom) { Rectangle().fill(.hair).frame(height: 1) }
@@ -115,7 +115,7 @@ struct BrewsScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if isFiltering || !filter.isEmpty { FilterChips(filter: $filter, brews: library.parcel.brews, found: shown.count).padding(.top, 6) }
-                if shown.isEmpty { EmptyState(title: isLooking ? "nothing found" : "no brews yet", text: !filter.isEmpty ? "no brew fits all of this." : isLooking ? "try another word." : "each brew is kept here with its graph. you can try a simulated one without any coffee.") }
+                if shown.isEmpty { EmptyState(title: isLooking ? tr("nothing found") : tr("no brews yet"), text: !filter.isEmpty ? tr("no brew fits all of this.") : isLooking ? tr("try another word.") : tr("each brew is kept here with its graph. you can try a simulated one without any coffee.")) }
                 ForEach(months(shown), id: \.0) { month, brews in
                     Text(month).font(.serif(.title3)).padding(.top, 22).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                     ForEach(brews) { b in
@@ -127,28 +127,28 @@ struct BrewsScreen: View {
             }
             .column().padding(.vertical, 8)
         }
-        .page().navigationTitle("brews").searchable(text: $search, prompt: "coffee, brewer, recipe or taste")
+        .page().navigationTitle(tr("brews")).searchable(text: $search, prompt: tr("coffee, brewer, recipe or taste"))
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if !library.parcel.brews.isEmpty {
-                    Button("filter", systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") { withAnimation { if isFiltering { filter = BrewFilter() }; isFiltering.toggle() } }
-                        .accessibilityValue(filter.isEmpty ? "shows all" : "on")
+                    Button(tr("filter"), systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") { withAnimation { if isFiltering { filter = BrewFilter() }; isFiltering.toggle() } }
+                        .accessibilityValue(filter.isEmpty ? tr("shows all") : tr("on"))
                 }
             }
-            ToolbarItem(placement: .primaryAction) { if !library.parcel.brews.isEmpty { Button(chosen == nil ? "select" : "done") { withAnimation { chosen = chosen == nil ? [] : nil } } } }
+            ToolbarItem(placement: .primaryAction) { if !library.parcel.brews.isEmpty { Button(chosen == nil ? tr("select") : tr("done")) { withAnimation { chosen = chosen == nil ? [] : nil } } } }
         }
         .safeAreaInset(edge: .bottom) {
             if let ids = chosen, !ids.isEmpty {
                 HStack(spacing: 10) {
-                    Button("compare") { navigator.open(Place.compare(ids)); chosen = nil }.buttonStyle(ChipButton(isOn: true)).disabled(!(2...4).contains(ids.count)).opacity((2...4).contains(ids.count) ? 1 : 0.4)
-                    Button("share") { isSharing = true }.buttonStyle(ChipButton())
-                    Button("archive") { let items = picked; Task { for i in items { await library.archive(i) } }; chosen = nil }.buttonStyle(ChipButton())
-                    Button("delete", role: .destructive) { isDeleting = true }.buttonStyle(ChipButton())
+                    Button(tr("compare")) { navigator.open(Place.compare(ids)); chosen = nil }.buttonStyle(ChipButton(isOn: true)).disabled(!(2...4).contains(ids.count)).opacity((2...4).contains(ids.count) ? 1 : 0.4)
+                    Button(tr("share")) { isSharing = true }.buttonStyle(ChipButton())
+                    Button(tr("archive")) { let items = picked; Task { for i in items { await library.archive(i) } }; chosen = nil }.buttonStyle(ChipButton())
+                    Button(tr("delete"), role: .destructive) { isDeleting = true }.buttonStyle(ChipButton())
                 }
                 .padding(12).frame(maxWidth: .infinity).background(.paper)
             }
         }
-        .askToDelete(picked, title: picked.count > 1 ? "delete \(picked.count) brews?" : nil, isAsking: $isDeleting) { chosen = nil }
+        .askToDelete(picked, title: picked.count > 1 ? tr("delete \(picked.count) brews?") : nil, isAsking: $isDeleting) { chosen = nil }
         .sheet(isPresented: $isSharing) { ShareSheet(items: picked) }
     }
     private func toggle(_ id: UUID, _ ids: [UUID]) { chosen = ids.contains(id) ? ids.filter { $0 != id } : ids + [id] }
@@ -170,15 +170,15 @@ private struct FilterChips: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             FlowRow(spacing: 8) {
-                PickChip("kind", options: [(false, "pour-overs"), (true, "shots")], selection: $filter.isShot, icon: "chevron.down", none: "all kinds")
+                PickChip(tr("kind"), options: [(false, tr("pour-overs")), (true, tr("shots"))], selection: $filter.isShot, icon: "chevron.down", none: tr("all kinds"))
                 let coffees = BrewFilter.coffees(in: brews), grinders = BrewFilter.grinders(in: brews)
-                if !coffees.isEmpty { PickChip("coffee", options: coffees.map { ($0, $0.name) }, selection: $filter.coffee, icon: "chevron.down", none: "all coffees") }
-                if grinders.count > 1 || filter.grinder != nil { PickChip("grinder", options: grinders.map { ($0, $0.name) }, selection: $filter.grinder, icon: "chevron.down", none: "all grinders") }
-                Button("7 or more") { filter.liked = filter.liked == nil ? 7 : nil }.modifier(Chosen(isOn: filter.liked != nil)).accessibilityAddTraits(filter.liked != nil ? .isSelected : []).accessibilityLabel("enjoyed 7 or more")
-                Button("favorites") { filter.isFavorite.toggle() }.modifier(Chosen(isOn: filter.isFavorite)).accessibilityAddTraits(filter.isFavorite ? .isSelected : [])
+                if !coffees.isEmpty { PickChip(tr("coffee"), options: coffees.map { ($0, $0.name) }, selection: $filter.coffee, icon: "chevron.down", none: tr("all coffees")) }
+                if grinders.count > 1 || filter.grinder != nil { PickChip(tr("grinder"), options: grinders.map { ($0, $0.name) }, selection: $filter.grinder, icon: "chevron.down", none: tr("all grinders")) }
+                Button(tr("7 or more")) { filter.liked = filter.liked == nil ? 7 : nil }.modifier(Chosen(isOn: filter.liked != nil)).accessibilityAddTraits(filter.liked != nil ? .isSelected : []).accessibilityLabel(tr("enjoyed 7 or more"))
+                Button(tr("favorites")) { filter.isFavorite.toggle() }.modifier(Chosen(isOn: filter.isFavorite)).accessibilityAddTraits(filter.isFavorite ? .isSelected : [])
             }
             if !filter.isEmpty {
-                HStack { Text(found == 1 ? "one brew" : "\(found) brews").foregroundStyle(.quiet); Spacer(); Button("show all") { withAnimation { filter = BrewFilter() } }.frame(minHeight: 44) }.font(.subheadline)
+                HStack { Text(found == 1 ? tr("one brew") : tr("\(found) brews")).foregroundStyle(.quiet); Spacer(); Button(tr("show all")) { withAnimation { filter = BrewFilter() } }.frame(minHeight: 44) }.font(.subheadline)
             }
         }
     }
@@ -202,14 +202,14 @@ struct BrewPage: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if b.simulated { SimulatedTag() }
                         Text(b.title).font(.serif(.largeTitle)).accessibilityAddTraits(.isHeader)
-                        Text([b.recipe.map { "\($0.name)\($0.version > 1 ? ", version \($0.version)" : "")" }, Say.day(b.started)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.quiet)
-                        if let v = b.variation { if library.variation(v.id) != nil, let id = v.id { NavigationLink(value: RecipesScreen.Place.variation(id)) { Text("with the variation \(Text(v.name).underline())") }.buttonStyle(.plain) } else { Text("with the variation \(v.name)") } }
-                        if !b.differences.isEmpty { Text("changed from the recipe").font(.footnote).foregroundStyle(.quiet).padding(.top, 4); ChangeChips(changes: b.differences, most: 8) }
-                        else if b.recipe == nil { Text(["no recipe", b.targetRatio.map { "aimed for 1:\(Say.number($0))" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
-                        if let app = b.recordedIn { Text("brought over from \(app)").font(.subheadline).foregroundStyle(.quiet) }
-                        if b.isArchived { Label("archived", systemImage: "archivebox").font(.subheadline) }
+                        Text([b.recipe.map { "\($0.name)\($0.version > 1 ? tr(", version \($0.version)") : "")" }, Say.day(b.started)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.quiet)
+                        if let v = b.variation { if library.variation(v.id) != nil, let id = v.id { NavigationLink(value: RecipesScreen.Place.variation(id)) { Text(tr("with the variation \(Text(v.name).underline())")) }.buttonStyle(.plain) } else { Text(tr("with the variation \(v.name)")) } }
+                        if !b.differences.isEmpty { Text(tr("changed from the recipe")).font(.footnote).foregroundStyle(.quiet).padding(.top, 4); ChangeChips(changes: b.differences, most: 8) }
+                        else if b.recipe == nil { Text([tr("no recipe"), b.targetRatio.map { tr("aimed for 1:\(Say.number($0))") }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
+                        if let app = b.recordedIn { Text(tr("brought over from \(app)")).font(.subheadline).foregroundStyle(.quiet) }
+                        if b.isArchived { Label(tr("archived"), systemImage: "archivebox").font(.subheadline) }
                     }
-                    VStack(alignment: .leading, spacing: 0) { WeightRepair(brew: b) { new in Task { await library.save(new, saying: "the weight was corrected") } }
+                    VStack(alignment: .leading, spacing: 0) { WeightRepair(brew: b) { new in Task { await library.save(new, saying: tr("the weight was corrected")) } }
                     BrewResults(brew: b, correct: { correcting = true }, time: { timing = true }, follow: { var p = BrewPlan(again: b, in: library); p.following = b.id; navigator.brew(p) }) {
                         tasting(b)
                         NextSteps(brew: b, compare: { navigator.open(BrewsScreen.Place.compare([$0, b.id])) }) { navigator.brew($0) }
@@ -218,12 +218,12 @@ struct BrewPage: View {
                     LaterWater(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } }))
                     if !b.method.weighsBeverage, b.beverage == nil, b.recordedIn == nil { CupButton(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } })) }
                     if !b.pictures.isEmpty { PictureStrip(pictures: b.pictures) }
-                    if let n = b.notes { Block("notes") { Text(n) } }
+                    if let n = b.notes { Block(tr("notes")) { Text(n) } }
                     WhatHappened(brew: b) { id, words in var x = b; x.rename(id, words); let y = x; Task { await library.save(y) } }
                     setup(b)
                     FlowRow(spacing: 10) {
-                        if b.recipe != nil, library.recipe(b.recipe?.id) == nil { Button("save its recipe") { var r = b.recipe!; r.archived = nil; Task { await library.save(r, saying: "the recipe is back in your list") } } }
-                        Button("replay") { var p = BrewPlan(again: b, in: library); p.recipe = b.recipe; p.variation = nil; p.amount = nil; p.kind = b.brewKind; p.source = .replay(b.id); navigator.brew(p) }
+                        if b.recipe != nil, library.recipe(b.recipe?.id) == nil { Button(tr("save its recipe")) { var r = b.recipe!; r.archived = nil; Task { await library.save(r, saying: tr("the recipe is back in your list")) } } }
+                        Button(tr("replay")) { var p = BrewPlan(again: b, in: library); p.recipe = b.recipe; p.variation = nil; p.amount = nil; p.kind = b.brewKind; p.source = .replay(b.id); navigator.brew(p) }
                     }
                     .buttonStyle(ChipButton())
                 }
@@ -232,25 +232,25 @@ struct BrewPage: View {
             .page().navigationBarTitleDisplayMode(.inline)
             .itemMenu(b, isRow: false) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button(b.favorite ? "not a favorite" : "favorite", systemImage: b.favorite ? "star.fill" : "star") { var x = b; x.favorite.toggle(); Task { await library.save(x) } } }
-                ToolbarItem(placement: .topBarTrailing) { Button("edit", systemImage: "square.and.pencil") { editing = true } }
+                ToolbarItem(placement: .topBarTrailing) { Button(b.favorite ? tr("not a favorite") : tr("favorite"), systemImage: b.favorite ? "star.fill" : "star") { var x = b; x.favorite.toggle(); Task { await library.save(x) } } }
+                ToolbarItem(placement: .topBarTrailing) { Button(tr("edit"), systemImage: "square.and.pencil") { editing = true } }
             }
             .sheet(isPresented: $editing) { BrewEditor(brew: b) }
             .task(id: navigator.tasting) { if navigator.tasting == id { navigator.tasting = nil; editing = true } }
             .sheet(isPresented: $correcting) { PourCorrection(brew: b) }
-            .sheet(isPresented: $timing) { TimesCorrection(brew: b) { new in Task { await library.save(new, saying: "the beginning and end were changed") } } }
-        } else { EmptyState(title: "this brew is gone", text: "").column().page() }
+            .sheet(isPresented: $timing) { TimesCorrection(brew: b) { new in Task { await library.save(new, saying: tr("the beginning and end were changed")) } } }
+        } else { EmptyState(title: tr("this brew is gone"), text: "").column().page() }
     }
 
     @ViewBuilder private func tasting(_ b: Brew) -> some View {
-        if let t = b.tasting, !t.isEmpty { Block("how it tasted") { TastingSummary(tasting: t) } }
-        else if b.recordedIn != nil { Button("write down how it tasted") { editing = true }.buttonStyle(ChipButton()) }
-        else { Button("write down how it tasted") { editing = true }.buttonStyle(BigButton()) }
+        if let t = b.tasting, !t.isEmpty { Block(tr("how it tasted")) { TastingSummary(tasting: t) } }
+        else if b.recordedIn != nil { Button(tr("write down how it tasted")) { editing = true }.buttonStyle(ChipButton()) }
+        else { Button(tr("write down how it tasted")) { editing = true }.buttonStyle(BigButton()) }
     }
 
     private func setup(_ b: Brew) -> some View {
-        Block("made with") {
-            FactSheet(Comparison.rows([b]).map { ($0.name, $0.values[0]) } + [("beans", b.coffee?.fromFrozen == true ? "straight from frozen" : nil)] + b.devices.map { ($0.name, $0.firmware.map { "version \($0)" } ?? "used") })
+        Block(tr("made with")) {
+            FactSheet(Comparison.rows([b]).map { ($0.name, $0.values[0]) } + [(tr("beans"), b.coffee?.fromFrozen == true ? tr("straight from frozen") : nil)] + b.devices.map { ($0.name, $0.firmware.map { tr("version \($0)") } ?? tr("used")) })
         }
     }
 }
@@ -289,18 +289,18 @@ struct BrewResults<Middle: View>: View {
         VStack(alignment: .leading, spacing: 28) {
             if let result, result.hasReadings {
                 VStack(alignment: .leading, spacing: 14) { BrewGraph(trace: result.trace, height: 210); FlowRow(spacing: 10) {
-                    if let follow { Button("follow this one", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", action: follow).accessibilityHint("starts a new brew with this line behind its graph") }
-                    if let time { Button("move the beginning or end", systemImage: "arrow.left.and.right", action: time) }
+                    if let follow { Button(tr("follow this one"), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", action: follow).accessibilityHint(tr("starts a new brew with this line behind its graph")) }
+                    if let time { Button(tr("move the beginning or end"), systemImage: "arrow.left.and.right", action: time) }
                 }.buttonStyle(ChipButton(rest: Theme.block)) }
             }
-            else if isReady { Text(brew.recordedIn.map { "there's no graph, because the file from \($0) didn't hold one. its whole folder may, and bringing that in adds it here." } ?? "there's no graph, because no scale or sensor was measuring.").foregroundStyle(.quiet) }
+            else if isReady { Text(brew.recordedIn.map { tr("there's no graph, because the file from \($0) didn't hold one. its whole folder may, and bringing that in adds it here.") } ?? tr("there's no graph, because no scale or sensor was measuring.")).foregroundStyle(.quiet) }
             else { Color.clear.frame(height: 210) }
             middle
             if let a = result?.analysis {
-                Block("numbers") { numbers(a.metrics) }
-                if !a.stages.isEmpty { Block("stages") { VStack(spacing: 8) { ForEach(a.stages) { stage($0) } } } }
+                Block(tr("numbers")) { numbers(a.metrics) }
+                if !a.stages.isEmpty { Block(tr("stages")) { VStack(spacing: 8) { ForEach(a.stages) { stage($0) } } } }
                 if !a.pours.isEmpty {
-                    Block("pours") { VStack(spacing: 8) { ForEach(Array(a.pours.enumerated()), id: \.element.id) { pour($0 + 1, $1, of: a.pours.last?.total ?? 1) } } } trailing: { if let correct { Button("fix", action: correct).frame(minHeight: 44) } }
+                    Block(tr("pours")) { VStack(spacing: 8) { ForEach(Array(a.pours.enumerated()), id: \.element.id) { pour($0 + 1, $1, of: a.pours.last?.total ?? 1) } } } trailing: { if let correct { Button(tr("fix"), action: correct).frame(minHeight: 44) } }
                 }
             }
         }
@@ -330,14 +330,14 @@ struct BrewResults<Middle: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.name).font(.footnote).foregroundStyle(.quiet)
                 Text(BrewWords.metric(m, m.value)).font(.serif(.title3))
-                if let p = planned(m) { Text("planned \(p)").font(.footnote).foregroundStyle(.quiet) }
+                if let p = planned(m) { Text(tr("planned \(p)")).font(.footnote).foregroundStyle(.quiet) }
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityHint("says how it's known")
+        .buttonStyle(.plain).accessibilityHint(tr("says how it's known"))
     }
     private func planned(_ m: Metric) -> String? {
-        if m.id == "shotTime" || m.id == "time" && m.planned != nil, let t = brew.recipe?.time { if t.high < 60 { return t.low == t.high ? "\(Say.number(t.low, 0)) s" : "\(Say.number(t.low, 0)) to \(Say.number(t.high, 0)) s" }; return t.low == t.high ? Say.clock(t.low) : "\(Say.clock(t.low)) to \(Say.clock(t.high))" }
+        if m.id == "shotTime" || m.id == "time" && m.planned != nil, let t = brew.recipe?.time { if t.high < 60 { return t.low == t.high ? "\(Say.number(t.low, 0)) s" : tr("\(Say.number(t.low, 0)) to \(Say.number(t.high, 0)) s") }; return t.low == t.high ? Say.clock(t.low) : tr("\(Say.clock(t.low)) to \(Say.clock(t.high))") }
         return m.planned.map { BrewWords.metric(m, $0) }
     }
     private func pour(_ n: Int, _ p: PourMeasure, of all: Double) -> some View {
@@ -345,10 +345,10 @@ struct BrewResults<Middle: View>: View {
             // What was there before, and this pour on top of it.
             ZStack(alignment: .bottom) { Theme.paper; Theme.water.frame(height: 56 * min(max(p.total / max(all, 1), 0), 1)); Theme.soft.frame(height: 56 * min(max((p.total - p.added) / max(all, 1), 0), 1)) }.frame(width: 40, height: 56).clipShape(.rect(cornerRadii: .init(topLeading: 4, bottomLeading: 12, bottomTrailing: 12, topTrailing: 4))).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) { Text("\(n). \(Say.clock(p.from - brew.from)) to \(Say.clock(p.to - brew.from))").font(.headline.monospacedDigit()); Spacer(); Text("to \(Say.weight(p.total)) g").font(.serif(.title3)) }
-            Text("\(Say.weight(p.added)) g in \(Say.number(p.duration, 0)) s at \(Say.flow(p.averageFlow)) g/s, highest \(Say.flow(p.peakFlow))" + (p.flowVariation.map { ", varied by \(Say.flow($0))" } ?? "")).font(.subheadline).foregroundStyle(.quiet)
-            if let s = p.pause { Text("\(Say.number(s, 0)) s after the pour before it ended").font(.subheadline).foregroundStyle(.quiet) }
-            if let t = p.plannedTotal { Text("the recipe asked for \(Say.number(t)) g" + (p.plannedStart.map { " from \(Say.clock($0))" } ?? "") + (p.plannedFlow.map { " at \(Say.flow($0)) g/s" } ?? "") + ": " + off(p.total - t, "g", "more", "less") + (p.plannedStart.map { ", " + off(p.from - brew.from - $0, "s", "late", "early") } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
+            HStack(alignment: .firstTextBaseline) { Text(tr("\(n). \(Say.clock(p.from - brew.from)) to \(Say.clock(p.to - brew.from))")).font(.headline.monospacedDigit()); Spacer(); Text(tr("to \(Say.weight(p.total)) g")).font(.serif(.title3)) }
+            Text(tr("\(Say.weight(p.added)) g in \(Say.number(p.duration, 0)) s at \(Say.flow(p.averageFlow)) g/s, highest \(Say.flow(p.peakFlow))") + (p.flowVariation.map { tr(", varied by \(Say.flow($0))") } ?? "")).font(.subheadline).foregroundStyle(.quiet)
+            if let s = p.pause { Text(tr("\(Say.number(s, 0)) s after the pour before it ended")).font(.subheadline).foregroundStyle(.quiet) }
+            if let t = p.plannedTotal { Text(tr("the recipe asked for \(Say.number(t)) g") + (p.plannedStart.map { tr(" from \(Say.clock($0))") } ?? "") + (p.plannedFlow.map { tr(" at \(Say.flow($0)) g/s") } ?? "") + ": " + off(p.total - t, "g", tr("more"), tr("less")) + (p.plannedStart.map { ", " + off(p.from - brew.from - $0, "s", tr("late"), tr("early")) } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
         }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).block()
@@ -358,16 +358,16 @@ struct BrewResults<Middle: View>: View {
 
 private extension BrewResults {
     /// How far from the plan, in words.
-    func off(_ d: Double, _ unit: String, _ over: String, _ under: String) -> String { abs(d) < 0.5 ? (unit == "g" ? "right on it" : "on time") : "\(Say.number(abs(d), 0)) \(unit) \(d > 0 ? over : under)" }
+    func off(_ d: Double, _ unit: String, _ over: String, _ under: String) -> String { abs(d) < 0.5 ? (unit == "g" ? tr("right on it") : tr("on time")) : "\(Say.number(abs(d), 0)) \(unit) \(d > 0 ? over : under)" }
 
     func stage(_ s: StageMeasure) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) { Text("\(s.id + 1). \(s.name ?? "stage")").font(.headline); Spacer(); Text("\(Say.number(s.duration, 0)) s").font(.serif(.title3)) }
-            Text(["\(Say.clock(s.from - brew.from)) to \(Say.clock(s.to - brew.from))", s.averagePressure.map { "\(Say.flow($0)) bar on average" }, s.highestPressure.map { "highest \(Say.flow($0))" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet)
-            if let g = s.gained, let f = s.averageFlow { Text("\(Say.number(g)) g into the cup at \(Say.flow(f)) g/s" + (s.total.map { ", \(Say.number($0)) g in all" } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
+            HStack(alignment: .firstTextBaseline) { Text("\(s.id + 1). \(s.name ?? tr("stage"))").font(.headline); Spacer(); Text("\(Say.number(s.duration, 0)) s").font(.serif(.title3)) }
+            Text([tr("\(Say.clock(s.from - brew.from)) to \(Say.clock(s.to - brew.from))"), s.averagePressure.map { tr("\(Say.flow($0)) bar on average") }, s.highestPressure.map { tr("highest \(Say.flow($0))") }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet)
+            if let g = s.gained, let f = s.averageFlow { Text(tr("\(Say.number(g)) g into the cup at \(Say.flow(f)) g/s") + (s.total.map { tr(", \(Say.number($0)) g in all") } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
             if let why = s.why { Text(why).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
             let off = [s.pressureError.map { "\(Say.flow($0)) bar" }, s.flowError.map { "\(Say.flow($0)) g/s" }].compactMap { $0 }
-            if !off.isEmpty { Text("on average \(off.joined(separator: " and ")) from the target").font(.subheadline).foregroundStyle(.quiet) }
+            if !off.isEmpty { Text(tr("on average \(off.joined(separator: tr(" and "))) from the target")).font(.subheadline).foregroundStyle(.quiet) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).block()
         .accessibilityElement(children: .combine)
@@ -387,15 +387,15 @@ struct PourCorrection: View {
                 VStack(alignment: .leading, spacing: 24) {
                     if let recording { var b = brew; let _ = b.pours = pours; BrewGraph(trace: Trace(brew: b, recording: recording), height: 170) }
                     ForEach($pours) { $p in
-                        Block("pour \((pours.firstIndex { $0.id == p.id } ?? 0) + 1)") { DialRow { isLarge in NumberDial(name: "from", unit: "s", value: known($p.from), step: 0.5, tone: .water, isWide: isLarge); NumberDial(name: "to", unit: "s", value: known($p.to), step: 0.5, tone: .water, isWide: isLarge) } } trailing: { Button("remove") { let id = p.id; withAnimation { pours.removeAll { $0.id == id } } }.frame(minHeight: 44) }
+                        Block(tr("pour \((pours.firstIndex { $0.id == p.id } ?? 0) + 1)")) { DialRow { isLarge in NumberDial(name: tr("from"), unit: "s", value: known($p.from), step: 0.5, tone: .water, isWide: isLarge); NumberDial(name: tr("to"), unit: "s", value: known($p.to), step: 0.5, tone: .water, isWide: isLarge) } } trailing: { Button(tr("remove")) { let id = p.id; withAnimation { pours.removeAll { $0.id == id } } }.frame(minHeight: 44) }
                     }
-                    FlowRow { Button("add a pour") { let last = pours.map(\.to).max() ?? 0; pours.append(Pour(from: last + 5, to: last + 10)) }; Button("find them again") { find() } }.buttonStyle(ChipButton())
-                    Text("this changes how the brew is read. the readings stay as they were.").font(.footnote).foregroundStyle(.quiet)
+                    FlowRow { Button(tr("add a pour")) { let last = pours.map(\.to).max() ?? 0; pours.append(Pour(from: last + 5, to: last + 10)) }; Button(tr("find them again")) { find() } }.buttonStyle(ChipButton())
+                    Text(tr("this changes how the brew is read. the readings stay as they were.")).font(.footnote).foregroundStyle(.quiet)
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle("correct pours").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("save") { var b = brew; b.pours = pours.sorted { $0.from < $1.from }; Task { await library.save(b, saying: "the pours were corrected"); dismiss() } }.disabled(pours.contains { $0.to <= $0.from }) } }
+            .page().navigationTitle(tr("correct pours")).navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("cancel")) { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button(tr("save")) { var b = brew; b.pours = pours.sorted { $0.from < $1.from }; Task { await library.save(b, saying: tr("the pours were corrected")); dismiss() } }.disabled(pours.contains { $0.to <= $0.from }) } }
             .task { recording = await library.recording(brew.id); if let p = brew.pours { pours = p } else { find() } }
         }
         .tint(.ink)

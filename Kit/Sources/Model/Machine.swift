@@ -39,7 +39,7 @@ public extension PuckThing {
     /// "58 to 49 mm". Nil when nobody said, or when its name says it already.
     var sizeWords: String? {
         let all = [diameter, innerDiameter].compactMap { $0 }.map { Words.number($0) }
-        return all.isEmpty || all.allSatisfy(name.contains) ? nil : all.joined(separator: " to ") + " mm"
+        return all.isEmpty || all.allSatisfy(name.contains) ? nil : all.joined(separator: tr(" to ")) + " mm"
     }
 }
 extension Accessory: PuckThing {}
@@ -54,7 +54,7 @@ public extension Setup {
             let all = accessories.filter { $0.part == p }.map { u in u.words + (u.sizeWords.map { ", \($0)" } ?? "") }
             return all.isEmpty ? nil : all.joined(separator: ", ")
         }
-        return [("basket", words(.basket)), ("under the coffee", words(.under)), ("on top of the coffee", words(.top)), ("also used", words(nil))]
+        return [(tr("basket"), words(.basket)), (tr("under the coffee"), words(.under)), (tr("on top of the coffee"), words(.top)), (tr("also used"), words(nil))]
     }
     /// Puts something in its place. There is only one basket.
     mutating func put(_ a: Accessory, _ p: PuckPart) {
@@ -66,7 +66,7 @@ public extension Setup {
     /// Why this much coffee doesn't suit the basket.
     func doubt(dose: Double?) -> String? {
         guard let dose, let b = basket, let fits = b.doses, !fits.contains(dose) else { return nil }
-        return "\(Words.number(dose)) g is \(dose > fits.high ? "more" : "less") than \(b.name) is made for, \(Words.number(fits.low)) to \(Words.number(fits.high)) g"
+        return tr("\(Words.number(dose)) g is \(dose > fits.high ? tr("more") : tr("less")) than \(b.name) is made for, \(Words.number(fits.low)) to \(Words.number(fits.high)) g")
     }
 }
 
@@ -133,28 +133,28 @@ public extension Recipe {
         let isShot = method.weighsBeverage, levels = isShot ? machine?.heatLevels ?? [] : []
         // Somebody's own words about a step of heat only need the number beside them.
         let own = notes.firstIndex { n in levels.contains { n.localizedStandardContains($0.name) } }
-        if let own, let l = levels.last(where: { notes[own].localizedStandardContains($0.name) }) { out.append(ReadyLine(.heat, notes.remove(at: own), "about \(Words.number(l.celsius)) °C")) }
+        if let own, let l = levels.last(where: { notes[own].localizedStandardContains($0.name) }) { out.append(ReadyLine(.heat, notes.remove(at: own), tr("about \(Words.number(l.celsius)) °C"))) }
         else if isShot, let machine {
-            if let l = levels.first(where: { $0.name == now.heatLevel }) { out.append(ReadyLine(.heat, "heat it to \(l.name)", "about \(Words.number(l.celsius)) °C")) }
-            else if !levels.isEmpty { if let wants, let l = Self.nearest(levels, to: wants) { out.append(ReadyLine(.heat, "heat it to \(l.name)", "about \(Words.number(l.celsius)) °C" + (l.celsius == wants ? "" : ", its nearest to \(Words.number(wants)) °C"))) } }
+            if let l = levels.first(where: { $0.name == now.heatLevel }) { out.append(ReadyLine(.heat, tr("heat it to \(l.name)"), tr("about \(Words.number(l.celsius)) °C"))) }
+            else if !levels.isEmpty { if let wants, let l = Self.nearest(levels, to: wants) { out.append(ReadyLine(.heat, tr("heat it to \(l.name)"), tr("about \(Words.number(l.celsius)) °C") + (l.celsius == wants ? "" : tr(", its nearest to \(Words.number(wants)) °C")))) } }
             else if let wants, !machine.takesKettle {
                 if let a = machine.abilities {
                     if a.setsTemperature {
                         let to = a.temperature.map { min(max(wants, $0.low), $0.high) } ?? wants
-                        out.append(ReadyLine(.heat, "set it to \(Words.number(to)) °C", to == wants ? nil : "its nearest to \(Words.number(wants)) °C"))
+                        out.append(ReadyLine(.heat, tr("set it to \(Words.number(to)) °C"), to == wants ? nil : tr("its nearest to \(Words.number(wants)) °C")))
                     }
-                } else { out.append(ReadyLine(.heat, "set it to \(Words.number(wants)) °C", "if this machine can be set")) }
+                } else { out.append(ReadyLine(.heat, tr("set it to \(Words.number(wants)) °C"), tr("if this machine can be set"))) }
             }
         }
-        if isShot, let machine, machine.takesKettle, let wants { out.append(ReadyLine(.kettle, "water from the kettle at \(Words.number(wants)) °C")) }
+        if isShot, let machine, machine.takesKettle, let wants { out.append(ReadyLine(.kettle, tr("water from the kettle at \(Words.number(wants)) °C"))) }
         out += notes.map { ReadyLine(.note, $0) }
         if isShot {
             if let b = now.basket {
-                let misfit = machine.flatMap { now.tooWide(for: $0) == nil ? nil : $0.basketSize }.map { "may not go in, this machine takes \(Words.number($0)) mm" }
+                let misfit = machine.flatMap { now.tooWide(for: $0) == nil ? nil : $0.basketSize }.map { tr("may not go in, this machine takes \(Words.number($0)) mm") }
                 out.append(ReadyLine(.basket, b.name, [b.sizeWords, misfit].compactMap { $0 }.joined(separator: ", ").nonEmptyLine))
             }
-            out += now.parts(.under).map { ReadyLine(.under, $0.name, "under the coffee" + ($0.sizeWords.map { ", \($0)" } ?? "")) }
-            out += now.parts(.top).map { ReadyLine(.top, $0.name, "on top of the coffee" + ($0.sizeWords.map { ", \($0)" } ?? "")) }
+            out += now.parts(.under).map { ReadyLine(.under, $0.name, tr("under the coffee") + ($0.sizeWords.map { ", \($0)" } ?? "")) }
+            out += now.parts(.top).map { ReadyLine(.top, $0.name, tr("on top of the coffee") + ($0.sizeWords.map { ", \($0)" } ?? "")) }
         }
         return out
     }
@@ -184,22 +184,22 @@ public extension Recipe {
     func differences(on machine: Brewer, with now: Setup, made: Brewer?) -> [MachineDifference] {
         guard method.weighsBeverage else { return [] }
         var out: [MachineDifference] = []
-        if let b = now.tooWide(for: machine), let own = machine.basketSize { out.append(.init(.known, "the \(b.name) doesn't go in. this machine takes \(Words.number(own)) mm")) }
+        if let b = now.tooWide(for: machine), let own = machine.basketSize { out.append(.init(.known, tr("the \(b.name) doesn't go in. this machine takes \(Words.number(own)) mm"))) }
         let now = now.fitted(to: machine)
         if let b = beds(on: machine, with: now, made: made) {
-            out.append(.init(.known, "the coffee is \(Words.number(b.now)) mm wide here, not \(Words.number(b.was)) mm"))
+            out.append(.init(.known, tr("the coffee is \(Words.number(b.now)) mm wide here, not \(Words.number(b.was)) mm")))
             let deep = (b.was / b.now) * (b.was / b.now)
-            out.append(.init(.calculated, "the same coffee lies about \(Words.number(abs(1 - deep) * 100, 0))% \(deep < 1 ? "less deep" : "deeper")"))
-            out.append(.init(.guess, "so the grind and the flow won't carry over exactly. it probably wants a \(deep < 1 ? "finer" : "coarser") grind"))
+            out.append(.init(.calculated, tr("the same coffee lies about \(Words.number(abs(1 - deep) * 100, 0))% \(deep < 1 ? tr("less deep") : tr("deeper"))")))
+            out.append(.init(.guess, tr("so the grind and the flow won't carry over exactly. it probably wants a \(deep < 1 ? tr("finer") : tr("coarser")) grind")))
         }
         for p in PuckPart.allCases where p != .basket || beds(on: machine, with: now, made: made) == nil {
             for u in setup.parts(p) where !now.parts(p).contains(where: { $0.id != nil && $0.id == u.id || $0.name == u.name }) && (p != .basket || now.basket == nil) {
-                out.append(.init(.known, "it was made with \(u.name)" + (p == .under ? " under the coffee" : p == .top ? " on top" : "")))
+                out.append(.init(.known, tr("it was made with \(u.name)") + (p == .under ? tr(" under the coffee") : p == .top ? tr(" on top") : "")))
             }
         }
         if !machine.isSame(as: madeOn) {
-            if let t = temperature, let a = machine.abilities, !a.setsTemperature, !machine.takesKettle { out.append(.init(.known, "it wants \(Words.number(t)) °C, and this machine has no temperature to set")) }
-            if steps.contains(where: { $0.pressure != nil }), let a = machine.abilities, !a.hasGauge, !a.takesSensor, a.setsPressure { out.append(.init(.known, "nothing on this machine shows the pressure")) }
+            if let t = temperature, let a = machine.abilities, !a.setsTemperature, !machine.takesKettle { out.append(.init(.known, tr("it wants \(Words.number(t)) °C, and this machine has no temperature to set"))) }
+            if steps.contains(where: { $0.pressure != nil }), let a = machine.abilities, !a.hasGauge, !a.takesSensor, a.setsPressure { out.append(.init(.known, tr("nothing on this machine shows the pressure"))) }
         }
         return out + machine.misfits(self).map { .init(.known, $0) }
     }
@@ -214,7 +214,7 @@ public extension Recipe {
         var now = now.fitted(to: machine)
         // Said out loud, because a variation that leaves the basket out would keep the recipe's.
         if setup.basket != nil, now.basket == nil {
-            var own = UsedAccessory(name: machine.basketSize.map { "\(Words.number($0)) mm basket" } ?? "its own basket", use: .basket); own.diameter = machine.basketSize
+            var own = UsedAccessory(name: machine.basketSize.map { tr("\(Words.number($0)) mm basket") } ?? tr("its own basket"), use: .basket); own.diameter = machine.basketSize
             now.accessories.insert(own, at: 0)
         }
         let beds = beds(on: machine, with: now, made: made)
@@ -222,23 +222,23 @@ public extension Recipe {
         let bed = now.basket?.bed ?? machine.basketSize, wide = now.basket?.diameter ?? bed
         r.setup.accessories = now.accessories.map { u in
             guard let p = u.part, p != .basket, let d = u.diameter, let bed, abs(d - bed) > 1.5, wide.map({ abs(d - $0) > 1.5 }) ?? true else { return u }
-            var n = UsedAccessory(name: u.use == .paperFilter ? "paper filter" : "puck screen", use: u.use); n.place = u.place; n.diameter = bed
-            lines.append(.init(.known, "the \(u.name) doesn't fit. it takes one of \(Words.number(bed)) mm"))
+            var n = UsedAccessory(name: u.use == .paperFilter ? tr("paper filter") : tr("puck screen"), use: u.use); n.place = u.place; n.diameter = bed
+            lines.append(.init(.known, tr("the \(u.name) doesn't fit. it takes one of \(Words.number(bed)) mm")))
             return n
         }
         // The coffee, with the cup at the same ratio.
         var dose = r.dose
         if keepsDepth, let beds { dose = tenth(dose * (beds.now / beds.was) * (beds.now / beds.was)) }
-        if let fits = now.basket?.doses, !fits.contains(dose) { dose = min(max(dose, fits.low), fits.high); lines.append(.init(.known, "\(g(dose)) of coffee, because the basket takes \(Words.number(fits.low)) to \(g(fits.high))")) }
-        else if dose != r.dose { lines.append(.init(.calculated, "\(g(dose)) of coffee instead of \(g(r.dose)), so it lies as deep")) }
+        if let fits = now.basket?.doses, !fits.contains(dose) { dose = min(max(dose, fits.low), fits.high); lines.append(.init(.known, tr("\(g(dose)) of coffee, because the basket takes \(Words.number(fits.low)) to \(g(fits.high))"))) }
+        else if dose != r.dose { lines.append(.init(.calculated, tr("\(g(dose)) of coffee instead of \(g(r.dose)), so it lies as deep"))) }
         if let cup = r.yield, cup > 0 {
             var out = tenth(cup * dose / r.dose)
-            if let most = machine.abilities?.most, out > most { let part = most / out; out = most; dose = tenth(dose * part); lines.append(.init(.known, "\(g(out)) in the cup from \(g(dose)), because it makes \(Words.number(most)) ml at most")) }
-            else if out != cup { lines.append(.init(.calculated, "\(g(out)) in the cup instead of \(g(cup)), the same ratio")) }
+            if let most = machine.abilities?.most, out > most { let part = most / out; out = most; dose = tenth(dose * part); lines.append(.init(.known, tr("\(g(out)) in the cup from \(g(dose)), because it makes \(Words.number(most)) ml at most"))) }
+            else if out != cup { lines.append(.init(.calculated, tr("\(g(out)) in the cup instead of \(g(cup)), the same ratio"))) }
             r = r.scaled(to: out)
         }
         r.dose = dose
-        if dose > self.dose, now.basket?.doses == nil { lines.append(.init(.guess, "check that \(g(dose)) fits in its basket")) }
+        if dose > self.dose, now.basket?.doses == nil { lines.append(.init(.guess, tr("check that \(g(dose)) fits in its basket"))) }
         if let a = machine.abilities {
             let bars = r.steps.compactMap(\.pressure).flatMap(\.points).map(\.value).max()
             if a.setsPressure, let high = a.pressure?.high, let bars, bars > high {
@@ -249,19 +249,19 @@ public extension Recipe {
                     s.until = old.until.map { $0.when.needsPressure ? Ending($0.when, $0.value.map { min($0, high) }) : $0 }
                     return s
                 }
-                lines.append(.init(.known, "no more than \(Words.number(high)) bar, the most it goes to"))
+                lines.append(.init(.known, tr("no more than \(Words.number(high)) bar, the most it goes to")))
             } else if !a.setsPressure, bars != nil {
                 for i in r.steps.indices {
                     r.steps[i].pressure = nil
                     if r.steps[i].until.contains(where: { $0.when.needsPressure }) { let rest = r.steps[i].endings.filter { !$0.when.needsPressure }; r.steps[i].end(when: rest); continue }
                     if r.steps[i].advance == .pressure { r.steps[i].duration = r.steps[i].target == nil ? r.steps[i].limit : r.steps[i].duration; r.steps[i].advance = nil; r.steps[i].advancePressure = nil; r.steps[i].longest = nil }
                 }
-                lines.append(.init(.known, "no pressure to follow, because this machine can't set it"))
+                lines.append(.init(.known, tr("no pressure to follow, because this machine can't set it")))
             }
-            if a.setsTemperature, !machine.takesKettle, let t = r.temperature, let range = a.temperature, !range.contains(t) { let to = min(max(t, range.low), range.high); r.temperature = to; lines.append(.init(.known, "\(Words.number(to)) °C, its nearest to \(Words.number(t)) °C")) }
+            if a.setsTemperature, !machine.takesKettle, let t = r.temperature, let range = a.temperature, !range.contains(t) { let to = min(max(t, range.low), range.high); r.temperature = to; lines.append(.init(.known, tr("\(Words.number(to)) °C, its nearest to \(Words.number(t)) °C"))) }
         }
-        if let beds, !keepsDepth || abs(dose / self.dose - (beds.now / beds.was) * (beds.now / beds.was)) > 0.05 { lines.append(.init(.guess, "the grind stays as it was for now. it probably wants to be \(beds.now > beds.was ? "finer" : "coarser")")) }
-        else { lines.append(.init(.guess, "the grind stays as it was. try it, and change it by taste")) }
+        if let beds, !keepsDepth || abs(dose / self.dose - (beds.now / beds.was) * (beds.now / beds.was)) > 0.05 { lines.append(.init(.guess, tr("the grind stays as it was for now. it probably wants to be \(beds.now > beds.was ? tr("finer") : tr("coarser"))"))) }
+        else { lines.append(.init(.guess, tr("the grind stays as it was. try it, and change it by taste"))) }
         r.keepNotes(on: madeOn)
         return (r, lines)
     }

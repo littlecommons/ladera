@@ -1,3 +1,4 @@
+import Model
 import Exchange
 import Foundation
 
@@ -47,18 +48,18 @@ public enum AssistantProblem: Error, Equatable, Sendable {
     case other(Int, String)
     public var words: String {
         switch self {
-        case .address: "the address has to start with https://"
-        case .key: "the key wasn't accepted"
-        case .noCredit: "the provider says there's no credit left"
-        case .model: "the provider doesn't know that model"
-        case .workspaceMissing: "this key works in several workspaces. add the ID of the one to use"
+        case .address: tr("the address has to start with https://")
+        case .key: tr("the key wasn't accepted")
+        case .noCredit: tr("the provider says there's no credit left")
+        case .model: tr("the provider doesn't know that model")
+        case .workspaceMissing: tr("this key works in several workspaces. add the ID of the one to use")
         case .workspaceInvalid: "that isn't a workspace ID. it starts with wrkspc_"
-        case .workspaceUnknown: "this key can't use that workspace. check the ID"
-        case .tooLarge: "that was too much to send. leave something out"
-        case .busy: "the provider is busy. try again in a moment"
-        case .refused: "the assistant declined to answer this"
-        case .unreadable: "the answer couldn't be read"
-        case .other(let status, let text): text.isEmpty ? "the provider answered with error \(status)" : "the provider says: \(text)"
+        case .workspaceUnknown: tr("this key can't use that workspace. check the ID")
+        case .tooLarge: tr("that was too much to send. leave something out")
+        case .busy: tr("the provider is busy. try again in a moment")
+        case .refused: tr("the assistant declined to answer this")
+        case .unreadable: tr("the answer couldn't be read")
+        case .other(let status, let text): text.isEmpty ? tr("the provider answered with error \(status)") : tr("the provider says: \(text)")
         }
     }
 }

@@ -285,7 +285,7 @@ public struct BrewRun: Sendable {
         guard phase == .finished else { return }
         phase = .running; stopping = nil; ending = nil; endTotal = nil; wentOnAt = clock
         events.removeAll { $0.kind == .finished }
-        log(.note, text: "went on after stopping by itself")
+        log(.note, text: tr("went on after stopping by itself"))
     }
 
     // MARK: - Readings

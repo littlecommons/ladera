@@ -133,10 +133,10 @@ struct BrewGraph: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: isLive ? 8 : 18) {
-            if hasPressure { lane(isLive ? "bar" : "pressure, bar", trace.pressure, old: trace.old?.pressure, plan: trace.plannedPressure, jumps: trace.pressureJumps, least: isLive ? 9 : 0, digits: 1, height: height, isLast: !hasWeight) }
+            if hasPressure { lane(isLive ? "bar" : tr("pressure, bar"), trace.pressure, old: trace.old?.pressure, plan: trace.plannedPressure, jumps: trace.pressureJumps, least: isLive ? 9 : 0, digits: 1, height: height, isLast: !hasWeight) }
             if hasWeight {
-                lane(isLive ? "g" : trace.beverage ? "beverage in the cup, g" : "water poured, g", trace.weight, old: trace.old?.weight, isFirst: !hasPressure, plan: trace.plannedWeight, jumps: trace.jumps, least: !isLive ? 0 : trace.beverage ? 30 : 60, digits: 0, height: trace.beverage ? height * 0.6 : height)
-                lane(isLive ? "g/s" : trace.beverage ? "beverage flow, g/s" : "pour flow, g/s", trace.flow, old: trace.old?.flow, isFirst: false, plan: trace.plannedFlow, jumps: trace.jumps.map { .init(id: $0.id, t: $0.t, base: 0, value: $0.value < $0.base ? -1 : .infinity) }, least: !isLive ? 0 : trace.beverage ? 3 : 6, digits: 1, height: height * (isLive && trace.beverage ? 0.6 : 0.45), isLast: true)
+                lane(isLive ? "g" : trace.beverage ? tr("beverage in the cup, g") : tr("water poured, g"), trace.weight, old: trace.old?.weight, isFirst: !hasPressure, plan: trace.plannedWeight, jumps: trace.jumps, least: !isLive ? 0 : trace.beverage ? 30 : 60, digits: 0, height: trace.beverage ? height * 0.6 : height)
+                lane(isLive ? "g/s" : trace.beverage ? tr("beverage flow, g/s") : tr("pour flow, g/s"), trace.flow, old: trace.old?.flow, isFirst: false, plan: trace.plannedFlow, jumps: trace.jumps.map { .init(id: $0.id, t: $0.t, base: 0, value: $0.value < $0.base ? -1 : .infinity) }, least: !isLive ? 0 : trace.beverage ? 3 : 6, digits: 1, height: height * (isLive && trace.beverage ? 0.6 : 0.45), isLast: true)
             }
             if !isLive { legend }
         }
@@ -154,8 +154,8 @@ struct BrewGraph: View {
 
     private func reading(_ dots: [Trace.Dot], _ jumps: [Trace.Jump], _ digits: Int, at t: Double) -> String {
         func say(_ v: Double) -> String { digits == 1 ? Say.flow(v) : Say.number(v, 1) }
-        if let j = jumps.first(where: { abs($0.t - t) < max(end / 60, 0.5) }) { return j.value.isFinite && j.value != -1 ? "jumped to \(say(j.value)), left out," : "a jump, left out," }
-        return value(dots, at: t).map(say) ?? "no reading"
+        if let j = jumps.first(where: { abs($0.t - t) < max(end / 60, 0.5) }) { return j.value.isFinite && j.value != -1 ? tr("jumped to \(say(j.value)), left out,") : tr("a jump, left out,") }
+        return value(dots, at: t).map(say) ?? tr("no reading")
     }
 
     private func lane(_ name: String, _ dots: [Trace.Dot], old: [Trace.Dot]?, isFirst: Bool = true, plan: [Trace.Dot], jumps: [Trace.Jump], least: Double, digits: Int, height: CGFloat, isLast: Bool = false) -> some View {
@@ -164,13 +164,13 @@ struct BrewGraph: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(name).font(.footnote).foregroundStyle(.quiet)
                 Spacer()
-                if let moment { Text("\(reading(dots, jumps, digits, at: moment)) at \(Say.clock(moment))\(value(old, at: moment).map { ", \(digits == 1 ? Say.flow($0) : Say.number($0, 1)) in the old one" } ?? "")").font(.footnote.monospacedDigit().weight(.semibold)) }
+                if let moment { Text(tr("\(reading(dots, jumps, digits, at: moment)) at \(Say.clock(moment))\(value(old, at: moment).map { tr(", \(digits == 1 ? Say.flow($0) : Say.number($0, 1)) in the old one") } ?? "")")).font(.footnote.monospacedDigit().weight(.semibold)) }
                 else if isLive, isFirst, let name = trace.old?.name { HStack(spacing: 6) { OldKey(); Text(name) }.font(.footnote).foregroundStyle(.ink).lineLimit(1) }
             }
             Chart {
                 ForEach(plan) { AreaMark(x: .value("time", $0.t), y: .value("planned", $0.v), stacking: .unstacked).foregroundStyle(.soft) }
                 ForEach(trace.gaps, id: \.self) { g in RectangleMark(xStart: .value("from", g.from), xEnd: .value("to", g.to)).foregroundStyle(Theme.ink.opacity(0.1)) }
-                ForEach(old) { LineMark(x: .value("time", $0.t), y: .value("before", $0.v), series: .value("piece", "before \($0.piece)")).foregroundStyle(.ink).lineStyle(OldKey.style) }
+                ForEach(old) { LineMark(x: .value("time", $0.t), y: .value("before", $0.v), series: .value("piece", tr("before \($0.piece)"))).foregroundStyle(.ink).lineStyle(OldKey.style) }
                 ForEach(dots) { LineMark(x: .value("time", $0.t), y: .value(name, $0.v), series: .value("piece", "\($0.piece)")).foregroundStyle(.water).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)) }
                 JumpMarks(jumps: jumps, top: Self.most(top))
                 ForEach(trace.moments, id: \.self) { RuleMark(x: .value("time", $0)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 4])) }
@@ -187,12 +187,12 @@ struct BrewGraph: View {
     private var legend: some View {
         let hasPlan = !trace.plannedWeight.isEmpty || !trace.plannedPressure.isEmpty
         return FlowRow(spacing: 14) {
-            key { Capsule().fill(.water).frame(width: 18, height: 3) } text: { "what happened" }
-            if hasPlan { key { Rectangle().fill(.soft).frame(width: 18, height: 11) } text: { "the recipe" } }
-            if let old = trace.old { key { OldKey() } text: { "\(old.name), which you followed" } }
-            if !trace.moments.isEmpty { key { Path { p in p.move(to: CGPoint(x: 1, y: 0)); p.addLine(to: CGPoint(x: 1, y: 13)) }.stroke(.ink, style: StrokeStyle(lineWidth: 1.5, dash: [2, 3])).frame(width: 2, height: 13) } text: { trace.pressure.isEmpty || trace.moments.count == 1 && trace.moments[0] > trace.end / 2 ? "the flow ended" : trace.moments.count == 1 ? "first pressure" : "first pressure, and where the flow ended" } }
-            if !trace.gaps.isEmpty { key { Rectangle().fill(Theme.ink.opacity(0.12)).frame(width: 18, height: 11) } text: { trace.isShared ? "not measured" : "hands on, not measured" } }
-            if !trace.jumps.isEmpty || !trace.pressureJumps.isEmpty { key { Image(systemName: "arrowtriangle.up.fill").font(.system(size: 9)).foregroundStyle(.plum) } text: { "a jump, left out" } }
+            key { Capsule().fill(.water).frame(width: 18, height: 3) } text: { tr("what happened") }
+            if hasPlan { key { Rectangle().fill(.soft).frame(width: 18, height: 11) } text: { tr("the recipe") } }
+            if let old = trace.old { key { OldKey() } text: { tr("\(old.name), which you followed") } }
+            if !trace.moments.isEmpty { key { Path { p in p.move(to: CGPoint(x: 1, y: 0)); p.addLine(to: CGPoint(x: 1, y: 13)) }.stroke(.ink, style: StrokeStyle(lineWidth: 1.5, dash: [2, 3])).frame(width: 2, height: 13) } text: { trace.pressure.isEmpty || trace.moments.count == 1 && trace.moments[0] > trace.end / 2 ? tr("the flow ended") : trace.moments.count == 1 ? tr("first pressure") : tr("first pressure, and where the flow ended") } }
+            if !trace.gaps.isEmpty { key { Rectangle().fill(Theme.ink.opacity(0.12)).frame(width: 18, height: 11) } text: { trace.isShared ? tr("not measured") : tr("hands on, not measured") } }
+            if !trace.jumps.isEmpty || !trace.pressureJumps.isEmpty { key { Image(systemName: "arrowtriangle.up.fill").font(.system(size: 9)).foregroundStyle(.plum) } text: { tr("a jump, left out") } }
         }
         .font(.caption).foregroundStyle(.quiet)
         .accessibilityElement(children: .combine)

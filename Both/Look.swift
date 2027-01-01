@@ -64,10 +64,10 @@ enum Say {
     static func grams(_ v: Double) -> String { "\(number(v)) g" }
     static func clock(_ s: Double) -> String { let t = Int(max(s, 0).rounded(.down)); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
     /// A day has no hour, so it says none.
-    static func day(_ d: Day) -> String { d == .today ? "today" : day(d.date) }
+    static func day(_ d: Day) -> String { d == .today ? tr("today") : day(d.date) }
     static func day(_ d: Date) -> String {
-        if Calendar.current.isDateInToday(d) { return "today, \(d.formatted(date: .omitted, time: .shortened))".lowercased() }
-        if Calendar.current.isDateInYesterday(d) { return "yesterday" }
+        if Calendar.current.isDateInToday(d) { return tr("today, \(d.formatted(date: .omitted, time: .shortened))").lowercased() }
+        if Calendar.current.isDateInYesterday(d) { return tr("yesterday") }
         let sameYear = Calendar.current.isDate(d, equalTo: .now, toGranularity: .year)
         return (sameYear ? d.formatted(.dateTime.day().month(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated).year())).lowercased()
     }

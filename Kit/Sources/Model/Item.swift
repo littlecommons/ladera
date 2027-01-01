@@ -6,6 +6,8 @@ public enum ItemKind: String, Codable, CaseIterable, Sendable, Hashable {
 
     /// The name of its list in exported files.
     public var plural: String { self == .accessory ? "accessories" : rawValue + "s" }
+    /// For people. The two above are for files.
+    public func word(_ count: Int = 1) -> String { tr(choice: count == 1 ? rawValue : plural) }
 }
 
 /// Anything the app keeps. Every kind can be archived, deleted, exported and imported.

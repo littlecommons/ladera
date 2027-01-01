@@ -48,9 +48,9 @@ struct PicturePicker: View {
                 .padding(18).frame(minHeight: 96, alignment: .topLeading)
             let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 1)) : AnyLayout(HStackLayout(spacing: 1))
             row {
-                if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { usesCamera = true } label: { big("camera", "camera.fill") } }
-                Button { usesPhotos = true } label: { big("photos", "photo.on.rectangle") }
-                if canPaste { Button { paste() } label: { big("paste", "doc.on.clipboard") } }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { usesCamera = true } label: { big(tr("camera"), "camera.fill") } }
+                Button { usesPhotos = true } label: { big(tr("photos"), "photo.on.rectangle") }
+                if canPaste { Button { paste() } label: { big(tr("paste"), "doc.on.clipboard") } }
             }
             .buttonStyle(.plain)
         }
@@ -62,22 +62,22 @@ struct PicturePicker: View {
         ScrollView(.horizontal) {
             HStack(spacing: 12) {
                 ForEach(pictures) { p in
-                    Button { reframe(p) } label: { PictureView(p, fresh: added[p.id]) }.buttonStyle(.plain).accessibilityLabel(p.caption ?? "picture").accessibilityHint("zoom and move")
+                    Button { reframe(p) } label: { PictureView(p, fresh: added[p.id]) }.buttonStyle(.plain).accessibilityLabel(p.caption ?? tr("picture")).accessibilityHint(tr("zoom and move"))
                         .frame(width: side, height: side).clipShape(.rect(cornerRadius: invitation == nil ? 18 : 22))
                         .overlay(alignment: .topTrailing) {
-                            Menu("picture", systemImage: "ellipsis.circle.fill") {
-                                Button("zoom and move", systemImage: "crop") { reframe(p) }
-                                if p.id != pictures.first?.id { Button("show this one first", systemImage: "star") { withAnimation { pictures.removeAll { $0.id == p.id }; pictures.insert(p, at: 0) } } }
-                                Button("remove", systemImage: "trash", role: .destructive) { withAnimation { pictures.removeAll { $0.id == p.id }; added[p.id] = nil } }
+                            Menu(tr("picture"), systemImage: "ellipsis.circle.fill") {
+                                Button(tr("zoom and move"), systemImage: "crop") { reframe(p) }
+                                if p.id != pictures.first?.id { Button(tr("show this one first"), systemImage: "star") { withAnimation { pictures.removeAll { $0.id == p.id }; pictures.insert(p, at: 0) } } }
+                                Button(tr("remove"), systemImage: "trash", role: .destructive) { withAnimation { pictures.removeAll { $0.id == p.id }; added[p.id] = nil } }
                             }
                             .labelStyle(.iconOnly).font(.title2).symbolRenderingMode(.palette).foregroundStyle(Theme.paper, Theme.ink).frame(width: 44, height: 44)
                         }
                         .accessibilityElement(children: .contain)
                 }
                 VStack(spacing: 10) {
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { usesCamera = true } label: { label("camera", "camera") } }
-                    Button { usesPhotos = true } label: { label("photos", "photo.on.rectangle") }
-                    if canPaste { Button { paste() } label: { label("paste", "doc.on.clipboard") } }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { usesCamera = true } label: { label(tr("camera"), "camera") } }
+                    Button { usesPhotos = true } label: { label(tr("photos"), "photo.on.rectangle") }
+                    if canPaste { Button { paste() } label: { label(tr("paste"), "doc.on.clipboard") } }
                 }
                 .buttonStyle(.plain).frame(width: invitation == nil ? 150 : 120, height: side)
                 if isWorking { ProgressView() }

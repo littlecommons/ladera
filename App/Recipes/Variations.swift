@@ -33,8 +33,8 @@ struct ChangeChips: View {
     var body: some View {
         FlowRow(spacing: 6) {
             ForEach(changes.prefix(most)) { c in Text(c.short).font(.footnote.weight(.medium)).lineLimit(2).padding(.horizontal, 10).padding(.vertical, 5).background(Theme.soft, in: .rect(cornerRadius: 9)) }
-            if changes.count > most { Text("\(changes.count - most) more").font(.footnote).foregroundStyle(.quiet).padding(.vertical, 5) }
-            if changes.isEmpty { Text("exactly the recipe").font(.footnote).foregroundStyle(.quiet) }
+            if changes.count > most { Text(tr("\(changes.count - most) more")).font(.footnote).foregroundStyle(.quiet).padding(.vertical, 5) }
+            if changes.isEmpty { Text(tr("exactly the recipe")).font(.footnote).foregroundStyle(.quiet) }
         }
     }
 }
@@ -45,10 +45,10 @@ struct VariationRow: View {
     var isForCoffee = false
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            if let n = variation.number { Text("\(n)").font(.number(28)).foregroundStyle(.water).frame(minWidth: 34, alignment: .leading).accessibilityLabel("day \(n)") }
+            if let n = variation.number { Text("\(n)").font(.number(28)).foregroundStyle(.water).frame(minWidth: 34, alignment: .leading).accessibilityLabel(tr("day \(n)")) }
             VStack(alignment: .leading, spacing: 6) {
-                if isForCoffee { Text("a variation of \(base.name)").font(.serif(.headline)) }
-                else { Text(variation.name.isEmpty ? variation.coffee?.name ?? (variation.number == nil ? "variation" : "no coffee yet") : variation.name).font(.serif(.headline)); if !variation.name.isEmpty, let c = variation.coffee { Text("for \(c.name)").font(.subheadline).foregroundStyle(.quiet) } }
+                if isForCoffee { Text(tr("a variation of \(base.name)")).font(.serif(.headline)) }
+                else { Text(variation.name.isEmpty ? variation.coffee?.name ?? (variation.number == nil ? tr("variation") : tr("no coffee yet")) : variation.name).font(.serif(.headline)); if !variation.name.isEmpty, let c = variation.coffee { Text(tr("for \(c.name)")).font(.subheadline).foregroundStyle(.quiet) } }
                 ChangeChips(changes: base.changes(to: base.with(variation)), most: 4)
             }
             .multilineTextAlignment(.leading)
@@ -68,12 +68,12 @@ struct VariationsBlock: View {
     var body: some View {
         let all = library.parcel.variations(of: recipe.id).filter { !$0.isArchived }
         if !all.isEmpty {
-            Block(all.count == 1 ? "1 variation" : "\(all.count) variations") {
+            Block(all.count == 1 ? tr("1 variation") : tr("\(all.count) variations")) {
                 VStack(spacing: 8) {
                     ForEach(showsAll ? all : Array(all.prefix(4))) { v in NavigationLink(value: RecipesScreen.Place.variation(v.id)) { VariationRow(variation: v, base: recipe) }.buttonStyle(.plain).itemMenu(v) }
-                    if all.count > 4 { Button(showsAll ? "show fewer" : "show all \(all.count)") { withAnimation { showsAll.toggle() } }.buttonStyle(ChipButton()).padding(.top, 4) }
+                    if all.count > 4 { Button(showsAll ? tr("show fewer") : tr("show all \(all.count)")) { withAnimation { showsAll.toggle() } }.buttonStyle(ChipButton()).padding(.top, 4) }
                 }
-            } trailing: { Button("add a variation", systemImage: "plus", action: add).labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44) }
+            } trailing: { Button(tr("add a variation"), systemImage: "plus", action: add).labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44) }
         }
     }
 }
@@ -94,36 +94,36 @@ struct VariationPage: View {
                     VStack(alignment: .leading, spacing: 0) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(v.title).font(.serif(.title)).accessibilityAddTraits(.isHeader)
-                            NavigationLink(value: RecipesScreen.Place.recipe(base.id)) { Text("a variation of \(Text(base.name).underline())").frame(minHeight: 30) }.buttonStyle(.plain)
-                            if let c = v.coffee, c.name != v.title { Text("for \(c.name)") }
-                            if let l = v.collection { Text([l.name, v.number.map { "day \($0)" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
+                            NavigationLink(value: RecipesScreen.Place.recipe(base.id)) { Text(tr("a variation of \(Text(base.name).underline())")).frame(minHeight: 30) }.buttonStyle(.plain)
+                            if let c = v.coffee, c.name != v.title { Text(tr("for \(c.name)")) }
+                            if let l = v.collection { Text([l.name, v.number.map { tr("day \($0)") }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
                             Text(RecipeWords.line(whole)).font(.subheadline)
                         }
                         .padding(18)
                         RecipeShape(recipe: whole).fill(.water).frame(height: 96)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).background(.field).clipShape(.rect(cornerRadius: 24))
-                    Button("brew this") { navigator.brew(plan(v, base)) }.buttonStyle(BigButton())
-                    Block("what's different") {
+                    Button(tr("brew this")) { navigator.brew(plan(v, base)) }.buttonStyle(BigButton())
+                    Block(tr("what's different")) {
                         VStack(alignment: .leading, spacing: 10) {
-                            if changes.isEmpty { Text("nothing yet. it is brewed exactly like the recipe.").foregroundStyle(.quiet) }
+                            if changes.isEmpty { Text(tr("nothing yet. it is brewed exactly like the recipe.")).foregroundStyle(.quiet) }
                             else { VStack(spacing: 0) { ForEach(changes) { row($0, v, base) } }.padding(.horizontal, 18).padding(.vertical, 6).block() }
-                            FlowRow { Button("change something", systemImage: "pencil") { editing = true }; Button("change its steps", systemImage: "list.bullet") { steps = whole } }.buttonStyle(ChipButton())
-                            Text("the rest comes from \(base.name). when that changes, this changes with it.").font(.footnote).foregroundStyle(.quiet)
+                            FlowRow { Button(tr("change something"), systemImage: "pencil") { editing = true }; Button(tr("change its steps"), systemImage: "list.bullet") { steps = whole } }.buttonStyle(ChipButton())
+                            Text(tr("the rest comes from \(base.name). when that changes, this changes with it.")).font(.footnote).foregroundStyle(.quiet)
                         }
                     }
-                    if let n = v.notes { Block("notes") { Text(n) } }
+                    if let n = v.notes { Block(tr("notes")) { Text(n) } }
                     let made = library.parcel.brews.filter { $0.variation?.id == v.id }
-                    if !made.isEmpty { Block("brewed with it") { VStack(spacing: 0) { ForEach(made.prefix(6)) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain) } } } }
-                    FlowRow { Button("make it a recipe of its own", systemImage: "arrow.up.right.square") { free(v, base) } }.buttonStyle(ChipButton())
+                    if !made.isEmpty { Block(tr("brewed with it")) { VStack(spacing: 0) { ForEach(made.prefix(6)) { b in NavigationLink(value: BrewsScreen.Place.brew(b.id)) { BrewRow(brew: b) }.buttonStyle(.plain) } } } }
+                    FlowRow { Button(tr("make it a recipe of its own"), systemImage: "arrow.up.right.square") { free(v, base) } }.buttonStyle(ChipButton())
                 }
                 .column().padding(.vertical, 8)
             }
             .page().navigationTitle(v.title).navigationBarTitleDisplayMode(.inline).toolbar(removing: .title)
             .itemMenu(v, isRow: false) { dismiss() }
             .sheet(isPresented: $editing) { VariationEditor(variation: v, base: base) }
-            .sheet(item: $steps) { r in RecipeEditor(recipe: r, isNew: false, title: "change its steps") { new in var x = v; x.take(new, over: base); let y = x; Task { await library.save(y) } } }
-        } else { EmptyState(title: "this variation is gone", text: "brews made with it keep what they used.").column().page() }
+            .sheet(item: $steps) { r in RecipeEditor(recipe: r, isNew: false, title: tr("change its steps")) { new in var x = v; x.take(new, over: base); let y = x; Task { await library.save(y) } } }
+        } else { EmptyState(title: tr("this variation is gone"), text: tr("brews made with it keep what they used.")).column().page() }
     }
 
     private func plan(_ v: Variation, _ base: Recipe) -> BrewPlan {
@@ -136,19 +136,19 @@ struct VariationPage: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.name).font(.footnote).foregroundStyle(.quiet)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if let f = c.from { Text(f).foregroundStyle(.quiet).strikethrough().accessibilityLabel("instead of \(f)"); Image(systemName: "arrow.right").font(.caption).foregroundStyle(.quiet).accessibilityHidden(true) }
-                    Text(c.to ?? "left out").font(.serif(.headline))
+                    if let f = c.from { Text(f).foregroundStyle(.quiet).strikethrough().accessibilityLabel(tr("instead of \(f)")); Image(systemName: "arrow.right").font(.caption).foregroundStyle(.quiet).accessibilityHidden(true) }
+                    Text(c.to ?? tr("left out")).font(.serif(.headline))
                 }
             }
             Spacer(minLength: 0)
-            Button("as in the recipe", systemImage: "arrow.uturn.backward") { let back = v.undoing(c, over: base); Task { await library.save(back, saying: "\(c.name) is as in the recipe again") } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+            Button(tr("as in the recipe"), systemImage: "arrow.uturn.backward") { let back = v.undoing(c, over: base); Task { await library.save(back, saying: tr("\(c.name) is as in the recipe again")) } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
         }
         .frame(minHeight: 56)
     }
     private func free(_ v: Variation, _ base: Recipe) {
         let new = base.own(from: v); var old = v; old.archived = .now
         Task {
-            if let a = try? Change.save(new), let b = try? Change.save(old), await library.apply([a, b], saying: "“\(new.name)” is a recipe of its own now. the variation is archived") { navigator.open(RecipesScreen.Place.recipe(new.id)) }
+            if let a = try? Change.save(new), let b = try? Change.save(old), await library.apply([a, b], saying: tr("“\(new.name)” is a recipe of its own now. the variation is archived")) { navigator.open(RecipesScreen.Place.recipe(new.id)) }
         }
     }
 }
@@ -174,38 +174,38 @@ struct VariationEditor: View {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 4) {
                         HeadlineField(variation.title, text: $variation.name, style: .title)
-                        Text("a variation of \(base.name)").foregroundStyle(.quiet)
+                        Text(tr("a variation of \(base.name)")).foregroundStyle(.quiet)
                     }
                     .padding(20).block()
-                    PageField("for", value: variation.coffee?.name ?? "any coffee") { isChoosing = true }
+                    PageField(tr("for"), value: variation.coffee?.name ?? tr("any coffee")) { isChoosing = true }
                     VStack(alignment: .leading, spacing: 8) {
-                        GrindDial(grind: field(\.setup.grind) { $0.setup.grind = $1 }, usual: base.setup.grind, note: base.setup.grind.map { "\($0) in the recipe" })
+                        GrindDial(grind: field(\.setup.grind) { $0.setup.grind = $1 }, usual: base.setup.grind, note: base.setup.grind.map { tr("\($0) in the recipe") })
                         DialRow { l in
-                            NumberDial(name: "coffee", unit: "g", value: field(\.dose) { r, d in r.dose = d }.asOptional(0), step: 0.5, tone: .soft, isWide: l)
-                            NumberDial(name: base.method.weighsBeverage ? "cup" : "water", unit: "g", value: Binding(get: { whole.output }, set: { new in if let new, new > 0 { let b = field(\.self) { r, _ in r = r.scaled(to: new) }; b.wrappedValue = whole } }), step: base.method.weighsBeverage ? 1 : 5, tone: .water, isWide: l)
-                            NumberDial(name: "temperature", unit: "°C", value: field(\.temperature) { $0.temperature = $1 }, step: 1, usual: base.temperature ?? 93, isWide: l)
+                            NumberDial(name: tr("coffee"), unit: "g", value: field(\.dose) { r, d in r.dose = d }.asOptional(0), step: 0.5, tone: .soft, isWide: l)
+                            NumberDial(name: base.method.weighsBeverage ? tr("cup") : tr("water"), unit: "g", value: Binding(get: { whole.output }, set: { new in if let new, new > 0 { let b = field(\.self) { r, _ in r = r.scaled(to: new) }; b.wrappedValue = whole } }), step: base.method.weighsBeverage ? 1 : 5, tone: .water, isWide: l)
+                            NumberDial(name: tr("temperature"), unit: "°C", value: field(\.temperature) { $0.temperature = $1 }, step: 1, usual: base.temperature ?? 93, isWide: l)
                         }
                         if whole.ice != nil || whole.addedWater != nil || base.ice != nil || base.addedWater != nil {
                             DialRow { l in
-                                if whole.ice != nil || base.ice != nil { NumberDial(name: "ice in the server", unit: "g", value: field(\.ice) { $0.ice = $1 == 0 ? nil : $1 }, step: 5, usual: base.ice, isWide: l) }
-                                if whole.addedWater != nil || base.addedWater != nil { NumberDial(name: "water added after", unit: "g", value: field(\.addedWater) { $0.addedWater = $1 == 0 ? nil : $1 }, step: 5, usual: base.addedWater, isWide: l) }
+                                if whole.ice != nil || base.ice != nil { NumberDial(name: tr("ice in the server"), unit: "g", value: field(\.ice) { $0.ice = $1 == 0 ? nil : $1 }, step: 5, usual: base.ice, isWide: l) }
+                                if whole.addedWater != nil || base.addedWater != nil { NumberDial(name: tr("water added after"), unit: "g", value: field(\.addedWater) { $0.addedWater = $1 == 0 ? nil : $1 }, step: 5, usual: base.addedWater, isWide: l) }
                             }
                         }
-                        FlowRow { Button("change its steps", systemImage: "list.bullet") { steps = whole } }.buttonStyle(ChipButton(rest: Theme.block)).padding(.top, 6)
+                        FlowRow { Button(tr("change its steps"), systemImage: "list.bullet") { steps = whole } }.buttonStyle(ChipButton(rest: Theme.block)).padding(.top, 6)
                     }
-                    Block("what's different") { ChangeChips(changes: base.changes(to: whole), most: 20) }
-                    FactFields(fields: [.number("day", "", Binding(get: { variation.number.map(Double.init) }, set: { variation.number = $0.map { Int(min(max($0, 0), 9999)) } })), .long("notes", $variation.notes)])
-                    Text("only what is different is kept. everything else comes from \(base.name).").font(.footnote).foregroundStyle(.quiet)
+                    Block(tr("what's different")) { ChangeChips(changes: base.changes(to: whole), most: 20) }
+                    FactFields(fields: [.number(tr("day"), "", Binding(get: { variation.number.map(Double.init) }, set: { variation.number = $0.map { Int(min(max($0, 0), 9999)) } })), .long(tr("notes"), $variation.notes)])
+                    Text(tr("only what is different is kept. everything else comes from \(base.name).")).font(.footnote).foregroundStyle(.quiet)
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle(isNew ? "new variation" : "variation").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .page().navigationTitle(isNew ? tr("new variation") : tr("variation")).navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("save") { let v = variation; Task { if await library.save(v, saying: isNew ? "it's kept under “\(base.name)”" : nil) { dismiss() } } } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(tr("save")) { let v = variation; Task { if await library.save(v, saying: isNew ? tr("it's kept under “\(base.name)”") : nil) { dismiss() } } } }
             }
             .sheet(isPresented: $isChoosing) { CoffeePicker(selected: variation.coffee?.id) { id in variation.coffee = library.coffee(id).map { Link(id: $0.id, name: $0.name) } } }
-            .sheet(item: $steps) { r in RecipeEditor(recipe: r, isNew: false, title: "change its steps") { new in let c = variation.coffee; var new = new; new.coffee = base.coffee; variation.take(new, over: base); variation.coffee = c } }
+            .sheet(item: $steps) { r in RecipeEditor(recipe: r, isNew: false, title: tr("change its steps")) { new in let c = variation.coffee; var new = new; new.coffee = base.coffee; variation.take(new, over: base); variation.coffee = c } }
         }
         .tint(.ink)
     }
@@ -230,13 +230,13 @@ struct HowYouBrewIt: View {
             return out
         }()
         if !own.isEmpty || !varied.isEmpty || !others.isEmpty {
-            Block("how you brew it") {
+            Block(tr("how you brew it")) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(varied) { v in if let base = library.recipe(v.base.id) { NavigationLink(value: RecipesScreen.Place.variation(v.id)) { VariationRow(variation: v, base: base, isForCoffee: true) }.buttonStyle(.plain).itemMenu(v) } }
                     ForEach(others) { o in
                         NavigationLink(value: RecipesScreen.Place.recipe(o.recipe.id)) {
                             HStack(alignment: .top, spacing: 14) {
-                                VStack(alignment: .leading, spacing: 6) { Text(o.brew.differences.isEmpty ? "with \(o.recipe.name)" : "based on \(o.recipe.name), changed").font(.serif(.headline)); if !o.brew.differences.isEmpty { ChangeChips(changes: o.brew.differences, most: 4) } }.multilineTextAlignment(.leading)
+                                VStack(alignment: .leading, spacing: 6) { Text(o.brew.differences.isEmpty ? tr("with \(o.recipe.name)") : tr("based on \(o.recipe.name), changed")).font(.serif(.headline)); if !o.brew.differences.isEmpty { ChangeChips(changes: o.brew.differences, most: 4) } }.multilineTextAlignment(.leading)
                                 Spacer(minLength: 0); Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.quiet).padding(.top, 5).accessibilityHidden(true)
                             }
                             .padding(.horizontal, 18).padding(.vertical, 14).block().contentShape(.rect(cornerRadius: 22))
@@ -260,12 +260,12 @@ struct ClassicsScreen: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    Text("a few that are worth knowing. add what you'd like to try, then change it as you please.").font(.serif(.title3))
-                    group("good to start with", Classic.ways.filter(\.isSuggested)); group("pour-over", Classic.pours); group("other ways to pour", Classic.ways.filter { !$0.isSuggested }); group("espresso", Classic.shots)
+                    Text(tr("a few that are worth knowing. add what you'd like to try, then change it as you please.")).font(.serif(.title3))
+                    group(tr("good to start with"), Classic.ways.filter(\.isSuggested)); group(tr("pour-over"), Classic.pours); group(tr("other ways to pour"), Classic.ways.filter { !$0.isSuggested }); group(tr("espresso"), Classic.shots)
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle("classic recipes").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("done") { dismiss() } } }
+            .page().navigationTitle(tr("classic recipes")).navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("done")) { dismiss() } } }
         }
         .tint(.ink)
     }
@@ -273,8 +273,8 @@ struct ClassicsScreen: View {
     /// A brewer of theirs that can do it, or could with less water.
     private func brewer(for c: Classic) -> String? {
         let able = library.parcel.brewers.filter { b in !b.isArchived && !b.isMachine && b.drains != nil && b.drains != .open && (b.misfits(c.recipe).isEmpty || b.fitting(c.recipe) != nil) }
-        if let b = able.first(where: { $0.misfits(c.recipe).isEmpty }) { return "works with your \(b.name)" }
-        return able.first.flatMap { b in b.fitting(c.recipe).map { "your \(b.name) holds \(Say.number($0.output)) g of it, so brew it smaller" } }
+        if let b = able.first(where: { $0.misfits(c.recipe).isEmpty }) { return tr("works with your \(b.name)") }
+        return able.first.flatMap { b in b.fitting(c.recipe).map { tr("your \(b.name) holds \(Say.number($0.output)) g of it, so brew it smaller") } }
     }
     private func row(_ c: Classic) -> some View {
         let r = c.recipe, mine = library.recipe(r.id), machines = library.parcel.brewers.filter { $0.isMachine && !$0.isArchived && $0.abilities != nil }
@@ -292,7 +292,7 @@ struct ClassicsScreen: View {
                 }
                 Spacer(minLength: 0)
                 Button { add(c, mine) } label: { Image(systemName: mine == nil || mine!.isArchived ? "plus" : "checkmark").font(.title3.weight(.semibold)).foregroundStyle(mine == nil || mine!.isArchived ? Theme.ink : Theme.water).frame(width: 48, height: 48).background(.paper, in: .circle) }
-                    .buttonStyle(.plain).disabled(mine.map { !$0.isArchived } ?? false).accessibilityLabel(mine == nil ? "add \(r.name)" : "\(r.name) is in your recipes")
+                    .buttonStyle(.plain).disabled(mine.map { !$0.isArchived } ?? false).accessibilityLabel(mine == nil ? tr("add \(r.name)") : tr("\(r.name) is in your recipes"))
             }
             .padding(18)
             if !r.method.weighsBeverage { RecipeShape(recipe: r).fill(.water).frame(height: 40).accessibilityHidden(true) }
@@ -302,6 +302,6 @@ struct ClassicsScreen: View {
     private func add(_ c: Classic, _ mine: Recipe?) {
         // One that was put away comes back as it was left.
         var r = mine ?? c.recipe; r.archived = nil; if mine == nil { r.created = .now }
-        let new = r; Task { await library.save(new, saying: "“\(new.name)” is in your recipes") }
+        let new = r; Task { await library.save(new, saying: tr("“\(new.name)” is in your recipes")) }
     }
 }

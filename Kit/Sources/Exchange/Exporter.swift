@@ -139,34 +139,34 @@ public enum Exporter {
     private static func short(_ v: Double, _ digits: Int = 1) -> String { Checker.tidy(round(v, digits)) }
 
     private static func feeding(_ f: SlowFeeding?) -> String? {
-        f.map { f in let t = [f.feeder, f.setting, f.rate.map { "\(short($0, 2)) g/s, \(f.rateIsMeasured ? "measured" : "estimated")" }].compactMap { $0 }.joined(separator: ", "); return t.isEmpty ? "yes" : t }
+        f.map { f in let t = [f.feeder, f.setting, f.rate.map { "\(short($0, 2)) g/s, \(f.rateIsMeasured ? tr("measured") : tr("estimated"))" }].compactMap { $0 }.joined(separator: ", "); return t.isEmpty ? tr("yes") : t }
     }
 
     /// A recipe a person can read and follow without the app.
     public static func markdown(_ r: Recipe) -> String {
         var t = "# \(r.name)\n\n"
         func line(_ name: String, _ value: String?) { if let value, !value.isEmpty { t += "- \(name): \(value)\n" } }
-        line("coffee", r.coffee?.name); line("dose", "\(short(r.dose)) g"); line("water", r.water.map { "\(short($0)) g" }); line("ice in the server", r.ice.map { "\(short($0)) g" }); line("water to add afterwards", r.addedWater.map { "\(short($0)) g" }); line("in the cup", r.yield.map { "\(short($0)) g" }); line("ratio", r.ratio.map { "1:\(short($0))" + (r.besides > 0 ? r.pouredRatio.map { " with all the water, 1:\(short($0)) through the coffee" } ?? "" : "") })
-        line("temperature", r.temperature.map { "\(short($0)) °C" }); line("time", r.time.map { "\(clock($0.low)) to \(clock($0.high))" }); line("brewer", r.setup.brewer?.name); line("filter", r.setup.filter); line("grinder", r.setup.grinder?.name); line("burrs", r.setup.burrs)
-        line("grind", r.setup.grind); line("speed", r.setup.speed.map { "\(short($0)) rpm" }); line("slow feeding", feeding(r.setup.slowFeeding)); line("water profile", r.setup.water?.name)
-        line("pre-infusion", r.setup.preinfusion.map { "\(short($0)) s" }); line("pressure", r.setup.pressure.map { "\(short($0)) bar" }); line("heat", r.setup.heatLevel); for row in r.setup.accessoryRows { line(row.name, row.value) }
-        line("source", [r.source.kind.rawValue, r.source.credit, r.source.link].compactMap { $0 }.joined(separator: ", ")); line("version", "\(r.version)" + (r.parent.map { ", from \($0.name)" } ?? "")); line("what changed", r.changes)
+        line(tr("coffee"), r.coffee?.name); line(tr("dose"), "\(short(r.dose)) g"); line(tr("water"), r.water.map { "\(short($0)) g" }); line(tr("ice in the server"), r.ice.map { "\(short($0)) g" }); line(tr("water to add afterwards"), r.addedWater.map { "\(short($0)) g" }); line(tr("in the cup"), r.yield.map { "\(short($0)) g" }); line(tr("ratio"), r.ratio.map { "1:\(short($0))" + (r.besides > 0 ? r.pouredRatio.map { tr(" with all the water, 1:\(short($0)) through the coffee") } ?? "" : "") })
+        line(tr("temperature"), r.temperature.map { "\(short($0)) °C" }); line(tr("time"), r.time.map { tr("\(clock($0.low)) to \(clock($0.high))") }); line(tr("brewer"), r.setup.brewer?.name); line(tr("filter"), r.setup.filter); line(tr("grinder"), r.setup.grinder?.name); line(tr("burrs"), r.setup.burrs)
+        line(tr("grind"), r.setup.grind); line(tr("speed"), r.setup.speed.map { "\(short($0)) rpm" }); line(tr("slow feeding"), feeding(r.setup.slowFeeding)); line(tr("water profile"), r.setup.water?.name)
+        line(tr("pre-infusion"), r.setup.preinfusion.map { "\(short($0)) s" }); line(tr("pressure"), r.setup.pressure.map { "\(short($0)) bar" }); line(tr("heat"), r.setup.heatLevel); for row in r.setup.accessoryRows { line(row.name, row.value) }
+        line(tr("source"), [tr(choice: r.source.kind.rawValue), r.source.credit, r.source.link].compactMap { $0 }.joined(separator: ", ")); line(tr("version"), "\(r.version)" + (r.parent.map { tr(", from \($0.name)") } ?? "")); line(tr("what changed"), r.changes)
         if let i = r.intent { t += "\n\(i)\n" }
-        if !r.machineNotes.isEmpty { t += "\n## get ready\(r.madeOn.map { ", on the \($0.name)" } ?? "")\n\n" + r.machineNotes.map { "- \($0)\n" }.joined() }
-        if !r.steps.isEmpty { t += "\n## steps\n\n" }
+        if !r.machineNotes.isEmpty { t += tr("\n## get ready\(r.madeOn.map { tr(", on the \($0.name)") } ?? "")\n\n") + r.machineNotes.map { "- \($0)\n" }.joined() }
+        if !r.steps.isEmpty { t += tr("\n## steps\n\n") }
         for p in r.plan() {
             let s = p.step
-            var parts = [s.kind == .handsOn ? s.handsWords : s.name ?? s.kind.rawValue]
-            if s.kind != .stage, let g = s.target { parts.append("to \(short(g)) g") }
-            if let f = s.flow { parts.append("at \(short(f.target)) g/s") }
-            if let t = s.temperature { parts.append("with water at \(short(t)) °C") }
-            if let c = s.pressure { parts.append(c.points.map { "\(short($0.value)) bar" }.joined(separator: " → ") + (c.along == .yield ? " by weight in the cup" : "")) }
+            var parts = [s.kind == .handsOn ? s.handsWords : s.name ?? tr(choice: s.kind.rawValue)]
+            if s.kind != .stage, let g = s.target { parts.append(tr("to \(short(g)) g")) }
+            if let f = s.flow { parts.append(tr("at \(short(f.target)) g/s")) }
+            if let t = s.temperature { parts.append(tr("with water at \(short(t)) °C")) }
+            if let c = s.pressure { parts.append(c.points.map { "\(short($0.value)) bar" }.joined(separator: " → ") + (c.along == .yield ? tr(" by weight in the cup") : "")) }
             if s.kind == .stage || !s.until.isEmpty { parts.append(p.ending) }
             else if let d = s.duration, s.kind != .pour { parts.append("\(short(d)) s") }
-            if s.kind != .stage, let d = s.longest { parts.append("at the latest after \(short(d)) s") }
-            if let h = s.height { parts.append("\(short(h.low))–\(short(h.high)) cm high") }
-            for extra in [s.style, s.lever, s.note, s.machineNote.map { "on the \(r.madeOn?.name ?? "machine it was made for"): \($0)" }] { if let extra { parts.append(extra) } }
-            t += "\(p.knowsStart ? clock(p.start) : "then") · \(parts.joined(separator: ", "))  \n"
+            if s.kind != .stage, let d = s.longest { parts.append(tr("at the latest after \(short(d)) s")) }
+            if let h = s.height { parts.append(tr("\(short(h.low))–\(short(h.high)) cm high")) }
+            for extra in [s.style, s.lever, s.note, s.machineNote.map { tr("on the \(r.madeOn?.name ?? tr("machine it was made for")): \($0)") }] { if let extra { parts.append(extra) } }
+            t += "\(p.knowsStart ? clock(p.start) : tr("then")) · \(parts.joined(separator: ", "))  \n"
         }
         if let i = r.instructions { t += "\n\(i)\n" }
         return t
@@ -176,32 +176,32 @@ public enum Exporter {
     public static func markdown(_ v: Variation, of r: Recipe) -> String {
         var whole = r.with(v); whole.name = "\(r.name), \(v.title)"; whole.changes = nil
         let changes = r.changes(to: r.with(v))
-        return "\(v.title), a variation of \(r.name)\n" + (changes.isEmpty ? "\nit changes nothing.\n" : "\n" + changes.map { "- \($0.name): \($0.to ?? "none")" + ($0.from.map { ", instead of \($0)" } ?? "") }.joined(separator: "\n") + "\n") + (v.notes.map { "\n\($0)\n" } ?? "") + "\n" + markdown(whole)
+        return tr("\(v.title), a variation of \(r.name)\n") + (changes.isEmpty ? tr("\nit changes nothing.\n") : "\n" + changes.map { "- \($0.name): \($0.to ?? tr("none"))" + ($0.from.map { tr(", instead of \($0)") } ?? "") }.joined(separator: "\n") + "\n") + (v.notes.map { "\n\($0)\n" } ?? "") + "\n" + markdown(whole)
     }
 
     /// A brew in words: what was planned, what happened and how it tasted.
     public static func markdown(_ b: Brew, _ recording: Recording?) -> String {
         var t = "# \(b.title)\n\n"
-        if b.simulated { t += "**simulated. no coffee was made.**\n\n" }
+        if b.simulated { t += tr("**simulated. no coffee was made.**\n\n") }
         func line(_ name: String, _ value: String?) { if let value, !value.isEmpty { t += "- \(name): \(value)\n" } }
-        line("brewed", b.started.formatted(date: .long, time: .shortened)); line("roaster", b.coffee?.roaster)
-        line("roasted", b.coffee?.roasted.map { "\($0)" + (b.coffee?.daysSinceRoast.map { ", \($0) days before" } ?? "") + (b.coffee?.daysFrozen.map { $0 > 0 ? ", \($0) of them frozen" : "" } ?? "") })
-        line("recipe", b.recipe.map { "\($0.name), version \($0.version)" + (b.variation.map { ", variation \($0.name)" } ?? "") }); line("changed", b.differences.map(\.short).joined(separator: ", ")); line("ratio aimed for", b.targetRatio.map { "1:\(short($0))" }); line("dose", b.dose.map { "\(short($0)) g" }); line("temperature", b.temperature.map { "\(short($0)) °C" })
-        line("grinder", b.grinder?.name ?? b.setup.grinder?.name); line("burrs", b.grinder?.burrs ?? b.setup.burrs); line("grind", b.setup.grind); line("speed", b.setup.speed.map { "\(short($0)) rpm" }); line("slow feeding", feeding(b.setup.slowFeeding)); line("filter", b.setup.filter); line("brewer", b.brewer?.name ?? b.setup.brewer?.name); line("water profile", b.water?.name ?? b.setup.water?.name)
-        line("pre-infusion", b.setup.preinfusion.map { "\(short($0)) s" }); line("pressure set", b.setup.pressure.map { "\(short($0)) bar" }); line("heat", b.setup.heatLevel); for row in b.setup.accessoryRows { line(row.name, row.value) }; line("strength measured with", b.tdsMeter?.name)
+        line(tr("brewed"), b.started.formatted(date: .long, time: .shortened)); line(tr("roaster"), b.coffee?.roaster)
+        line(tr("roasted"), b.coffee?.roasted.map { "\($0)" + (b.coffee?.daysSinceRoast.map { tr(", \($0) days before") } ?? "") + (b.coffee?.daysFrozen.map { $0 > 0 ? tr(", \($0) of them frozen") : "" } ?? "") })
+        line(tr("recipe"), b.recipe.map { tr("\($0.name), version \($0.version)") + (b.variation.map { tr(", variation \($0.name)") } ?? "") }); line(tr("changed"), b.differences.map(\.short).joined(separator: ", ")); line(tr("ratio aimed for"), b.targetRatio.map { "1:\(short($0))" }); line(tr("dose"), b.dose.map { "\(short($0)) g" }); line(tr("temperature"), b.temperature.map { "\(short($0)) °C" })
+        line(tr("grinder"), b.grinder?.name ?? b.setup.grinder?.name); line(tr("burrs"), b.grinder?.burrs ?? b.setup.burrs); line(tr("grind"), b.setup.grind); line(tr("speed"), b.setup.speed.map { "\(short($0)) rpm" }); line(tr("slow feeding"), feeding(b.setup.slowFeeding)); line(tr("filter"), b.setup.filter); line(tr("brewer"), b.brewer?.name ?? b.setup.brewer?.name); line(tr("water profile"), b.water?.name ?? b.setup.water?.name)
+        line(tr("pre-infusion"), b.setup.preinfusion.map { "\(short($0)) s" }); line(tr("pressure set"), b.setup.pressure.map { "\(short($0)) bar" }); line(tr("heat"), b.setup.heatLevel); for row in b.setup.accessoryRows { line(row.name, row.value) }; line(tr("strength measured with"), b.tdsMeter?.name)
         let a = Analysis(brew: b, recording: recording ?? Recording())
         if !a.metrics.isEmpty {
-            t += "\n| | value | planned | |\n|---|---|---|---|\n"
-            for m in a.metrics { let isTime = m.unit == "s" && m.value >= 60; func say(_ v: Double) -> String { isTime ? clock(v) : "\(short(v))\(m.unit.isEmpty ? "" : " \(m.unit)")" }; t += "| \(m.name) | \(say(m.value)) | \(m.planned.map(say) ?? "") | \(m.nature.rawValue) |\n" }
+            t += tr("\n| | value | planned | |\n|---|---|---|---|\n")
+            for m in a.metrics { let isTime = m.unit == "s" && m.value >= 60; func say(_ v: Double) -> String { isTime ? clock(v) : "\(short(v))\(m.unit.isEmpty ? "" : " \(m.unit)")" }; t += "| \(m.name) | \(say(m.value)) | \(m.planned.map(say) ?? "") | \(tr(choice: m.nature.rawValue)) |\n" }
         }
-        if !a.pours.isEmpty { t += "\n## pours\n\n" + a.pours.enumerated().map { i, p in "\(i + 1). \(clock(p.from - b.from)) to \(clock(p.to - b.from)), \(short(p.added)) g at \(short(p.averageFlow)) g/s" }.joined(separator: "\n") + "\n" }
-        if !a.stages.isEmpty { t += "\n## stages\n\n" + a.stages.map { s in "\(s.id + 1). \(s.name ?? "stage"), \(clock(s.from - b.from)) to \(clock(s.to - b.from))" + (s.averagePressure.map { ", \(short($0)) bar on average" } ?? "") + (s.gained.map { ", \(short($0)) g into the cup" } ?? "") + (s.why.map { ". \($0)" } ?? "") }.joined(separator: "\n") + "\n" }
+        if !a.pours.isEmpty { t += tr("\n## pours\n\n") + a.pours.enumerated().map { i, p in tr("\(i + 1). \(clock(p.from - b.from)) to \(clock(p.to - b.from)), \(short(p.added)) g at \(short(p.averageFlow)) g/s") }.joined(separator: "\n") + "\n" }
+        if !a.stages.isEmpty { t += tr("\n## stages\n\n") + a.stages.map { s in tr("\(s.id + 1). \(s.name ?? tr("stage")), \(clock(s.from - b.from)) to \(clock(s.to - b.from))") + (s.averagePressure.map { tr(", \(short($0)) bar on average") } ?? "") + (s.gained.map { tr(", \(short($0)) g into the cup") } ?? "") + (s.why.map { ". \($0)" } ?? "") }.joined(separator: "\n") + "\n" }
         let marks = b.events.filter { $0.kind == .note || $0.kind == .firstDrip }
-        if !marks.isEmpty { t += "\n## marked while brewing\n\n" + marks.map { "- \(clock(max($0.at - b.from, 0))): \($0.kind == .firstDrip ? "first drip" : $0.text ?? "a moment")" }.joined(separator: "\n") + "\n" }
+        if !marks.isEmpty { t += tr("\n## marked while brewing\n\n") + marks.map { "- \(clock(max($0.at - b.from, 0))): \($0.kind == .firstDrip ? tr("first drip") : $0.text ?? tr("a moment"))" }.joined(separator: "\n") + "\n" }
         if let taste = b.tasting, !taste.isEmpty {
-            t += "\n## tasting\n\n"
-            line("words", taste.words.joined(separator: ", ")); for r in taste.ratings { line(r.quality.rawValue, "\(short(r.value)) of 10") }
-            line("enjoyment", taste.enjoyment.map { "\(short($0)) of 10" }); line("hot", taste.hot); line("warm", taste.warm); line("cool", taste.cool); line("notes", taste.notes)
+            t += tr("\n## tasting\n\n")
+            line(tr("words"), taste.words.joined(separator: ", ")); for r in taste.ratings { line(tr(choice: r.quality.rawValue), tr("\(short(r.value)) of 10")) }
+            line(tr("enjoyment"), taste.enjoyment.map { tr("\(short($0)) of 10") }); line(tr("hot"), taste.hot); line(tr("warm"), taste.warm); line(tr("cool"), taste.cool); line(tr("notes"), taste.notes)
         }
         if let n = b.notes { t += "\n\(n)\n" }
         return t

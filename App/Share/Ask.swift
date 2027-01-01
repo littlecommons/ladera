@@ -26,7 +26,7 @@ nonisolated enum KeyBox {
 /// The optional assistant. Off until someone turns it on and brings their own key.
 @Observable final class AssistantSettings {
     enum Provider: String, CaseIterable { case claude, other
-        var words: String { self == .claude ? "Claude" : "another one" }
+        var words: String { self == .claude ? tr("Claude") : tr("another one") }
     }
     var isOn: Bool { didSet { keep(isOn, "assistant.isOn"); if !isOn { allowed = [] } } }
     /// Who may be sent questions, by address. Someone says yes once for each, and it is forgotten with the key or when
@@ -55,7 +55,7 @@ nonisolated enum KeyBox {
     /// Who gets what is sent.
     var host: String? { provider == .claude ? "api.anthropic.com" : ChatService.url(address)?.host() }
     /// The same, by name, for people.
-    var receiver: String? { provider == .claude ? "Anthropic (api.anthropic.com)" : host }
+    var receiver: String? { provider == .claude ? tr("Anthropic (api.anthropic.com)") : host }
     private var place: String? { provider == .claude ? host : ChatService.url(address)?.absoluteString }
     var isAllowed: Bool { place.map(allowed.contains) == true }
     func allow() { if let place { allowed.insert(place) } }
@@ -102,7 +102,7 @@ struct AskScreen: View {
     @State private var work: Task<Void, Never>?
     @State private var importing: Navigator.Incoming?
 
-    private var start: String { switch task { case .recipe: "write me a recipe for "; case .revision: "how could this be better?"; case .variation: items.isEmpty ? "make a variation of " : "make a variation of this for "; case .coffee: "fill in this coffee from the picture"; case .anything: "" } }
+    private var start: String { switch task { case .recipe: tr("write me a recipe for "); case .revision: tr("how could this be better?"); case .variation: items.isEmpty ? tr("make a variation of ") : tr("make a variation of this for "); case .coffee: tr("fill in this coffee from the picture"); case .anything: "" } }
     private var canSend: Bool { work == nil && !(question ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -115,34 +115,34 @@ struct AskScreen: View {
                             else { Text(Self.styled(Answer(text: t.text).prose)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                         }
                     }
-                    if work != nil { HStack(spacing: 12) { ProgressView(); Text("this can take a minute").foregroundStyle(.quiet); Spacer(); Button("stop") { work?.cancel(); work = nil; undoTurn() }.buttonStyle(ChipButton(rest: Theme.block)) } }
+                    if work != nil { HStack(spacing: 12) { ProgressView(); Text(tr("this can take a minute")).foregroundStyle(.quiet); Spacer(); Button(tr("stop")) { work?.cancel(); work = nil; undoTurn() }.buttonStyle(ChipButton(rest: Theme.block)) } }
                     if let answer {
-                        if answer.isCut { Text("the answer was too long and stops in the middle. ask for something shorter.").foregroundStyle(.alert) }
-                        if answer.hasFile { Button("look at what it wrote") { importing = .init(data: Data(answer.text.utf8)) }.buttonStyle(BigButton()) }
-                        if let i = answer.tokensIn, let o = answer.tokensOut { Text("your provider counted \(i.formatted()) tokens in and \(o.formatted()) out").font(.footnote).foregroundStyle(.quiet) }
+                        if answer.isCut { Text(tr("the answer was too long and stops in the middle. ask for something shorter.")).foregroundStyle(.alert) }
+                        if answer.hasFile { Button(tr("look at what it wrote")) { importing = .init(data: Data(answer.text.utf8)) }.buttonStyle(BigButton()) }
+                        if let i = answer.tokensIn, let o = answer.tokensOut { Text(tr("your provider counted \(i.formatted()) tokens in and \(o.formatted()) out")).font(.footnote).foregroundStyle(.quiet) }
                     }
                     if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.alert) }
                     if needsWorkspace { WorkspaceField() }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(talk == nil ? "what do you want?" : "say more").font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true)
-                        TextField("", text: Binding(get: { question ?? "" }, set: { question = $0 }), axis: .vertical).font(.serif(.title3)).lineLimit(3...14).focused($isWriting).accessibilityLabel(talk == nil ? "what do you want?" : "say more")
+                        Text(talk == nil ? tr("what do you want?") : tr("say more")).font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true)
+                        TextField("", text: Binding(get: { question ?? "" }, set: { question = $0 }), axis: .vertical).font(.serif(.title3)).lineLimit(3...14).focused($isWriting).accessibilityLabel(talk == nil ? tr("what do you want?") : tr("say more"))
                     }
                     .padding(18).block().contentShape(.rect).onTapGesture { isWriting = true }
                     if talk == nil {
                         if task == .coffee || task == .anything { 
                             PicturePicker(pictures: $pictures, added: $added, framesNew: false)
-                            if pictures.contains(where: { $0.frame != nil }) { Text("of a picture you framed, only what is in the frame is sent.").font(.footnote).foregroundStyle(.quiet) }
+                            if pictures.contains(where: { $0.frame != nil }) { Text(tr("of a picture you framed, only what is in the frame is sent.")).font(.footnote).foregroundStyle(.quiet) }
                         }
-                        if !along.isEmpty || !gear.isEmpty { Block("goes along") { SwitchList { if !gear.isEmpty { Toggle(isOn: Binding(get: { !left.contains(Self.equipment) }, set: { if $0 { left.remove(Self.equipment) } else { left.insert(Self.equipment) } })) { VStack(alignment: .leading) { Text("the names of your equipment"); Text(gear.count == 1 ? "1 thing, and what it can do" : "\(gear.count) things, and what they can do").font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) }; ForEach(along, id: \.id) { i in Toggle(isOn: Binding(get: { !left.contains(i.id) }, set: { if $0 { left.remove(i.id) } else { left.insert(i.id) } })) { VStack(alignment: .leading) { Text(i.title); Text(kind(i)).font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) } } } }
+                        if !along.isEmpty || !gear.isEmpty { Block(tr("goes along")) { SwitchList { if !gear.isEmpty { Toggle(isOn: Binding(get: { !left.contains(Self.equipment) }, set: { if $0 { left.remove(Self.equipment) } else { left.insert(Self.equipment) } })) { VStack(alignment: .leading) { Text(tr("the names of your equipment")); Text(gear.count == 1 ? tr("1 thing, and what it can do") : tr("\(gear.count) things, and what they can do")).font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) }; ForEach(along, id: \.id) { i in Toggle(isOn: Binding(get: { !left.contains(i.id) }, set: { if $0 { left.remove(i.id) } else { left.insert(i.id) } })) { VStack(alignment: .leading) { Text(i.title); Text(kind(i)).font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 54).tint(.water) } } } }
                     }
-                    Text("this goes to \(settings.receiver ?? "your provider") with your key. they may charge you for it and keep it for a while: their terms apply, not ours. nothing else in the app is sent.").font(.footnote).foregroundStyle(.quiet)
-                    Button("send") { send() }.buttonStyle(BigButton()).disabled(!canSend)
+                    Text(tr("this goes to \(settings.receiver ?? tr("your provider")) with your key. they may charge you for it and keep it for a while: their terms apply, not ours. nothing else in the app is sent.")).font(.footnote).foregroundStyle(.quiet)
+                    Button(tr("send")) { send() }.buttonStyle(BigButton()).disabled(!canSend)
                 }
                 .column().padding(.vertical, 16)
             }
             .scrollDismissesKeyboard(.interactively)
-            .page().navigationTitle("ask").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("done") { work?.cancel(); dismiss() } } }
+            .page().navigationTitle(tr("ask")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("done")) { work?.cancel(); dismiss() } } }
             .sheet(item: $importing) { ImportScreen(data: $0.data) }
             .sheet(isPresented: $asksFirst) { FirstQuestion(hasItems: !along.isEmpty, hasGear: !gear.isEmpty && !left.contains(Self.equipment), hasPictures: task == .coffee || task == .anything) { settings.allow(); send() } }
         }
@@ -166,11 +166,11 @@ struct AskScreen: View {
         return items + (p.newestRecipes.filter(isNamed) as [any Item]).prefix(4) + (p.coffees.filter(isNamed) as [any Item]).prefix(4)
     }
     private static func styled(_ s: String) -> AttributedString { (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s) }
-    private func kind(_ i: any Item) -> String { i is Brew ? "brew, with its tasting and one reading a second" : type(of: i).kind.rawValue }
+    private func kind(_ i: any Item) -> String { i is Brew ? tr("brew, with its tasting and one reading a second") : type(of: i).kind.word() }
     private func undoTurn() { guard talk?.turns.last?.isMine == true else { return }; talk?.turns.removeLast(); if talk?.turns.isEmpty == true { talk = nil } }
 
     private func send() {
-        guard let host = settings.host, let key = KeyBox.read(host) else { problem = "add your key in settings first"; return }
+        guard let host = settings.host, let key = KeyBox.read(host) else { problem = tr("add your key in settings first"); return }
         // Nothing leaves before someone has said yes to this provider.
         guard settings.isAllowed else { asksFirst = true; return }
         let words = question ?? "", service = settings.service, first = talk == nil, task = task
@@ -183,7 +183,7 @@ struct AskScreen: View {
                 let parcel = await library.parcel(of: chosen, pictures: false)
                 next.instructions = AssistantGuide.text(for: task, with: names)
                 let data = await Task.detached { parcel.isEmpty ? nil : try? Exporter.json(parcel, readings: .summary) }.value
-                next.turns.append(.init(isMine: true, text: words + (data.map { "\n\nWhat I have:\n\n```json\n\(String(decoding: $0, as: UTF8.self))\n```" } ?? ""), pictures: sent))
+                next.turns.append(.init(isMine: true, text: words + (data.map { tr("\n\nWhat I have:\n\n```json\n\(String(decoding: $0, as: UTF8.self))\n```") } ?? ""), pictures: sent))
             } else { next.turns.append(.init(isMine: true, text: words)) }
             talk = next; question = nil
             do {
@@ -192,7 +192,7 @@ struct AskScreen: View {
                 talk?.turns.append(.init(isMine: false, text: a.text, raw: a.raw)); answer = a; needsWorkspace = false
             } catch {
                 guard !Task.isCancelled else { return }
-                problem = (error as? AssistantProblem)?.words ?? "there's no connection to the provider"
+                problem = (error as? AssistantProblem)?.words ?? tr("there's no connection to the provider")
                 needsWorkspace = (error as? AssistantProblem)?.isAboutWorkspace == true
                 undoTurn(); question = words
             }
@@ -208,31 +208,31 @@ struct FirstQuestion: View {
     @Environment(AssistantSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     private var sent: [String] {
-        ["what you write", hasItems ? "the brews, recipes and coffees you leave switched on, with their notes and tasting" : nil, hasGear ? "the names of your equipment and what it can do" : nil, hasPictures ? "the pictures you add" : nil,
-         "when you say more, everything said before in the same talk"].compactMap(\.self)
+        [tr("what you write"), hasItems ? tr("the brews, recipes and coffees you leave switched on, with their notes and tasting") : nil, hasGear ? tr("the names of your equipment and what it can do") : nil, hasPictures ? tr("the pictures you add") : nil,
+         tr("when you say more, everything said before in the same talk")].compactMap(\.self)
     }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("may ladera send this to an AI service?").font(.serif(.title)).accessibilityAddTraits(.isHeader)
+                Text(tr("may ladera send this to an AI service?")).font(.serif(.title)).accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("it goes to").font(.footnote).foregroundStyle(.quiet)
+                    Text(tr("it goes to")).font(.footnote).foregroundStyle(.quiet)
                     Text(settings.receiver ?? "").font(.serif(.title3))
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading).block().accessibilityElement(children: .combine)
-                Block("what is sent") {
+                Block(tr("what is sent")) {
                     VStack(alignment: .leading, spacing: 10) { ForEach(sent, id: \.self) { t in Label(t, systemImage: "arrow.up").labelStyle(.titleAndIcon) } }
                 }
-                Text("your key goes along, so they know whose question it is. they may charge you, and may keep what you send, under their own terms. nothing comes to us.")
-                Text("ladera remembers a yes for this provider. it forgets it when you delete the key or turn this off in settings.").font(.footnote).foregroundStyle(.quiet)
+                Text(tr("your key goes along, so they know whose question it is. they may charge you, and may keep what you send, under their own terms. nothing comes to us."))
+                Text(tr("ladera remembers a yes for this provider. it forgets it when you delete the key or turn this off in settings.")).font(.footnote).foregroundStyle(.quiet)
             }
             .column().padding(.top, 34).padding(.bottom, 16)
         }
         .page()
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 4) {
-                Button("allow") { dismiss(); allow() }.buttonStyle(BigButton())
-                Button("not now") { dismiss() }.frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                Button(tr("allow")) { dismiss(); allow() }.buttonStyle(BigButton())
+                Button(tr("not now")) { dismiss() }.frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
             }
             .column().padding(.top, 10).background(.paper)
         }
@@ -248,12 +248,12 @@ struct WorkspaceField: View {
         @Bindable var settings = settings
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("workspace ID").font(.footnote).foregroundStyle(.quiet).accessibilityHidden(true)
+                Text(tr("workspace ID")).font(.footnote).foregroundStyle(.quiet).accessibilityHidden(true)
                 TextField("", text: $settings.workspace, prompt: Text("wrkspc_…").foregroundStyle(.quiet)).focused($isWriting).accessibilityLabel("workspace ID")
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             .padding(.horizontal, 18).padding(.vertical, 12).block().contentShape(.rect).onTapGesture { isWriting = true }
-            Text("most keys don't need this. yours does if it works in several workspaces. it's in the ID column on [platform.claude.com/settings/workspaces](https://platform.claude.com/settings/workspaces)").font(.footnote).foregroundStyle(.quiet).tint(.water)
+            Text(LocalizedStringKey(tr("most keys don't need this. yours does if it works in several workspaces. it's in the ID column on [platform.claude.com/settings/workspaces](https://platform.claude.com/settings/workspaces)"))).font(.footnote).foregroundStyle(.quiet).tint(.water)
         }
     }
 }
@@ -265,23 +265,23 @@ struct AssistantSetup: View {
     @State private var hasKey = false
     var body: some View {
         @Bindable var settings = settings
-        Block("ask from inside the app") {
+        Block(tr("ask from inside the app")) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("optional. you need your own key from a provider, and they may charge you for each question. the app works the same without it.").foregroundStyle(.quiet)
-                SwitchBlock("use it", isOn: $settings.isOn)
+                Text(tr("optional. you need your own key from a provider, and they may charge you for each question. the app works the same without it.")).foregroundStyle(.quiet)
+                SwitchBlock(tr("use it"), isOn: $settings.isOn)
                 if settings.isOn {
                     VStack(alignment: .leading, spacing: 10) {
-                        ChipChoice("provider", selection: $settings.provider, options: AssistantSettings.Provider.allCases.map { ($0, $0.words) })
-                        FactFields(fields: settings.provider == .claude ? [.text("model", $settings.claudeModel.orNothing)] : [.long("address", $settings.address.orNothing), .text("model", $settings.model.orNothing)])
-                        if hasKey { HStack { Label("your key is saved on this phone", systemImage: "key.fill"); Spacer(); Button("delete") { settings.deleteKey(); look() }.frame(minHeight: 44) }.padding(.horizontal, 18).frame(minHeight: 60).block() }
+                        ChipChoice(tr("provider"), selection: $settings.provider, options: AssistantSettings.Provider.allCases.map { ($0, $0.words) })
+                        FactFields(fields: settings.provider == .claude ? [.text(tr("model"), $settings.claudeModel.orNothing)] : [.long(tr("address"), $settings.address.orNothing), .text(tr("model"), $settings.model.orNothing)])
+                        if hasKey { HStack { Label(tr("your key is saved on this phone"), systemImage: "key.fill"); Spacer(); Button(tr("delete")) { settings.deleteKey(); look() }.frame(minHeight: 44) }.padding(.horizontal, 18).frame(minHeight: 60).block() }
                         else if settings.host != nil {
-                            HStack { SecureField("paste your key", text: Binding(get: { key ?? "" }, set: { key = $0 })).textContentType(nil); Button("save") { if let h = settings.host { KeyBox.write(key, h) }; key = nil; look() }.disabled((key ?? "").isEmpty).frame(minHeight: 44) }.padding(.horizontal, 18).frame(minHeight: 60).block()
+                            HStack { SecureField(tr("paste your key"), text: Binding(get: { key ?? "" }, set: { key = $0 })).textContentType(nil); Button(tr("save")) { if let h = settings.host { KeyBox.write(key, h) }; key = nil; look() }.disabled((key ?? "").isEmpty).frame(minHeight: 44) }.padding(.horizontal, 18).frame(minHeight: 60).block()
                         }
                     }
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     if settings.provider == .claude { WorkspaceField() }
-                    if settings.provider == .other { Text(settings.address.isEmpty || settings.host != nil ? "any service with the common “chat completions” form. the address looks like https://…/v1" : "the address has to start with https://").font(.footnote).foregroundStyle(settings.address.isEmpty || settings.host != nil ? Theme.quiet : Theme.alert) }
-                    Text("the key stays in this phone's keychain. it's never in a file or a copy of your data.").font(.footnote).foregroundStyle(.quiet)
+                    if settings.provider == .other { Text(settings.address.isEmpty || settings.host != nil ? tr("any service with the common “chat completions” form. the address looks like https://…/v1") : tr("the address has to start with https://")).font(.footnote).foregroundStyle(settings.address.isEmpty || settings.host != nil ? Theme.quiet : Theme.alert) }
+                    Text(tr("the key stays in this phone's keychain. it's never in a file or a copy of your data.")).font(.footnote).foregroundStyle(.quiet)
                 }
             }
         }

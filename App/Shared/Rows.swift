@@ -17,17 +17,17 @@ struct ItemActions: View {
     @Environment(Navigator.self) private var navigator
     var body: some View {
         if isRow {
-            if let c = item as? Coffee { Button("brew it", systemImage: "drop.fill") { navigator.brew(BrewPlan(coffee: c, in: library)) }; favorite(c, \.favorite) }
-            if let r = item as? Recipe { Button("brew it", systemImage: "drop.fill") { navigator.brew(BrewPlan(recipe: r, in: library)) }; favorite(r, \.favorite) }
-            if let v = item as? Variation, let r = library.recipe(v.base.id) { Button("brew it", systemImage: "drop.fill") { var p = BrewPlan(recipe: r, variation: v, in: library); if let c = library.coffee(v.coffee?.id) { p.coffee = c.id; p.chooseBag(in: library) }; navigator.brew(p) } }
-            if let b = item as? Brew { Button("brew it again", systemImage: "drop.fill") { navigator.brew(BrewPlan(again: b, in: library)) }; favorite(b, \.favorite) }
+            if let c = item as? Coffee { Button(tr("brew it"), systemImage: "drop.fill") { navigator.brew(BrewPlan(coffee: c, in: library)) }; favorite(c, \.favorite) }
+            if let r = item as? Recipe { Button(tr("brew it"), systemImage: "drop.fill") { navigator.brew(BrewPlan(recipe: r, in: library)) }; favorite(r, \.favorite) }
+            if let v = item as? Variation, let r = library.recipe(v.base.id) { Button(tr("brew it"), systemImage: "drop.fill") { var p = BrewPlan(recipe: r, variation: v, in: library); if let c = library.coffee(v.coffee?.id) { p.coffee = c.id; p.chooseBag(in: library) }; navigator.brew(p) } }
+            if let b = item as? Brew { Button(tr("brew it again"), systemImage: "drop.fill") { navigator.brew(BrewPlan(again: b, in: library)) }; favorite(b, \.favorite) }
         }
-        Button("share", systemImage: "square.and.arrow.up") { isSharing.wrappedValue = true }
-        Button(item.isArchived ? "bring back" : "archive", systemImage: item.isArchived ? "tray.and.arrow.up" : "archivebox") { Task { await library.archive(item, !item.isArchived) } }
-        Button("delete", systemImage: "trash", role: .destructive) { isDeleting.wrappedValue = true }
+        Button(tr("share"), systemImage: "square.and.arrow.up") { isSharing.wrappedValue = true }
+        Button(item.isArchived ? tr("bring back") : tr("archive"), systemImage: item.isArchived ? "tray.and.arrow.up" : "archivebox") { Task { await library.archive(item, !item.isArchived) } }
+        Button(tr("delete"), systemImage: "trash", role: .destructive) { isDeleting.wrappedValue = true }
     }
     private func favorite<T: Item>(_ i: T, _ key: WritableKeyPath<T, Bool>) -> some View {
-        Button(i[keyPath: key] ? "not a favorite" : "favorite", systemImage: i[keyPath: key] ? "star.slash" : "star") { var x = i; x[keyPath: key].toggle(); let y = x; Task { await library.save(y) } }
+        Button(i[keyPath: key] ? tr("not a favorite") : tr("favorite"), systemImage: i[keyPath: key] ? "star.slash" : "star") { var x = i; x[keyPath: key].toggle(); let y = x; Task { await library.save(y) } }
     }
 }
 
@@ -42,7 +42,7 @@ struct ItemMenu: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if isRow { content.contextMenu { ItemActions(item: item, isDeleting: $isDeleting, isSharing: $isSharing) } }
-            else { content.toolbar { ToolbarItem(placement: .topBarTrailing) { Menu("more", systemImage: "ellipsis") { ItemActions(item: item, isDeleting: $isDeleting, isSharing: $isSharing, isRow: false) } } } }
+            else { content.toolbar { ToolbarItem(placement: .topBarTrailing) { Menu(tr("more"), systemImage: "ellipsis") { ItemActions(item: item, isDeleting: $isDeleting, isSharing: $isSharing, isRow: false) } } } }
         }
         .askToDelete([item], canArchive: true, isAsking: $isDeleting, deleted: onDelete)
         .sheet(isPresented: $isSharing) { ShareSheet(items: [item]) }
@@ -63,7 +63,7 @@ struct NoticeBar: View {
             HStack(spacing: 14) {
                 Text(n.text).font(.subheadline).lineLimit(3)
                 Spacer(minLength: 0)
-                if !n.undo.isEmpty { Button("undo") { Task { await library.undo(n) } }.font(.subheadline.weight(.bold)).frame(minHeight: 44).padding(.horizontal, 6) }
+                if !n.undo.isEmpty { Button(tr("undo")) { Task { await library.undo(n) } }.font(.subheadline.weight(.bold)).frame(minHeight: 44).padding(.horizontal, 6) }
             }
             .padding(.leading, 18).padding(.trailing, 12).padding(.vertical, 6).frame(minHeight: 56)
             .foregroundStyle(.paper).background(.ink, in: .rect(cornerRadius: 18))
@@ -83,6 +83,6 @@ struct ArchivedToggle: View {
     let count: Int
     @Binding var isShown: Bool
     var body: some View {
-        if count > 0 { Button(isShown ? "hide archived" : "show \(count) archived") { withAnimation { isShown.toggle() } }.buttonStyle(ChipButton()).frame(maxWidth: .infinity).padding(.vertical, 12) }
+        if count > 0 { Button(isShown ? tr("hide archived") : tr("show \(count) archived")) { withAnimation { isShown.toggle() } }.buttonStyle(ChipButton()).frame(maxWidth: .infinity).padding(.vertical, 12) }
     }
 }

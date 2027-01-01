@@ -60,19 +60,19 @@ public enum Seeds {
     #endif
 
     public static var recipes: [Recipe] {
-        var a = base("three clear pours", 100, degrees: 98, grind: "58")
+        var a = base(tr("three clear pours"), 100, degrees: 98, grind: "58")
         a.source = Source(.personal); a.validated = true
-        a.validationNote = "a real, successful brew: a favorite washed coffee and one of the best pour-overs ever. it was not recorded."
-        a.steps = steps(200, bloomEnd: 40, cover: "circular pour covering 70–80% of the slurry")
-        var b = base("sweet and slow", 101, degrees: 92, grind: "57")
-        b.source = Source(.ai, credit: "adapted with AI from someone else's recommendations for a washed coffee.")
-        b.steps = steps(300, bloomEnd: 45, cover: "circular pour covering 75–80% of the slurry")
+        a.validationNote = tr("a real, successful brew: a favorite washed coffee and one of the best pour-overs ever. it was not recorded.")
+        a.steps = steps(200, bloomEnd: 40, cover: tr("circular pour covering 70–80% of the slurry"))
+        var b = base(tr("sweet and slow"), 101, degrees: 92, grind: "57")
+        b.source = Source(.ai, credit: tr("adapted with AI from someone else's recommendations for a washed coffee."))
+        b.steps = steps(300, bloomEnd: 45, cover: tr("circular pour covering 75–80% of the slurry"))
         return [a, b]
     }
 
     private static func base(_ name: String, _ n: Int, degrees: Double, grind: String) -> Recipe {
         var r = Recipe(name: name, dose: 15); r.id = id(n); r.water = 240; r.temperature = degrees; r.time = Span(150, 195)
-        r.setup.brewer = Link(id: id(20), name: "Hario V60, plastic"); r.setup.grinder = Link(id: id(10), name: "DF83V, SSP MP")
+        r.setup.brewer = Link(id: id(20), name: tr("Hario V60, plastic")); r.setup.grinder = Link(id: id(10), name: "DF83V, SSP MP")
         r.setup.burrs = "SSP MP"; r.setup.grind = grind; r.setup.water = Link(id: id(30), name: "5/40")
         return r
     }
@@ -81,14 +81,14 @@ public enum Seeds {
         func s(_ i: Int, _ step: Step, _ change: (inout Step) -> Void) -> Step { var s = step; s.id = id(n + i); change(&s); return s }
         let second = bloomEnd, third = bloomEnd + 30
         return [
-            s(0, Step(.pour, name: "bloom", start: 0, duration: 10, target: 50)) { $0.flow = FlowTarget(5); $0.style = "small concentric circles"; $0.height = Span(3, 4) },
-            s(1, Step(.handsOn, name: "swirl", start: 10, duration: 5)) { $0.action = .swirl; $0.strength = .moderate },
-            s(2, Step(.wait, name: "bloom", start: 15, duration: bloomEnd - 15)) { _ in },
-            s(3, Step(.pour, name: "second pour", start: second, duration: 20, target: 150)) { $0.flow = FlowTarget(5); $0.style = cover; $0.height = Span(4, 5); $0.note = "no swirl after this pour" },
+            s(0, Step(.pour, name: tr("bloom"), start: 0, duration: 10, target: 50)) { $0.flow = FlowTarget(5); $0.style = tr("small concentric circles"); $0.height = Span(3, 4) },
+            s(1, Step(.handsOn, name: tr("swirl"), start: 10, duration: 5)) { $0.action = .swirl; $0.strength = .moderate },
+            s(2, Step(.wait, name: tr("bloom"), start: 15, duration: bloomEnd - 15)) { _ in },
+            s(3, Step(.pour, name: tr("second pour"), start: second, duration: 20, target: 150)) { $0.flow = FlowTarget(5); $0.style = cover; $0.height = Span(4, 5); $0.note = tr("no swirl after this pour") },
             s(4, Step(.wait, start: second + 20, duration: 10)) { _ in },
-            s(5, Step(.pour, name: "last pour", start: third, duration: 18, target: 240)) { $0.flow = FlowTarget(5); $0.style = "smaller circles"; $0.height = Span(3, 4) },
-            s(6, Step(.handsOn, name: "swirl", start: third + 18, duration: 5)) { $0.action = .swirl; $0.strength = .gentle; $0.note = "one leveling swirl" },
-            s(7, Step(.drawdown, start: third + 23)) { $0.note = "no more agitation" },
+            s(5, Step(.pour, name: tr("last pour"), start: third, duration: 18, target: 240)) { $0.flow = FlowTarget(5); $0.style = tr("smaller circles"); $0.height = Span(3, 4) },
+            s(6, Step(.handsOn, name: tr("swirl"), start: third + 18, duration: 5)) { $0.action = .swirl; $0.strength = .gentle; $0.note = tr("one leveling swirl") },
+            s(7, Step(.drawdown, start: third + 23)) { $0.note = tr("no more agitation") },
         ]
     }
 }

@@ -98,7 +98,7 @@ final class BrewOnLockScreen {
     /// A pour, a stage or something to turn: worth a sound when the person looks elsewhere. Waiting isn't.
     private func needsHands(_ g: BrewRun.Guide) -> Bool { switch g.step?.kind { case .pour, .stage, .handsOn: true; default: false } }
     private func alert(_ now: BrewNow) -> AlertConfiguration {
-        let title = now.word ?? now.step ?? "the next step", target = now.target.map { "to \(Say.number($0)) g" } ?? now.next.map { "then \($0)" } ?? ""
+        let title = now.word ?? now.step ?? tr("the next step"), target = now.target.map { tr("to \(Say.number($0)) g") } ?? now.next.map { tr("then \($0)") } ?? ""
         return AlertConfiguration(title: "\(title)", body: "\(target)", sound: .default)
     }
 
@@ -111,15 +111,15 @@ final class BrewOnLockScreen {
         n.target = about.isShot ? s.recipe?.yield ?? s.plan.aim ?? g.target : g.target ?? s.plan.aim
         n.bar = g.pressureIsFresh ? g.pressure : nil
         n.barTarget = about.hasSensor ? g.pressureTarget : nil
-        n.missing = hadScale && !g.scaleIsFresh ? "no weight from the scale" : hadSensor && !g.pressureIsFresh ? "no pressure from the sensor" : nil
+        n.missing = hadScale && !g.scaleIsFresh ? tr("no weight from the scale") : hadSensor && !g.pressureIsFresh ? tr("no pressure from the sensor") : nil
         if let next = g.next, s.recipe != nil {
             n.next = LiveWords.short(next.step, on: g.drain)
             let time = !g.scaleIsFresh && !g.pressureIsFresh || g.endings.first?.when == .time || g.step?.kind == .wait || g.step?.kind == .handsOn || g.step?.kind == .drawdown
             if time, let left = g.left, left > 0, !g.isDue, !g.awaitsPressure { n.until = .now + left; n.from = .now - max((g.endings.first { $0.when == .time }?.value ?? g.step?.duration ?? left) - left, 0) } else { n.when = LiveWords.when(g, measures: s.hasScale) }
         }
-        if g.isDue, let i = g.index, g.next != nil { n.ask = .next(i); n.word = "go on when you're ready" }
+        if g.isDue, let i = g.index, g.next != nil { n.ask = .next(i); n.word = tr("go on when you're ready") }
         else if g.ended != nil || g.isDue || g.hasReached || g.moment == .stop && g.next == nil { n.ask = .end }
-        n.word = n.word ?? (g.ended.map { "over at \(Say.clock($0))?" } ?? (g.moment == .stop || g.hasReached ? "stop" : g.pace == .fast ? "slower" : g.pace == .slow ? "faster" : g.pressurePace == .fast ? "ease off" : g.pressurePace == .slow ? "press more" : nil))
+        n.word = n.word ?? (g.ended.map { tr("over at \(Say.clock($0))?") } ?? (g.moment == .stop || g.hasReached ? tr("stop") : g.pace == .fast ? tr("slower") : g.pace == .slow ? tr("faster") : g.pressurePace == .fast ? tr("ease off") : g.pressurePace == .slow ? tr("press more") : nil))
         // Without anything to end it, a brew by hand ends by hand.
         if n.ask == nil, g.next == nil, !s.auto.ends, g.moment != .pour, g.moment != .stage { n.ask = .end }
         return n

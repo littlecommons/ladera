@@ -1,4 +1,6 @@
+import Model
 import ActivityKit
+import Model
 import Glance
 import SwiftUI
 import WidgetKit
@@ -17,7 +19,7 @@ struct BrewLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) { Fresh(until: now.good, alignment: .trailing) { NumberSide(about: about, now: now, isOld: c.isStale) } old: { EmptyView() }.padding(.trailing, 6) }
                 DynamicIslandExpandedRegion(.bottom) { FreshFoot(about: about, now: now, isOld: c.isStale).padding(.horizontal, 6).padding(.top, 4) }
             } compactLeading: {
-                if now.result != nil { Image(systemName: "checkmark").foregroundStyle(Theme.water).accessibilityLabel("the brew is done") }
+                if now.result != nil { Image(systemName: "checkmark").foregroundStyle(Theme.water).accessibilityLabel(tr("the brew is done")) }
                 else { Clock(now: now, isOld: c.isStale, alignment: .center).font(.number(15)).frame(width: 40) }
             } compactTrailing: {
                 Fresh(until: now.good, alignment: .trailing) { Small(about: about, now: now, isOld: c.isStale) } old: { Small(about: about, now: now, isOld: true) }.font(.number(15)).foregroundStyle(Theme.water)
@@ -66,14 +68,14 @@ private struct Clock: View {
 private struct Small: View {
     let about: BrewActivity, now: BrewNow, isOld: Bool
     var body: some View {
-        if let r = now.result { Text(r.output.map { Say.weight($0) } ?? Say.clock(r.seconds)).minimumScaleFactor(0.6).accessibilityLabel(r.output.map { "\(Say.weight($0)) grams" } ?? "done") }
-        else if now.isAsleep { Image(systemName: "hand.tap.fill").accessibilityLabel("touch to go on in ladera") }
-        else if isOld || now.missing != nil { Image(systemName: "exclamationmark").foregroundStyle(Theme.alert).accessibilityLabel("no new readings") }
-        else if now.ask != nil, now.word != nil { Image(systemName: "hand.tap.fill").accessibilityLabel("the brew waits for you") }
-        else if let g = now.grams { Text(Say.weight(g)).contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.6).accessibilityLabel("\(Say.weight(g)) grams") }
+        if let r = now.result { Text(r.output.map { Say.weight($0) } ?? Say.clock(r.seconds)).minimumScaleFactor(0.6).accessibilityLabel(r.output.map { tr("\(Say.weight($0)) grams") } ?? tr("done")) }
+        else if now.isAsleep { Image(systemName: "hand.tap.fill").accessibilityLabel(tr("touch to go on in ladera")) }
+        else if isOld || now.missing != nil { Image(systemName: "exclamationmark").foregroundStyle(Theme.alert).accessibilityLabel(tr("no new readings")) }
+        else if now.ask != nil, now.word != nil { Image(systemName: "hand.tap.fill").accessibilityLabel(tr("the brew waits for you")) }
+        else if let g = now.grams { Text(Say.weight(g)).contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.6).accessibilityLabel(tr("\(Say.weight(g)) grams")) }
         else if let b = now.bar { Text(Say.flow(b)).lineLimit(1).minimumScaleFactor(0.6).accessibilityLabel("\(Say.flow(b)) bar") }
         else if let u = now.until, u > .now { Text(timerInterval: Date.now...u, countsDown: true, showsHours: false).multilineTextAlignment(.trailing).frame(width: 36).minimumScaleFactor(0.6) }
-        else { Image(systemName: "drop.fill").accessibilityLabel("a brew is running") }
+        else { Image(systemName: "drop.fill").accessibilityLabel(tr("a brew is running")) }
     }
 }
 
@@ -84,7 +86,7 @@ private struct StepSide: View {
         VStack(alignment: .leading, spacing: 0) {
             Clock(now: now, isOld: isOld).font(.number(34)).frame(maxWidth: 130, alignment: .leading)
             Text(now.result != nil || now.isAsleep ? about.name : now.step ?? about.name).font(.system(.headline, design: .serif, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
-            if about.isSimulated { Label("simulated", systemImage: "theatermasks").font(.caption2) }
+            if about.isSimulated { Label(tr("simulated"), systemImage: "theatermasks").font(.caption2) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -96,8 +98,8 @@ private struct NumberSide: View {
     private var isFresh: Bool { !isOld && now.missing == nil || now.result != nil }
     var body: some View {
         HStack(alignment: .top, spacing: 18) {
-            if isFresh, now.result == nil, let b = now.bar { number(Say.flow(b), "bar", now.barTarget.map { "to \(Say.flow($0))" }, "\(Say.flow(b)) bar") }
-            if isFresh, let g = now.grams { number(Say.weight(g), "g", now.result != nil ? (about.isShot ? "in the cup" : "of water") : now.target.map { "to \(Say.number($0))" }, "\(Say.weight(g)) grams") }
+            if isFresh, now.result == nil, let b = now.bar { number(Say.flow(b), "bar", now.barTarget.map { tr("to \(Say.flow($0))") }, "\(Say.flow(b)) bar") }
+            if isFresh, let g = now.grams { number(Say.weight(g), "g", now.result != nil ? (about.isShot ? tr("in the cup") : tr("of water")) : now.target.map { tr("to \(Say.number($0))") }, tr("\(Say.weight(g)) grams")) }
         }
     }
     private func number(_ v: String, _ unit: String, _ below: String?, _ words: String) -> some View {
@@ -106,7 +108,7 @@ private struct NumberSide: View {
             if let below { Text(below).font(.system(.headline, design: .serif, weight: .medium)) }
         }
         .lineLimit(1).minimumScaleFactor(0.6)
-        .accessibilityElement(children: .ignore).accessibilityLabel([words, below, now.result == nil ? "at \(Say.clock(now.clock))" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityElement(children: .ignore).accessibilityLabel([words, below, now.result == nil ? tr("at \(Say.clock(now.clock))") : nil].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
@@ -125,14 +127,14 @@ private struct Foot: View {
 
     var body: some View {
         if let r = now.result {
-            line(r.dose.map { "\(Say.kept(Say.grams($0))) of coffee. how was it?" } ?? "how was it?")
+            line(r.dose.map { tr("\(Say.kept(Say.grams($0))) of coffee. how was it?") } ?? tr("how was it?"))
         } else if isOld || now.isAsleep {
             // By the clock there is no reading that could be old. The app just couldn't go on by itself.
-            line(!now.isAsleep && (about.hasScale || about.hasSensor) ? "nothing new since \(Say.clock(now.clock)). touch to open ladera" : "touch to go on in ladera")
+            line(!now.isAsleep && (about.hasScale || about.hasSensor) ? tr("nothing new since \(Say.clock(now.clock)). touch to open ladera") : tr("touch to go on in ladera"))
         } else if let ask = now.ask {
             HStack(spacing: 12) {
-                Text(now.word ?? now.next.map { "then \($0)" } ?? "touch when it's done").font(.system(.headline, design: .serif, weight: .medium)).lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
-                Button(intent: GoOnIntent(brew: about.brew, ask: ask)) { Text(ask == .end ? "end" : "next").font(.system(.title3, design: .serif, weight: .medium)).padding(.horizontal, 14).frame(minHeight: 32) }
+                Text(now.word ?? now.next.map { tr("then \($0)") } ?? tr("touch when it's done")).font(.system(.headline, design: .serif, weight: .medium)).lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
+                Button(intent: GoOnIntent(brew: about.brew, ask: ask)) { Text(ask == .end ? tr("end") : tr("next")).font(.system(.title3, design: .serif, weight: .medium)).padding(.horizontal, 14).frame(minHeight: 32) }
                     .buttonStyle(.borderedProminent).tint(Theme.water).foregroundStyle(Theme.onWater)
             }
             .frame(minHeight: 44)
@@ -140,7 +142,7 @@ private struct Foot: View {
             ZStack(alignment: .leading) {
                 bar
                 HStack(spacing: 6) {
-                    Text(now.missing ?? now.word ?? now.next.map { "then \($0)" } ?? "the last step").font(.system(.headline, design: .serif, weight: .medium)).foregroundStyle(now.missing != nil ? Theme.alert : Theme.ink)
+                    Text(now.missing ?? now.word ?? now.next.map { tr("then \($0)") } ?? tr("the last step")).font(.system(.headline, design: .serif, weight: .medium)).foregroundStyle(now.missing != nil ? Theme.alert : Theme.ink)
                     Spacer(minLength: 4)
                     if now.word == nil, now.missing == nil {
                         if let u = now.until, u > .now { Text(timerInterval: Date.now...u, countsDown: true, showsHours: false).font(.number(17)).multilineTextAlignment(.trailing).frame(width: 56) }

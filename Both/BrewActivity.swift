@@ -1,4 +1,6 @@
+import Model
 import ActivityKit
+import Model
 import AppIntents
 import Foundation
 import Glance

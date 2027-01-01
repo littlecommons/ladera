@@ -54,11 +54,11 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
     func isFresh(at now: Double = steadyNow()) -> Bool { isLive && lastReading.map { now - $0 < 1.5 } ?? false }
     var status: String {
         switch state {
-        case .off: "off"
-        case .waiting: "waiting for it to wake up"
-        case .connecting: "connecting"
-        case .checking: "checking it"
-        case .live: isOverloaded ? "too much weight on it" : wrongUnit ? "set it to grams" : isFresh() || model.measuresStrength ? "connected" : "connected, no readings"
+        case .off: tr("off")
+        case .waiting: tr("waiting for it to wake up")
+        case .connecting: tr("connecting")
+        case .checking: tr("checking it")
+        case .live: isOverloaded ? tr("too much weight on it") : wrongUnit ? tr("set it to grams") : isFresh() || model.measuresStrength ? tr("connected") : tr("connected, no readings")
         case .failed(let why): why
         }
     }
@@ -151,7 +151,7 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
 
     /// Only for a device whose readings the person has compared with its own screen.
     func send(_ command: Command, to c: Connection) {
-        guard c.isLive, let data = c.adapter.data(for: command) else { c.reply = "this device doesn't have that"; return }
+        guard c.isLive, let data = c.adapter.data(for: command) else { c.reply = tr("this device doesn't have that"); return }
         c.reply = nil; c.checks = (command, steadyNow() + 3, c.grams)
         c.outbox.append(data); drain(c)
     }
@@ -170,7 +170,7 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
         for c in connections {
             if let t = c.awaitingUntil, now >= t { c.awaitingUntil = nil }
             drain(c)
-            if let d = c.deadline, now >= d { c.deadline = nil; again(c, "it didn't answer. wake it up and close other scale apps") }
+            if let d = c.deadline, now >= d { c.deadline = nil; again(c, tr("it didn't answer. wake it up and close other scale apps")) }
             if let x = c.checks {
                 // No device's word is taken for it: the readings have to show that something happened.
                 let worked: Bool? = switch x.command {
@@ -180,7 +180,7 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
                 case .resetTimer: c.timer.map { $0 == .reset }
                 default: nil
                 }
-                if worked == true { c.reply = "done"; c.checks = nil } else if now > x.until { c.reply = worked == nil ? "sent. the readings can't show if it worked" : "it didn't do it. some versions only obey in certain modes"; c.checks = nil }
+                if worked == true { c.reply = tr("done"); c.checks = nil } else if now > x.until { c.reply = worked == nil ? tr("sent. the readings can't show if it worked") : tr("it didn't do it. some versions only obey in certain modes"); c.checks = nil }
             }
         }
     }
@@ -232,9 +232,9 @@ extension Radio: @preconcurrency CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn: trouble = nil; scan(); reconnect(); return
-        case .poweredOff: trouble = "bluetooth is off. turn it on in control center"
-        case .unauthorized: trouble = "the app isn't allowed to use bluetooth. you can change that in the phone's settings"
-        case .unsupported: trouble = "this device has no bluetooth for scales"
+        case .poweredOff: trouble = tr("bluetooth is off. turn it on in control center")
+        case .unauthorized: trouble = tr("the app isn't allowed to use bluetooth. you can change that in the phone's settings")
+        case .unsupported: trouble = tr("this device has no bluetooth for scales")
         default: trouble = nil
         }
         for c in connections { forget(c); c.state = .off }
@@ -256,7 +256,7 @@ extension Radio: @preconcurrency CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: (any Error)?) {
-        connection(p.identifier).map { again($0, "couldn't connect. close other scale apps") }
+        connection(p.identifier).map { again($0, tr("couldn't connect. close other scale apps")) }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: (any Error)?) {
@@ -270,7 +270,7 @@ extension Radio: @preconcurrency CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: (any Error)?) {
         guard let c = connection(p.identifier) else { return }
         let gatt = c.model.gatt
-        guard let main = p.services?.first(where: { $0.uuid == CBUUID(string: gatt.service) }) else { return again(c, "it doesn't offer its readings") }
+        guard let main = p.services?.first(where: { $0.uuid == CBUUID(string: gatt.service) }) else { return again(c, tr("it doesn't offer its readings")) }
         p.discoverCharacteristics([CBUUID(string: gatt.readings)] + (gatt.commands.map { [CBUUID(string: $0)] } ?? []), for: main)
         if let info = p.services?.first(where: { $0.uuid == Self.information }) { c.readsLeft += 1; p.discoverCharacteristics([Self.modelNumber, Self.firmwareNumber], for: info) }
     }
@@ -282,7 +282,7 @@ extension Radio: @preconcurrency CBPeripheralDelegate {
             else if x.uuid == CBUUID(string: c.model.gatt.readings) { c.readings = x }
             else if let to = c.model.gatt.commands, x.uuid == CBUUID(string: to) { c.commands = x }
         }
-        if service.uuid == Self.information { c.readsLeft -= 1 } else if c.readings == nil { return again(c, "it doesn't offer its readings") }
+        if service.uuid == Self.information { c.readsLeft -= 1 } else if c.readings == nil { return again(c, tr("it doesn't offer its readings")) }
         listen(c)
     }
 
@@ -297,7 +297,7 @@ extension Radio: @preconcurrency CBPeripheralDelegate {
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor x: CBCharacteristic, error: (any Error)?) {
         guard let c = connection(p.identifier) else { return }
-        guard error == nil, x.isNotifying else { return again(c, "it wouldn't send its readings") }
+        guard error == nil, x.isNotifying else { return again(c, tr("it wouldn't send its readings")) }
         c.state = .live; c.deadline = nil; c.outbox = c.adapter.questions; drain(c)
     }
 

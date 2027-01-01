@@ -38,24 +38,24 @@ final class Cues: NSObject {
 
     static func words(_ cue: Cue, on drain: Brewer.Drain? = nil) -> String? {
         switch cue {
-        case .ready: "pour when you're ready"
-        case .pour(let g): g.map { "pour to \(Say.number($0))" } ?? "pour"
-        case .stopPouring, .yieldReached: "stop"
-        case .soon(3): "get ready"
+        case .ready: tr("pour when you're ready")
+        case .pour(let g): g.map { tr("pour to \(Say.number($0))") } ?? tr("pour")
+        case .stopPouring, .yieldReached: tr("stop")
+        case .soon(3): tr("get ready")
         case .handsOn(let a, _): a.words(on: drain)
-        case .handsOff: "let go"
-        case .drawdown: "let it drain"
+        case .handsOff: tr("let go")
+        case .drawdown: tr("let it drain")
         case .stage(let name): name
-        case .tooFast: "slower"
-        case .tooSlow: "faster"
-        case .scaleLost: "the scale is gone"
-        case .pressureLost: "the pressure sensor is gone"
-        case .arriving: "tap start"
-        case .due(.wait), .due(.stage): "next"
-        case .due(.handsOn): "let go"
-        case .seemsOver: "is it over?"
-        case .longer: "longer than planned. stop when you like"
-        case .finished: "done"
+        case .tooFast: tr("slower")
+        case .tooSlow: tr("faster")
+        case .scaleLost: tr("the scale is gone")
+        case .pressureLost: tr("the pressure sensor is gone")
+        case .arriving: tr("tap start")
+        case .due(.wait), .due(.stage): tr("next")
+        case .due(.handsOn): tr("let go")
+        case .seemsOver: tr("is it over?")
+        case .longer: tr("longer than planned. stop when you like")
+        case .finished: tr("done")
         default: nil
         }
     }

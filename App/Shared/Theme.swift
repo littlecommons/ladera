@@ -90,7 +90,7 @@ struct ChipButton: ButtonStyle {
 /// Says that no coffee was made. It goes with every simulated number and graph.
 struct SimulatedTag: View {
     var body: some View {
-        Label("simulated", systemImage: "theatermasks").font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 4)
+        Label(tr("simulated"), systemImage: "theatermasks").font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 4)
             .foregroundStyle(.paper).background(.ink, in: .capsule)
     }
 }

@@ -36,16 +36,16 @@ struct PhotoChoice: View {
         VStack(alignment: .leading, spacing: 8) {
             FlowRow {
                 Menu {
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("camera", systemImage: "camera") { usesCamera = true } }
-                    Button("photos", systemImage: "photo.on.rectangle") { usesPhotos = true }
-                    if canPaste { Button("paste", systemImage: "doc.on.clipboard") { let d = CopiedPicture.read(); isWorking = true; Task { await open(d) } } }
-                } label: { Label(has ? "another photo" : "use your own photo", systemImage: "camera") }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button(tr("camera"), systemImage: "camera") { usesCamera = true } }
+                    Button(tr("photos"), systemImage: "photo.on.rectangle") { usesPhotos = true }
+                    if canPaste { Button(tr("paste"), systemImage: "doc.on.clipboard") { let d = CopiedPicture.read(); isWorking = true; Task { await open(d) } } }
+                } label: { Label(has ? tr("another photo") : tr("use your own photo"), systemImage: "camera") }
                     .menuStyle(.button).buttonStyle(ChipButton(rest: Theme.paper)).disabled(isWorking)
-                if has { Button("zoom and move", systemImage: "crop") { reframe() }.buttonStyle(ChipButton(rest: Theme.paper)) }
-                if has { Button("use the drawing") { withAnimation(.snappy) { pictures = nil; fresh = [:] } }.buttonStyle(ChipButton(rest: Theme.paper)) }
+                if has { Button(tr("zoom and move"), systemImage: "crop") { reframe() }.buttonStyle(ChipButton(rest: Theme.paper)) }
+                if has { Button(tr("use the drawing")) { withAnimation(.snappy) { pictures = nil; fresh = [:] } }.buttonStyle(ChipButton(rest: Theme.paper)) }
                 if isWorking { ProgressView().frame(minHeight: 44) }
             }
-            if hasFailed { Text("that photo couldn't be read. try another one.").font(.footnote).foregroundStyle(.alert) }
+            if hasFailed { Text(tr("that photo couldn't be read. try another one.")).font(.footnote).foregroundStyle(.alert) }
         }
         .watchesCopied($canPaste)
         .photosPicker(isPresented: $usesPhotos, selection: $chosen, matching: .images)

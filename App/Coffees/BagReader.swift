@@ -21,20 +21,20 @@ struct ReadFromBag: View {
     let foundAny: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(foundAny ? "filled in from the picture. check it before you save." : "no words found in the picture. you can write them below.", systemImage: "text.viewfinder").font(.footnote).foregroundStyle(.quiet)
+            Label(foundAny ? tr("filled in from the picture. check it before you save.") : tr("no words found in the picture. you can write them below."), systemImage: "text.viewfinder").font(.footnote).foregroundStyle(.quiet)
             if !rest.isEmpty {
-                Text("also on the bag. touch one to say what it is.").font(.footnote).foregroundStyle(.quiet)
+                Text(tr("also on the bag. touch one to say what it is.")).font(.footnote).foregroundStyle(.quiet)
                 FlowRow {
                     ForEach(rest, id: \.self) { line in
                         Menu(line) {
-                            Button("name") { put(line, \.name) }
-                            Button("roaster") { put(line, \.roaster) }
-                            Button("tasting notes") { coffee.roasterNotes += line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }; done(line) }
-                            Menu("where it's from") { Button("country") { put(line, \.country) }; Button("region") { put(line, \.region) }; Button("farm") { put(line, \.farm) }; Button("producer") { put(line, \.producer) }; Button("variety") { put(line, \.variety) }; Button("process") { put(line, \.process) }; Button("harvest") { put(line, \.harvest) } }
-                            Button("your notes") { coffee.notes = [coffee.notes, line].compactMap { $0 }.joined(separator: "\n"); done(line) }
-                            Button("not needed", role: .destructive) { done(line) }
+                            Button(tr("name")) { put(line, \.name) }
+                            Button(tr("roaster")) { put(line, \.roaster) }
+                            Button(tr("tasting notes")) { coffee.roasterNotes += line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }; done(line) }
+                            Menu(tr("where it's from")) { Button(tr("country")) { put(line, \.country) }; Button(tr("region")) { put(line, \.region) }; Button(tr("farm")) { put(line, \.farm) }; Button(tr("producer")) { put(line, \.producer) }; Button(tr("variety")) { put(line, \.variety) }; Button(tr("process")) { put(line, \.process) }; Button(tr("harvest")) { put(line, \.harvest) } }
+                            Button(tr("your notes")) { coffee.notes = [coffee.notes, line].compactMap { $0 }.joined(separator: "\n"); done(line) }
+                            Button(tr("not needed"), role: .destructive) { done(line) }
                         }
-                        .buttonStyle(ChipButton()).accessibilityHint("choose where it belongs")
+                        .buttonStyle(ChipButton()).accessibilityHint(tr("choose where it belongs"))
                     }
                 }
             }

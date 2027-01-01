@@ -52,19 +52,19 @@ struct Beanconqueror {
         for b in brews { brew(b, top: top) }
 
         func note(_ n: Int, _ one: String, _ many: String, _ level: Issue.Level = .note) { if n > 0 { issues.append(Issue(level, "", n == 1 ? one : "\(n) \(many)")) } }
-        if folder == nil, brews.count == 500 || file["BEANS"]?.list?.count == 500 { issues.append(Issue(.warning, "", "it stops at exactly 500, so there may be more in the other files of the zip. choose the whole zip instead")) }
-        note(graphs, "one brew has a graph that isn't in this file", "brews have a graph that isn't in this file", .warning)
-        note(damaged, "one graph couldn't be read. its brew comes without it", "graphs couldn't be read. their brews come without them", .warning)
-        note(pictures, "one picture isn't in this file", "pictures aren't in this file", .warning)
-        note(extra, "one picture is left out, because water has none here and equipment has one each", "pictures are left out, because water has none here and equipment has one each")
-        note(other, "one graph also held temperatures or other readings, which have no place here", "graphs also held temperatures or other readings, which have no place here")
+        if folder == nil, brews.count == 500 || file["BEANS"]?.list?.count == 500 { issues.append(Issue(.warning, "", tr("it stops at exactly 500, so there may be more in the other files of the zip. choose the whole zip instead"))) }
+        note(graphs, tr("one brew has a graph that isn't in this file"), tr("brews have a graph that isn't in this file"), .warning)
+        note(damaged, tr("one graph couldn't be read. its brew comes without it"), tr("graphs couldn't be read. their brews come without them"), .warning)
+        note(pictures, tr("one picture isn't in this file"), tr("pictures aren't in this file"), .warning)
+        note(extra, tr("one picture is left out, because water has none here and equipment has one each"), tr("pictures are left out, because water has none here and equipment has one each"))
+        note(other, tr("one graph also held temperatures or other readings, which have no place here"), tr("graphs also held temperatures or other readings, which have no place here"))
         isPartial = graphs + pictures > 0 && recordings.isEmpty && photos.isEmpty && damaged == 0
-        note(flavors, "one flavor picked from Beanconqueror's own list is left out. flavors you typed yourself are here", "flavors picked from Beanconqueror's own list are left out. flavors you typed yourself are here", .warning)
-        note(unclear, "one shot only has an amount that can be water or coffee. it's in its notes", "shots only have an amount that can be water or coffee. it's in their notes")
-        note(untimed, "one brew has no time", "brews have no time")
-        note(millilitres, "one amount was in millilitres and counts as grams", "amounts were in millilitres and count as grams")
+        note(flavors, tr("one flavor picked from Beanconqueror's own list is left out. flavors you typed yourself are here"), tr("flavors picked from Beanconqueror's own list are left out. flavors you typed yourself are here"), .warning)
+        note(unclear, tr("one shot only has an amount that can be water or coffee. it's in its notes"), tr("shots only have an amount that can be water or coffee. it's in their notes"))
+        note(untimed, tr("one brew has no time"), tr("brews have no time"))
+        note(millilitres, tr("one amount was in millilitres and counts as grams"), tr("amounts were in millilitres and count as grams"))
         let roasting = ["GREEN_BEANS", "ROASTING_MACHINES"].reduce(0) { $0 + (file[$1]?.list?.count ?? 0) }
-        note(roasting, "one thing for roasting at home is left out", "things for roasting at home are left out")
+        note(roasting, tr("one thing for roasting at home is left out"), tr("things for roasting at home are left out"))
     }
 
     private func id(_ v: JSONValue, _ what: String) -> UUID { v["config"]?.said("uuid").map { UUID(uuidString: $0) ?? Self.derived($0, what) } ?? Self.derived("\(v)", what) }
@@ -143,7 +143,7 @@ struct Beanconqueror {
             case "mmol/l": w[keyPath: i.to] = Self.tidy(n * i.mole)
             case "ppm as CaCO3": w[keyPath: i.to] = Self.tidy(fromChalk(n))
             case "°dH": w[keyPath: i.to] = Self.tidy(fromChalk(n * Self.degree))
-            default: rest.append("\(i.key) \(Self.number(n)), without a unit")
+            default: rest.append(tr("\(i.key) \(Self.number(n)), without a unit"))
             }
         }
         // Both share one unit here. When they differ, the ones that can be counted as CaCO3 are.
@@ -154,7 +154,7 @@ struct Beanconqueror {
             for (name, value, to) in [("hardness", hard, \Water.hardness), ("alkalinity", alkaline, \Water.alkalinity)] {
                 guard let (n, unit) = value else { continue }
                 if known.contains(unit) { w[keyPath: to] = unit == "°dH" ? Self.tidy(n * Self.degree) : n; w.basis = known[0] }
-                else { rest.append("\(name) \(Self.number(n)) \(unit == "mmol/l" || unit == "mg/l" ? unit : "without a unit")") }
+                else { rest.append("\(name) \(Self.number(n)) \(unit == "mmol/l" || unit == "mg/l" ? unit : tr("without a unit"))") }
             }
         }
         w.dissolvedSolids = v.amount("tds")
@@ -200,7 +200,7 @@ struct Beanconqueror {
         // What was never frozen by itself is the bag the portions came from. It may be gone.
         let rest = beans.count > 1 || beans[0].said("frozenGroupId") != nil ? beans.first { $0.said("frozenDate") == nil } : beans[0]
         let v = rest ?? beans[0]
-        var c = Coffee(name: v.said("name") ?? v.said("roaster").map { "\($0) coffee" } ?? "coffee without a name")
+        var c = Coffee(name: v.said("name") ?? v.said("roaster").map { tr("\($0) coffee") } ?? tr("coffee without a name"))
         c.id = rest.map { id($0, "coffee") } ?? Self.derived(group, "coffee")
         c.roaster = v.said("roaster"); c.created = beans.map(made).min() ?? made(v); c.updated = c.created
         c.decaf = v.isOn("decaffeinated"); c.favorite = beans.contains { $0.isOn("favourite") }; c.link = v.said("url")
@@ -216,21 +216,21 @@ struct Beanconqueror {
             let (o, p) = origins.removeFirst()
             c.country = p.country; c.region = p.region; c.variety = p.variety; c.process = p.process
             c.farm = o.said("farm"); c.producer = o.said("farmer"); c.harvest = o.said("harvest_time")
-            if let e = o.said("elevation") { if let span = Self.metres(e) { c.altitude = span } else { more.append("altitude: \(e)") } }
+            if let e = o.said("elevation") { if let span = Self.metres(e) { c.altitude = span } else { more.append(tr("altitude: \(e)")) } }
         } else {
             c.parts = origins.enumerated().map { i, x in var p = x.1; p.id = Self.derived("\(c.id)", "part \(i)"); return p }
-            for (o, p) in origins { let t = [o.said("farm"), o.said("farmer"), o.said("elevation").map { "altitude \($0)" }, o.said("harvest_time").map { "harvest \($0)" }].compactMap { $0 }; if !t.isEmpty { more.append("\(p.country ?? "part"): \(t.joined(separator: ", "))") } }
+            for (o, p) in origins { let t = [o.said("farm"), o.said("farmer"), o.said("elevation").map { tr("altitude \($0)") }, o.said("harvest_time").map { tr("harvest \($0)") }].compactMap { $0 }; if !t.isEmpty { more.append("\(p.country ?? tr("part")): \(t.joined(separator: ", "))") } }
         }
         let certificates = Set((v["bean_information"]?.list ?? []).compactMap { $0.said("certification") }).sorted()
-        c.notes = Self.lines([v.said("note"), roast.map { "roast: \($0)" }] + more + [
-            certificates.isEmpty ? nil : "certified: \(certificates.joined(separator: ", "))", v.said("cupping_points").map { "cupping points: \($0)" },
-            v.amount("rating").map { "you gave it \(Self.number($0)) of \(Self.number(top))" },
+        c.notes = Self.lines([v.said("note"), roast.map { tr("roast: \($0)") }] + more + [
+            certificates.isEmpty ? nil : tr("certified: \(certificates.joined(separator: ", "))"), v.said("cupping_points").map { tr("cupping points: \($0)") },
+            v.amount("rating").map { tr("you gave it \(Self.number($0)) of \(Self.number(top))") },
         ])
 
         var bag = Bag(roasted: v.day("roastingDate"))
         bag.id = Self.derived(rest.map { "\(id($0, "coffee"))" } ?? group, "bag")
         bag.opened = v.day("openDate"); bag.purchased = v.day("buyDate")
-        bag.notes = Self.lines([v.day("bestDate").map { "best before, as written on it: \($0)" }] + beans.map { $0.said("frozenNote") })
+        bag.notes = Self.lines([v.day("bestDate").map { tr("best before, as written on it: \($0)") }] + beans.map { $0.said("frozenNote") })
         let weights = beans.compactMap { $0.amount("weight") }, costs = beans.compactMap { $0.amount("cost") }
         // Freezing takes the portions off the bag's own weight, so together they are what was bought.
         if !weights.isEmpty { bag.grams = Self.tidy(weights.reduce(0, +)) }
@@ -314,7 +314,7 @@ struct Beanconqueror {
         for (n, key) in [(poured, "brew_quantity_type"), (cup, "brew_beverage_quantity_type")] where n != nil && v.said(key)?.lowercased() == "ml" { millilitres += 1 }
         if b.method.weighsBeverage {
             b.finalWeight = cup
-            if let poured { if cup == nil { unclear += 1; rest.append("amount \(Self.number(poured)) g") } else { rest.append("water \(Self.number(poured)) g") } }
+            if let poured { if cup == nil { unclear += 1; rest.append(tr("amount \(Self.number(poured)) g")) } else { rest.append(tr("water \(Self.number(poured)) g")) } }
         } else { b.finalWeight = poured; b.beverage = cup }
         b.tds = v.amount("tds")
         if let t = seconds("coffee_first_drip_time") { var e = BrewEvent(.firstDrip, at: t); e.id = Self.derived("\(b.id)", "drip"); b.events = [e] }
@@ -324,15 +324,15 @@ struct Beanconqueror {
         taste.words = (v["cupped_flavor"]?["custom_flavors"]?.list ?? []).compactMap(\.text).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         if case .object(let picked)? = v["cupped_flavor"]?["predefined_flavors"] { flavors += picked.values.count { $0 == .bool(true) } }
         let scores = ["dry_fragrance", "wet_aroma", "brightness", "flavor", "body", "finish", "sweetness", "clean_cup", "complexity", "uniformity"].compactMap { k in v["cupping"]?.amount(k).map { "\(k.replacing("_", with: " ")) \(Self.number($0))" } }
-        taste.notes = Self.lines([v["cupping"]?.said("notes"), scores.isEmpty ? nil : "cupping: \(scores.joined(separator: ", "))", v.amount("rating").map { "\(Self.number($0)) of \(Self.number(top)) in Beanconqueror" }])
+        taste.notes = Self.lines([v["cupping"]?.said("notes"), scores.isEmpty ? nil : tr("cupping: \(scores.joined(separator: ", "))"), v.amount("rating").map { tr("\(Self.number($0)) of \(Self.number(top)) in Beanconqueror") }])
         if !taste.isEmpty { b.tasting = taste }
 
-        if let t = seconds("coffee_blooming_time") { rest.append("bloom \(Self.number(t)) s") }
-        if let t = seconds("mill_timer") { rest.append("ground for \(Self.number(t)) s") }
-        if let t = seconds("brew_temperature_time") { rest.append("heated for \(Self.number(t)) s") }
-        if let n = v.amount("bean_weight_in"), n != b.dose { rest.append("\(Self.number(n)) g of beans went into the grinder") }
-        rest += [v.said("pressure_profile").map { "pressure: \($0)" }, v.said("coffee_type").map { "drink: \($0)" }, v.said("coffee_concentration").map { "concentration: \($0)" }, v.said("vessel_name").map { "cup: \($0)" }].compactMap { $0 }
-        if v.isOn("best_brew") { rest.append("marked as the best brew of this coffee") }
+        if let t = seconds("coffee_blooming_time") { rest.append(tr("bloom \(Self.number(t)) s")) }
+        if let t = seconds("mill_timer") { rest.append(tr("ground for \(Self.number(t)) s")) }
+        if let t = seconds("brew_temperature_time") { rest.append(tr("heated for \(Self.number(t)) s")) }
+        if let n = v.amount("bean_weight_in"), n != b.dose { rest.append(tr("\(Self.number(n)) g of beans went into the grinder")) }
+        rest += [v.said("pressure_profile").map { tr("pressure: \($0)") }, v.said("coffee_type").map { tr("drink: \($0)") }, v.said("coffee_concentration").map { tr("concentration: \($0)") }, v.said("vessel_name").map { tr("cup: \($0)") }].compactMap { $0 }
+        if v.isOn("best_brew") { rest.append(tr("marked as the best brew of this coffee")) }
         b.notes = Self.lines([v.said("note"), rest.isEmpty ? nil : rest.joined(separator: ", ")])
         b.favorite = v.isOn("favourite")
         b.pictures = shown(v)

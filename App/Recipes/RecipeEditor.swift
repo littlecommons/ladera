@@ -22,7 +22,7 @@ struct RecipeEditor: View {
                 VStack(alignment: .leading, spacing: 30) {
                     top
                     if done == nil { variations }
-                    if recipe.parent != nil { Block("what changes") { VStack(alignment: .leading, spacing: 10) { FactFields(fields: [.long("why", $recipe.changes)]); if let old = library.recipe(recipe.parent?.id) { Differences(rows: Comparison.changes(from: old, to: recipe), names: ["before", "now"]) } } } }
+                    if recipe.parent != nil { Block(tr("what changes")) { VStack(alignment: .leading, spacing: 10) { FactFields(fields: [.long(tr("why"), $recipe.changes)]); if let old = library.recipe(recipe.parent?.id) { Differences(rows: Comparison.changes(from: old, to: recipe), names: [tr("before"), tr("now")]) } } } }
                     amounts
                     steps
                     EquipmentBlock(choices: SetupChoices(setup: $recipe.setup, grinder: part(\.grinder), brewer: part(\.brewer), water: part(\.water), library: library, isShot: recipe.method.weighsBeverage))
@@ -31,13 +31,13 @@ struct RecipeEditor: View {
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle(title ?? (isNew ? (recipe.parent == nil ? "new recipe" : "version \(recipe.version)") : "correct recipe")).navigationBarTitleDisplayMode(.inline)
+            .page().navigationTitle(title ?? (isNew ? (recipe.parent == nil ? tr("new recipe") : tr("version \(recipe.version)")) : tr("correct recipe"))).navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("cancel") { if recipe == original { dismiss() } else { isLeaving = true } } }
-                ToolbarItem(placement: .confirmationAction) { Button("save") { save() }.disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty || recipe.dose <= 0) }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("cancel")) { if recipe == original { dismiss() } else { isLeaving = true } } }
+                ToolbarItem(placement: .confirmationAction) { Button(tr("save")) { save() }.disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty || recipe.dose <= 0) }
             }
-            .confirmationDialog("leave without saving?", isPresented: $isLeaving, titleVisibility: .visible) { Button("don't save", role: .destructive) { dismiss() }; Button("keep editing", role: .cancel) {} }
+            .confirmationDialog(tr("leave without saving?"), isPresented: $isLeaving, titleVisibility: .visible) { Button(tr("don't save"), role: .destructive) { dismiss() }; Button(tr("keep editing"), role: .cancel) {} }
             .sheet(item: $step) { s in StepEditor(step: s, method: recipe.method, before: before(s), hands: hands, drain: drain, machine: recipe.madeOn?.name, isLast: recipe.steps.last?.id == s.id, isBeforePour: recipe.steps.firstIndex { $0.id == s.id }.flatMap { recipe.steps.indices.contains($0 + 1) ? recipe.steps[$0 + 1].kind == .pour : nil } ?? true) { new in if let new { if let i = recipe.steps.firstIndex(where: { $0.id == new.id }) { recipe.steps[i] = new } else { recipe.steps.append(new) } } else { recipe.steps.removeAll { $0.id == s.id } } } }
         }
         .tint(.ink)
@@ -51,10 +51,10 @@ struct RecipeEditor: View {
         let new = recipe
         if isNew, movesVariations, let old = library.recipe(recipe.parent?.id), !following.isEmpty {
             let moved = following.map { $0.moved(from: old, to: new) }
-            Task { if let first = try? Change.save(new), let rest = try? moved.map({ try Change.save($0) }), await library.apply([first] + rest, saying: "“\(new.name)”, version \(new.version), is in your recipes with its variations") { dismiss() } }
+            Task { if let first = try? Change.save(new), let rest = try? moved.map({ try Change.save($0) }), await library.apply([first] + rest, saying: tr("“\(new.name)”, version \(new.version), is in your recipes with its variations")) { dismiss() } }
             return
         }
-        Task { if await library.save(recipe, saying: isNew ? "“\(recipe.name)”\(recipe.version > 1 ? ", version \(recipe.version)," : "") is in your recipes" : nil) { dismiss() } }
+        Task { if await library.save(recipe, saying: isNew ? tr("“\(recipe.name)”\(recipe.version > 1 ? tr(", version \(recipe.version),") : "") is in your recipes") : nil) { dismiss() } }
     }
 
     private var following: [Variation] { (isNew ? recipe.parent?.id : recipe.id).map { library.parcel.variations(of: $0).filter { !$0.isArchived } } ?? [] }
@@ -62,12 +62,12 @@ struct RecipeEditor: View {
     @ViewBuilder private var variations: some View {
         let all = following
         if !all.isEmpty {
-            let names = all.prefix(4).map(\.title).joined(separator: ", ") + (all.count > 4 ? " and \(all.count - 4) more" : "")
+            let names = all.prefix(4).map(\.title).joined(separator: ", ") + (all.count > 4 ? tr(" and \(all.count - 4) more") : "")
             VStack(alignment: .leading, spacing: 8) {
                 if isNew {
-                    SwitchBlock("take its \(all.count == 1 ? "variation" : "\(all.count) variations") along", isOn: $movesVariations)
-                    Text(movesVariations ? "\(names) will belong to this version and keep what is different about them." : "\(names) will stay with the old version.").font(.footnote).foregroundStyle(.quiet)
-                } else { Text("\(names) \(all.count == 1 ? "follows" : "follow") this recipe. what you change here changes there too, except where \(all.count == 1 ? "it says" : "they say") something else. brews that are done stay as they are.").font(.footnote).foregroundStyle(.quiet) }
+                    SwitchBlock(tr("take its \(all.count == 1 ? tr("variation") : tr("\(all.count) variations")) along"), isOn: $movesVariations)
+                    Text(movesVariations ? tr("\(names) will belong to this version and keep what is different about them.") : tr("\(names) will stay with the old version.")).font(.footnote).foregroundStyle(.quiet)
+                } else { Text(tr("\(names) \(all.count == 1 ? tr("follows") : tr("follow")) this recipe. what you change here changes there too, except where \(all.count == 1 ? tr("it says") : tr("they say")) something else. brews that are done stay as they are.")).font(.footnote).foregroundStyle(.quiet) }
             }
         }
     }
@@ -75,7 +75,7 @@ struct RecipeEditor: View {
     /// The name over the recipe's own hill, with the kind on the water.
     private var top: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HeadlineField("name", text: $recipe.name, style: .title).padding(.horizontal, 18).padding(.top, 12)
+            HeadlineField(tr("name"), text: $recipe.name, style: .title).padding(.horizontal, 18).padding(.top, 12)
             RecipeShape(recipe: recipe).fill(.water).frame(height: 92).padding(.top, 12).animation(.snappy, value: recipe.steps).accessibilityHidden(true)
             KindBand(kind: recipe.brewKind) { recipe.become($0) }
         }
@@ -85,19 +85,19 @@ struct RecipeEditor: View {
     private var amounts: some View {
         VStack(alignment: .leading, spacing: 8) {
             DialRow { isLarge in
-                NumberDial(name: "coffee", unit: "g", value: Binding(get: { recipe.dose }, set: { recipe.dose = $0 ?? 0 }), step: 0.5, tone: .soft, isWide: isLarge)
-                if recipe.method.weighsBeverage { NumberDial(name: "cup", unit: "g", value: $recipe.yield, step: 1, usual: Recipe.starter(recipe.method).yield, tone: .water, isWide: isLarge) }
-                else { NumberDial(name: "water", unit: "g", value: $recipe.water, step: 5, usual: Recipe.starter(recipe.method).water, tone: .water, isWide: isLarge) }
+                NumberDial(name: tr("coffee"), unit: "g", value: Binding(get: { recipe.dose }, set: { recipe.dose = $0 ?? 0 }), step: 0.5, tone: .soft, isWide: isLarge)
+                if recipe.method.weighsBeverage { NumberDial(name: tr("cup"), unit: "g", value: $recipe.yield, step: 1, usual: Recipe.starter(recipe.method).yield, tone: .water, isWide: isLarge) }
+                else { NumberDial(name: tr("water"), unit: "g", value: $recipe.water, step: 5, usual: Recipe.starter(recipe.method).water, tone: .water, isWide: isLarge) }
             }
             if let out = recipe.output, recipe.stepsFitKind, let poured = recipe.steps.compactMap(\.target).last, poured > 0, abs(poured - out) > 1 {
-                Button("fit the steps to \(Say.number(out)) g") { withAnimation { var x = recipe; if x.method.weighsBeverage { x.yield = poured } else { x.water = poured }; recipe = x.scaled(to: out) } }.buttonStyle(ChipButton(isOn: true)).padding(.vertical, 4)
+                Button(tr("fit the steps to \(Say.number(out)) g")) { withAnimation { var x = recipe; if x.method.weighsBeverage { x.yield = poured } else { x.water = poured }; recipe = x.scaled(to: out) } }.buttonStyle(ChipButton(isOn: true)).padding(.vertical, 4)
             }
             DialRow { isLarge in
-                NumberDial(name: "ratio, 1 to", unit: "", value: Binding(get: { recipe.ratio.map { ($0 * 100).rounded() / 100 } }, set: { if let r = $0, r >= 1, r <= 40, let out = recipe.poured(forRatio: r) { recipe = recipe.scaled(to: out.rounded()) } }), step: 0.5, isWide: isLarge)
-                NumberDial(name: "temperature", unit: "°C", value: $recipe.temperature, step: 1, usual: Recipe.starter(recipe.method).temperature, isWide: isLarge)
+                NumberDial(name: tr("ratio, 1 to"), unit: "", value: Binding(get: { recipe.ratio.map { ($0 * 100).rounded() / 100 } }, set: { if let r = $0, r >= 1, r <= 40, let out = recipe.poured(forRatio: r) { recipe = recipe.scaled(to: out.rounded()) } }), step: 0.5, isWide: isLarge)
+                NumberDial(name: tr("temperature"), unit: "°C", value: $recipe.temperature, step: 1, usual: Recipe.starter(recipe.method).temperature, isWide: isLarge)
             }
             besides
-            GrindDial(grind: $recipe.setup.grind, note: recipe.setup.grinder.map { "on \($0.name)" })
+            GrindDial(grind: $recipe.setup.grind, note: recipe.setup.grinder.map { tr("on \($0.name)") })
         }
     }
 
@@ -106,14 +106,14 @@ struct RecipeEditor: View {
         if !recipe.method.weighsBeverage {
             if recipe.ice != nil || recipe.addedWater != nil {
                 DialRow { isLarge in
-                    if recipe.ice != nil { NumberDial(name: "ice in the server", unit: "g", value: $recipe.ice, step: 5, usual: 100, isWide: isLarge || recipe.addedWater == nil) }
-                    if recipe.addedWater != nil { NumberDial(name: "water added after", unit: "g", value: $recipe.addedWater, step: 5, usual: 50, isWide: isLarge || recipe.ice == nil) }
+                    if recipe.ice != nil { NumberDial(name: tr("ice in the server"), unit: "g", value: $recipe.ice, step: 5, usual: 100, isWide: isLarge || recipe.addedWater == nil) }
+                    if recipe.addedWater != nil { NumberDial(name: tr("water added after"), unit: "g", value: $recipe.addedWater, step: 5, usual: 50, isWide: isLarge || recipe.ice == nil) }
                 }
-                if recipe.besides > 0, let through = recipe.pouredRatio { Text("the ratio counts all of it. only 1:\(Say.number(through)) runs through the coffee.").font(.footnote).foregroundStyle(.quiet) }
+                if recipe.besides > 0, let through = recipe.pouredRatio { Text(tr("the ratio counts all of it. only 1:\(Say.number(through)) runs through the coffee.")).font(.footnote).foregroundStyle(.quiet) }
             }
             FlowRow {
-                if recipe.ice == nil { Button("brew it on ice", systemImage: "plus") { withAnimation { recipe.ice = 100 } } } else { Button("no ice", systemImage: "minus") { withAnimation { recipe.ice = nil } } }
-                if recipe.addedWater == nil { Button("add water after", systemImage: "plus") { withAnimation { recipe.addedWater = 50 } } } else { Button("no water after", systemImage: "minus") { withAnimation { recipe.addedWater = nil } } }
+                if recipe.ice == nil { Button(tr("brew it on ice"), systemImage: "plus") { withAnimation { recipe.ice = 100 } } } else { Button(tr("no ice"), systemImage: "minus") { withAnimation { recipe.ice = nil } } }
+                if recipe.addedWater == nil { Button(tr("add water after"), systemImage: "plus") { withAnimation { recipe.addedWater = 50 } } } else { Button(tr("no water after"), systemImage: "minus") { withAnimation { recipe.addedWater = nil } } }
             }
             .buttonStyle(ChipButton(rest: Theme.block)).padding(.vertical, 2)
         }
@@ -127,39 +127,39 @@ struct RecipeEditor: View {
     private func before(_ s: Step) -> Double { recipe.plan().first { $0.step.id == s.id }?.from ?? recipe.steps.compactMap(\.target).last ?? 0 }
 
     private var steps: some View {
-        Block("steps") {
+        Block(tr("steps")) {
             VStack(spacing: 8) {
                 if !recipe.stepsFitKind {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("these steps are for another kind of brew.").font(.serif(.headline))
-                        Button("start with plain \(recipe.brewKind.words) steps") { withAnimation(.snappy) { recipe.startOver() } }.buttonStyle(ChipButton(isOn: true))
+                        Text(tr("these steps are for another kind of brew.")).font(.serif(.headline))
+                        Button(tr("start with plain \(recipe.brewKind.words) steps")) { withAnimation(.snappy) { recipe.startOver() } }.buttonStyle(ChipButton(isOn: true))
                     }
                     .padding(18).frame(maxWidth: .infinity, alignment: .leading).block(.soft)
                 }
                 let plan = recipe.plan(), whole = max(plan.map(\.to).max() ?? 0, 1)
                 ForEach(plan, id: \.step.id) { p in
                     HStack(spacing: 0) {
-                        Button { step = p.step } label: { StepLine(planned: p, whole: whole).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("opens the step").environment(\.brewerDrain, drain).environment(\.machineName, recipe.madeOn?.name)
-                        Menu("move or remove", systemImage: "line.3.horizontal") {
-                            Button("move up", systemImage: "arrow.up") { move(p.step.id, -1) }.disabled(p.step.id == recipe.steps.first?.id)
-                            Button("move down", systemImage: "arrow.down") { move(p.step.id, 1) }.disabled(p.step.id == recipe.steps.last?.id)
-                            Button("remove", systemImage: "trash", role: .destructive) { withAnimation { recipe.steps.removeAll { $0.id == p.step.id } } }
+                        Button { step = p.step } label: { StepLine(planned: p, whole: whole).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint(tr("opens the step")).environment(\.brewerDrain, drain).environment(\.machineName, recipe.madeOn?.name)
+                        Menu(tr("move or remove"), systemImage: "line.3.horizontal") {
+                            Button(tr("move up"), systemImage: "arrow.up") { move(p.step.id, -1) }.disabled(p.step.id == recipe.steps.first?.id)
+                            Button(tr("move down"), systemImage: "arrow.down") { move(p.step.id, 1) }.disabled(p.step.id == recipe.steps.last?.id)
+                            Button(tr("remove"), systemImage: "trash", role: .destructive) { withAnimation { recipe.steps.removeAll { $0.id == p.step.id } } }
                         }
                         .labelStyle(.iconOnly).foregroundStyle(.quiet).frame(width: 44, height: 44)
                     }
                     .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 10).block()
                 }
-                ForEach(recipe.problems().filter { !$0.contains("name") }, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.alert).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8) }
+                ForEach(recipe.problems().filter { $0 != tr("it needs a name") }, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.alert).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8) }
             }
         } trailing: {
-            Menu("add", systemImage: "plus") {
-                if recipe.method.weighsBeverage { Button("a stage") { var s = Step(.stage, name: "", duration: 8); s.pressure = .constant(6); step = s } }
+            Menu(tr("add"), systemImage: "plus") {
+                if recipe.method.weighsBeverage { Button(tr("a stage")) { var s = Step(.stage, name: "", duration: 8); s.pressure = .constant(6); step = s } }
                 else {
-                    Button("pour") { var s = Step(.pour); s.target = recipe.water; s.flow = FlowTarget(5); step = s }
-                    Button("wait") { step = Step(.wait, duration: 10) }
-                    Button("swirl or stir") { var s = Step(.handsOn, duration: 5); s.action = .swirl; s.strength = .gentle; step = s }
+                    Button(tr("pour")) { var s = Step(.pour); s.target = recipe.water; s.flow = FlowTarget(5); step = s }
+                    Button(tr("wait")) { step = Step(.wait, duration: 10) }
+                    Button(tr("swirl or stir")) { var s = Step(.handsOn, duration: 5); s.action = .swirl; s.strength = .gentle; step = s }
                     ForEach(hands.filter { $0.movesValve || $0 == .press }, id: \.self) { a in Button(a.words(on: drain)) { var s = Step(.handsOn, duration: a == .press ? 30 : 3); s.action = a; step = s } }
-                    Button("let it drain") { step = Step(.drawdown) }
+                    Button(tr("let it drain")) { step = Step(.drawdown) }
                 }
             }
             .frame(minHeight: 44)
@@ -174,16 +174,16 @@ struct RecipeEditor: View {
     private func part(_ key: WritableKeyPath<Setup, Model.Link?>) -> Binding<UUID?> { Binding(get: { recipe.setup[keyPath: key]?.id }, set: { if $0 == nil { recipe.setup[keyPath: key] = nil } }) }
 
     private var about: some View {
-        Block("about it") {
+        Block(tr("about it")) {
             VStack(alignment: .leading, spacing: 10) {
-                MenuField("for the coffee", value: recipe.coffee?.name ?? "any coffee") {
-                    Button("any coffee") { recipe.coffee = nil }
+                MenuField(tr("for the coffee"), value: recipe.coffee?.name ?? tr("any coffee")) {
+                    Button(tr("any coffee")) { recipe.coffee = nil }
                     ForEach(library.parcel.coffees.filter { !$0.isArchived }) { c in Button(c.name) { recipe.coffee = Link(id: c.id, name: c.name) } }
                 }
-                FactFields(fields: [.long("what it should taste like", $recipe.intent), .long("notes", $recipe.instructions), .span("total time", "s", $recipe.time), .text("credit", $recipe.source.credit), .text("link", $recipe.source.link), .words("tags", $recipe.tags)])
-                ChipChoice("from", selection: $recipe.source.kind, options: [(.personal, "you"), (.roaster, "the roaster"), (.community, "someone else"), (.ai, "an assistant"), (.adaptation, "adapted")]).padding(.vertical, 6)
-                SwitchBlock("i brewed it and approve it", isOn: $recipe.validated) {
-                    TextField("", text: Binding(get: { recipe.validationNote ?? "" }, set: { recipe.validationNote = $0.isEmpty ? nil : $0 }), prompt: Text("why it's good").foregroundStyle(.quiet), axis: .vertical).lineLimit(1...8).accessibilityLabel("why it's good").padding(.bottom, 8)
+                FactFields(fields: [.long(tr("what it should taste like"), $recipe.intent), .long(tr("notes"), $recipe.instructions), .span(tr("total time"), "s", $recipe.time), .text(tr("credit"), $recipe.source.credit), .text(tr("link"), $recipe.source.link), .words(tr("tags"), $recipe.tags)])
+                ChipChoice(tr("from"), selection: $recipe.source.kind, options: [(.personal, tr("you")), (.roaster, tr("the roaster")), (.community, tr("someone else")), (.ai, tr("an assistant")), (.adaptation, tr("adapted"))]).padding(.vertical, 6)
+                SwitchBlock(tr("i brewed it and approve it"), isOn: $recipe.validated) {
+                    TextField("", text: Binding(get: { recipe.validationNote ?? "" }, set: { recipe.validationNote = $0.isEmpty ? nil : $0 }), prompt: Text(tr("why it's good")).foregroundStyle(.quiet), axis: .vertical).lineLimit(1...8).accessibilityLabel(tr("why it's good")).padding(.bottom, 8)
                 }
             }
         }
@@ -210,7 +210,7 @@ struct StepLine: View {
     var body: some View {
         let title = RecipeWords.step(planned.step, on: drain)
         // The name somebody gave a swirl or a drawdown, where the whole step is shown and the name says more.
-        let named = isShort || ![.handsOn, .drawdown].contains(planned.step.kind) ? nil : planned.step.name.flatMap { title.localizedStandardContains($0) || ["drawdown", "drain"].contains($0.lowercased()) ? nil : $0 }
+        let named = isShort || ![.handsOn, .drawdown].contains(planned.step.kind) ? nil : planned.step.name.flatMap { title.localizedStandardContains($0) || [tr("drawdown"), tr("drain")].contains($0.lowercased()) ? nil : $0 }
         let more = [named, RecipeWords.details(planned, on: machine)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         HStack(spacing: 14) {
             if !type.isAccessibilitySize { StepGlass(step: planned.step, level: planned.step.kind == .drawdown ? 0 : planned.to / whole) }
@@ -273,18 +273,18 @@ struct StepEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    ChipChoice("what happens", selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, "stage")] : []) + [(.pour, "pour"), (.wait, "wait"), (.handsOn, hands.contains { $0.movesValve || $0 == .press } ? "something by hand" : "swirl or stir"), (.drawdown, "let it drain")])
+                    ChipChoice(tr("what happens"), selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, tr("stage"))] : []) + [(.pour, tr("pour")), (.wait, tr("wait")), (.handsOn, hands.contains { $0.movesValve || $0 == .press } ? tr("something by hand") : tr("swirl or stir")), (.drawdown, tr("let it drain"))])
                     if step.kind == .stage { EndingsEditor(step: $step, before: before, isLast: isLast) } else if step.kind == .wait { WaitEditor(step: $step, isBeforePour: isBeforePour) } else if step.kind != .drawdown { dials }
                     if step.kind == .handsOn { what }
-                    if step.kind == .stage { CurveEditor(title: "pressure", unit: "bar", curve: $step.pressure); CurveEditor(title: "flow in the cup", unit: "g/s", curve: $step.flowCurve) }
+                    if step.kind == .stage { CurveEditor(title: tr("pressure"), unit: "bar", curve: $step.pressure); CurveEditor(title: tr("flow in the cup"), unit: "g/s", curve: $step.flowCurve) }
                     if step.kind == .pour || step.kind == .handsOn { goesOn }
-                    Block("more") { FactFields(fields: more) }
-                    Button("remove this step", role: .destructive) { done(nil); dismiss() }.foregroundStyle(.alert).frame(maxWidth: .infinity, minHeight: 44)
+                    Block(tr("more")) { FactFields(fields: more) }
+                    Button(tr("remove this step"), role: .destructive) { done(nil); dismiss() }.foregroundStyle(.alert).frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle("step").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("done") { if step.name?.isEmpty == true { step.name = nil }; done(step); dismiss() } } }
+            .page().navigationTitle(tr("step")).navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("cancel")) { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button(tr("done")) { if step.name?.isEmpty == true { step.name = nil }; done(step); dismiss() } } }
         }
         .tint(.ink)
     }
@@ -294,12 +294,12 @@ struct StepEditor: View {
     /// The number this kind of step is about comes first and largest.
     private var dials: some View {
         VStack(spacing: 8) {
-            if step.kind == .pour { NumberDial(name: "pour to a total of", unit: "g", value: $step.target, step: 5, usual: before + 50, tone: .water, isMain: true) }
-            else { NumberDial(name: "lasts", unit: "s", value: $step.duration, step: 1, usual: 10, isMain: true) }
+            if step.kind == .pour { NumberDial(name: tr("pour to a total of"), unit: "g", value: $step.target, step: 5, usual: before + 50, tone: .water, isMain: true) }
+            else { NumberDial(name: tr("lasts"), unit: "s", value: $step.duration, step: 1, usual: 10, isMain: true) }
             if step.kind == .pour {
                 DialRow { isLarge in
-                    NumberDial(name: "which adds", unit: "g", value: Binding(get: { step.target.map { $0 - before } }, set: { step.target = $0.map { $0 + before } }), step: 5, usual: 50, isWide: isLarge)
-                    NumberDial(name: "flow", unit: "g/s", value: flow, step: 0.5, usual: 5, isWide: isLarge)
+                    NumberDial(name: tr("which adds"), unit: "g", value: Binding(get: { step.target.map { $0 - before } }, set: { step.target = $0.map { $0 + before } }), step: 5, usual: 50, isWide: isLarge)
+                    NumberDial(name: tr("flow"), unit: "g/s", value: flow, step: 0.5, usual: 5, isWide: isLarge)
                 }
             }
         }
@@ -307,28 +307,28 @@ struct StepEditor: View {
 
     private var what: some View {
         VStack(alignment: .leading, spacing: 18) {
-            ChipChoice("what", selection: Binding(get: { step.action ?? .swirl }, set: { step.action = $0 }), options: hands.map { ($0, $0.words(on: drain)) })
-            if step.action == nil || step.action == .swirl || step.action == .stir { ChipChoice("how strong", selection: $step.strength, options: Step.Strength.allCases.map { (Step.Strength?.some($0), $0.rawValue) } + [(nil, "not set")]) }
-            Text("the scale is ignored during this step, because a hand is on the brewer.").font(.footnote).foregroundStyle(.quiet)
+            ChipChoice(tr("what"), selection: Binding(get: { step.action ?? .swirl }, set: { step.action = $0 }), options: hands.map { ($0, $0.words(on: drain)) })
+            if step.action == nil || step.action == .swirl || step.action == .stir { ChipChoice(tr("how strong"), selection: $step.strength, options: Step.Strength.allCases.map { (Step.Strength?.some($0), tr(choice: $0.rawValue)) } + [(nil, tr("not set"))]) }
+            Text(tr("the scale is ignored during this step, because a hand is on the brewer.")).font(.footnote).foregroundStyle(.quiet)
         }
     }
 
     private var goesOn: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ChipChoice("goes on", selection: $step.advance, options: [(nil, "by itself"), (.time, "after its time"), (.weight, "at its weight")] + [(.manual, "when i tap")])
+            ChipChoice(tr("goes on"), selection: $step.advance, options: [(nil, tr("by itself")), (.time, tr("after its time")), (.weight, tr("at its weight"))] + [(.manual, tr("when i tap"))])
         }
     }
 
     private var more: [FactFields.Field] {
-        var f: [FactFields.Field] = [.text("name", $step.name), .number("starts at", "s", $step.start)]
+        var f: [FactFields.Field] = [.text(tr("name"), $step.name), .number(tr("starts at"), "s", $step.start)]
         if step.kind == .pour {
-            f += [.number("lasts", "s", $step.duration), .number("water at, if not as usual", "°C", $step.temperature), .span("height", "cm", $step.height)]
-            if step.flow != nil { f.append(.span("flow that's still right", "g/s", Binding(get: { step.flow?.range }, set: { step.flow?.range = $0 }))) }
-            f.append(.long("how to pour", $step.style))
+            f += [.number(tr("lasts"), "s", $step.duration), .number(tr("water at, if not as usual"), "°C", $step.temperature), .span(tr("height"), "cm", $step.height)]
+            if step.flow != nil { f.append(.span(tr("flow that's still right"), "g/s", Binding(get: { step.flow?.range }, set: { step.flow?.range = $0 }))) }
+            f.append(.long(tr("how to pour"), $step.style))
         }
-        if step.kind == .stage, step.endings.first?.when != .time { f.append(.number("usually lasts", "s", $step.duration)) }
-        if step.kind == .stage { f.append(.long("what to do with the lever", $step.lever)) }
-        return f + [.long("note", $step.note)] + (machine != nil || step.machineNote != nil ? [.long("only on the \(machine ?? "machine it's made for")", $step.machineNote)] : [])
+        if step.kind == .stage, step.endings.first?.when != .time { f.append(.number(tr("usually lasts"), "s", $step.duration)) }
+        if step.kind == .stage { f.append(.long(tr("what to do with the lever"), $step.lever)) }
+        return f + [.long(tr("note"), $step.note)] + (machine != nil || step.machineNote != nil ? [.long(tr("only on the \(machine ?? tr("machine it's made for"))"), $step.machineNote)] : [])
     }
 }
 
@@ -344,20 +344,20 @@ private struct EndingsEditor: View {
 
     private var main: Ending.When? { list.first?.when }
     var body: some View {
-        Block("how it ends") {
+        Block(tr("how it ends")) {
             VStack(alignment: .leading, spacing: 18) {
                 Text(step.endingWords(isLast: isLast)).font(.serif(.title2)).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
-                ChipChoice("when", selection: Binding(get: { main }, set: choose), options: [(.time, "after a time"), (.weight, "at a weight"), (.pressureOver, "over a pressure"), (.pressureUnder, "under a pressure"), (.firstDrip, "at the first drops"), (.flowOver, "over a flow"), (.flowUnder, "under a flow"), (nil, "when i tap")])
+                ChipChoice(tr("when"), selection: Binding(get: { main }, set: choose), options: [(.time, tr("after a time")), (.weight, tr("at a weight")), (.pressureOver, tr("over a pressure")), (.pressureUnder, tr("under a pressure")), (.firstDrip, tr("at the first drops")), (.flowOver, tr("over a flow")), (.flowUnder, tr("under a flow")), (nil, tr("when i tap"))])
                 if let first = list.first, first.when.hasValue { dial(first.when, isMain: true) }
-                if list.contains(where: { $0.when == .flowOver || $0.when == .flowUnder }) { Text("flow into the cup, from two seconds after the first drops. it has to stay there for a second, so the step ends a little after it.").font(.footnote).foregroundStyle(.quiet) }
-                if let main, main != .time { VStack(alignment: .leading, spacing: 8) { dial(.time); Text(isLast && has(.weight) ? "the last stage goes on to its weight. after this it says that it takes longer than planned." : "if it hasn't come by then, the next stage begins all the same.").font(.footnote).foregroundStyle(.quiet) } }
+                if list.contains(where: { $0.when == .flowOver || $0.when == .flowUnder }) { Text(tr("flow into the cup, from two seconds after the first drops. it has to stay there for a second, so the step ends a little after it.")).font(.footnote).foregroundStyle(.quiet) }
+                if let main, main != .time { VStack(alignment: .leading, spacing: 8) { dial(.time); Text(isLast && has(.weight) ? tr("the last stage goes on to its weight. after this it says that it takes longer than planned.") : tr("if it hasn't come by then, the next stage begins all the same.")).font(.footnote).foregroundStyle(.quiet) } }
                 if main != nil {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("or sooner").font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true)
+                        Text(tr("or sooner")).font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true)
                         FlowRow { ForEach(others, id: \.self) { w in Button(name(w)) { withAnimation(.snappy) { toggle(w) } }.buttonStyle(ChipButton(isOn: has(w), rest: Theme.block)).disabled(!has(w) && list.count >= Ending.most).accessibilityAddTraits(has(w) ? .isSelected : []) } }
                         ForEach(others.filter { has($0) && $0.hasValue }, id: \.self) { dial($0) }
                     }
-                    .accessibilityElement(children: .contain).accessibilityLabel("or sooner")
+                    .accessibilityElement(children: .contain).accessibilityLabel(tr("or sooner"))
                 }
             }
         }
@@ -366,7 +366,7 @@ private struct EndingsEditor: View {
 
     private var others: [Ending.When] { [.weight, .pressureOver, .pressureUnder, .firstDrip, .flowOver, .flowUnder].filter { $0 != main } }
     private func has(_ w: Ending.When) -> Bool { list.contains { $0.when == w } }
-    private func name(_ w: Ending.When) -> String { switch w { case .time: "after a time"; case .weight: "at a weight"; case .pressureOver: "over a pressure"; case .pressureUnder: "under a pressure"; case .firstDrip: "at the first drops"; case .flowOver: "over a flow"; case .flowUnder: "under a flow"; case .pour: "when i pour" } }
+    private func name(_ w: Ending.When) -> String { switch w { case .time: tr("after a time"); case .weight: tr("at a weight"); case .pressureOver: tr("over a pressure"); case .pressureUnder: tr("under a pressure"); case .firstDrip: tr("at the first drops"); case .flowOver: tr("over a flow"); case .flowUnder: tr("under a flow"); case .pour: tr("when i pour") } }
     private func usual(_ w: Ending.When) -> Double? {
         switch w {
         case .time: step.limit ?? 10
@@ -390,7 +390,7 @@ private struct EndingsEditor: View {
         let e = Ending(w, usual(w)); if main != .time, let i = list.firstIndex(where: { $0.when == .time }) { list.insert(e, at: i) } else { list.append(e) }
     }
     private func dial(_ w: Ending.When, isMain: Bool = false) -> some View {
-        let words = switch w { case .time: isMain ? "after" : isLast && has(.weight) ? "should take at most" : "at the latest after"; case .weight: "in the cup, all together"; case .pressureOver, .flowOver: "over"; case .pressureUnder, .flowUnder: "under"; case .firstDrip, .pour: "" }
+        let words = switch w { case .time: isMain ? tr("after") : isLast && has(.weight) ? tr("should take at most") : tr("at the latest after"); case .weight: tr("in the cup, all together"); case .pressureOver, .flowOver: tr("over"); case .pressureUnder, .flowUnder: tr("under"); case .firstDrip, .pour: "" }
         return NumberDial(name: words, unit: w == .time ? "s" : w == .weight ? "g" : w.needsPressure ? "bar" : "g/s", value: Binding(get: { list.first { $0.when == w }?.value }, set: { v in if let i = list.firstIndex(where: { $0.when == w }) { list[i].value = v } else { list.append(Ending(w, v)) } }),
                           step: w.needsPressure ? 0.5 : w == .flowOver || w == .flowUnder ? 0.2 : 1, usual: usual(w), tone: isMain ? .water : .plain, isWide: true, isMain: isMain)
     }
@@ -405,22 +405,22 @@ private struct WaitEditor: View {
     private var way: Way { step.until.contains { $0.when == .pour } ? .pour : !step.until.isEmpty ? .time : step.ends == .manual ? .tap : .clock }
 
     var body: some View {
-        Block("how it ends") {
+        Block(tr("how it ends")) {
             VStack(alignment: .leading, spacing: 18) {
                 Text(sentence).font(.serif(.title2)).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
-                ChipChoice("when", selection: Binding(get: { way }, set: choose), options: [(.clock, "by the recipe's clock"), (.time, "after a time")] + (isBeforePour || way == .pour ? [(.pour, "when i pour again")] : []) + [(.tap, "when i tap")])
-                if way != .tap { NumberDial(name: way == .pour ? "at the latest after" : way == .time ? "after" : "lasts", unit: "s", value: seconds, step: 1, usual: 30, tone: .water, isWide: true, isMain: true) }
+                ChipChoice(tr("when"), selection: Binding(get: { way }, set: choose), options: [(.clock, tr("by the recipe's clock")), (.time, tr("after a time"))] + (isBeforePour || way == .pour ? [(.pour, tr("when i pour again"))] : []) + [(.tap, tr("when i tap"))])
+                if way != .tap { NumberDial(name: way == .pour ? tr("at the latest after") : way == .time ? tr("after") : tr("lasts"), unit: "s", value: seconds, step: 1, usual: 30, tone: .water, isWide: true, isMain: true) }
                 Text(words).font(.footnote).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
-    private var sentence: String { way == .clock ? step.duration.map { "for \(Say.number($0)) seconds, by the recipe's clock" } ?? "by the recipe's clock" : step.endingWords() }
+    private var sentence: String { way == .clock ? step.duration.map { tr("for \(Say.number($0)) seconds, by the recipe's clock") } ?? tr("by the recipe's clock") : step.endingWords() }
     private var words: String {
         switch way {
-        case .clock: "after a slow pour this gets shorter, down to half, so the next pour is on time."
-        case .time: "counted from the end of the pour, however long that took. later steps move along."
-        case .pour: "you watch the coffee, the scale notices when you pour. write what to look for in the note, and you see it while you wait. if nobody has poured by then, it goes on all the same."
-        case .tap: "it waits until you tap."
+        case .clock: tr("after a slow pour this gets shorter, down to half, so the next pour is on time.")
+        case .time: tr("counted from the end of the pour, however long that took. later steps move along.")
+        case .pour: tr("you watch the coffee, the scale notices when you pour. write what to look for in the note, and you see it while you wait. if nobody has poured by then, it goes on all the same.")
+        case .tap: tr("it waits until you tap.")
         }
     }
     private var seconds: Binding<Double?> {
@@ -453,20 +453,20 @@ struct CurveEditor: View {
                     CurveLine(points: c.points).stroke(.water, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)).frame(height: 70).padding(.horizontal, 4).animation(.snappy, value: c.points).accessibilityHidden(true)
                     ForEach(c.points.indices, id: \.self) { i in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            NumberField(name: "\(title), point \(i + 1)", unit: unit, value: Binding(get: { curve?.points.indices.contains(i) == true ? curve?.points[i].value : nil }, set: { if curve?.points.indices.contains(i) == true { curve?.points[i].value = $0 ?? 0 } })).font(.serif(.title2))
-                            Text("at").foregroundStyle(.quiet)
-                            NumberField(name: "point \(i + 1), at", unit: c.along == .time ? "s" : "g", value: Binding(get: { curve?.points.indices.contains(i) == true ? curve?.points[i].at : nil }, set: { if curve?.points.indices.contains(i) == true { curve?.points[i].at = $0 ?? 0 } })).font(.serif(.title3))
+                            NumberField(name: tr("\(title), point \(i + 1)"), unit: unit, value: Binding(get: { curve?.points.indices.contains(i) == true ? curve?.points[i].value : nil }, set: { if curve?.points.indices.contains(i) == true { curve?.points[i].value = $0 ?? 0 } })).font(.serif(.title2))
+                            Text(tr("at")).foregroundStyle(.quiet)
+                            NumberField(name: tr("point \(i + 1), at"), unit: c.along == .time ? "s" : "g", value: Binding(get: { curve?.points.indices.contains(i) == true ? curve?.points[i].at : nil }, set: { if curve?.points.indices.contains(i) == true { curve?.points[i].at = $0 ?? 0 } })).font(.serif(.title3))
                             Spacer(minLength: 0)
-                            Button("remove point", systemImage: "minus.circle") { withAnimation(.snappy) { curve?.points.remove(at: i); if curve?.points.isEmpty == true { curve = nil } } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(width: 44, height: 44)
+                            Button(tr("remove point"), systemImage: "minus.circle") { withAnimation(.snappy) { curve?.points.remove(at: i); if curve?.points.isEmpty == true { curve = nil } } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(width: 44, height: 44)
                         }
                         .frame(minHeight: 44)
                     }
-                    Button("add a point") { withAnimation(.snappy) { let last = c.points.last; curve?.points.append(.init((last?.at ?? 0) + (c.along == .time ? 5 : 10), last?.value ?? 6)) } }.buttonStyle(KeyButton())
-                    ChipChoice("follows", selection: Binding(get: { c.along }, set: { curve?.along = $0 }), options: [(.time, "the time in this stage"), (.yield, "the weight in the cup")], rest: Theme.paper)
-                    HStack(alignment: .firstTextBaseline) { Text("still right within").font(.subheadline).foregroundStyle(.quiet); NumberField(name: "still right within", unit: unit, value: Binding(get: { curve?.tolerance }, set: { curve?.tolerance = $0 })).font(.serif(.headline)) }
+                    Button(tr("add a point")) { withAnimation(.snappy) { let last = c.points.last; curve?.points.append(.init((last?.at ?? 0) + (c.along == .time ? 5 : 10), last?.value ?? 6)) } }.buttonStyle(KeyButton())
+                    ChipChoice(tr("follows"), selection: Binding(get: { c.along }, set: { curve?.along = $0 }), options: [(.time, tr("the time in this stage")), (.yield, tr("the weight in the cup"))], rest: Theme.paper)
+                    HStack(alignment: .firstTextBaseline) { Text(tr("still right within")).font(.subheadline).foregroundStyle(.quiet); NumberField(name: tr("still right within"), unit: unit, value: Binding(get: { curve?.tolerance }, set: { curve?.tolerance = $0 })).font(.serif(.headline)) }
                 }
                 .padding(18).block()
-            } else { Button { withAnimation(.snappy) { curve = .constant(unit == "bar" ? 6 : 2) } } label: { Label("set a target", systemImage: "plus") }.buttonStyle(WaitingChip()) }
+            } else { Button { withAnimation(.snappy) { curve = .constant(unit == "bar" ? 6 : 2) } } label: { Label(tr("set a target"), systemImage: "plus") }.buttonStyle(WaitingChip()) }
         }
     }
 }

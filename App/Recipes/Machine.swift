@@ -63,7 +63,7 @@ struct MadeForBlock: View {
                     if let link {
                         HStack(spacing: 14) {
                             if let machine { ThingPicture(item: machine, size: DrawingStyle.row) }
-                            VStack(alignment: .leading, spacing: 1) { Text("made for").font(.footnote).foregroundStyle(.quiet); Text("the \(link.name)").font(.serif(.title3)) }
+                            VStack(alignment: .leading, spacing: 1) { Text(tr("made for")).font(.footnote).foregroundStyle(.quiet); Text(tr("the \(link.name)")).font(.serif(.title3)) }
                         }
                         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                     }
@@ -71,7 +71,7 @@ struct MadeForBlock: View {
                     if !lines.isEmpty { ReadyRows(lines: lines, setup: recipe.setup) }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
-                if recipe.method.weighsBeverage, link != nil { Button("fit it to another machine", systemImage: "arrow.left.arrow.right", action: fit).buttonStyle(ChipButton()) }
+                if recipe.method.weighsBeverage, link != nil { Button(tr("fit it to another machine"), systemImage: "arrow.left.arrow.right", action: fit).buttonStyle(ChipButton()) }
             }
         }
     }
@@ -96,7 +96,7 @@ struct GetReady: View {
         let lines = wanted ? r.ready(on: machine, with: plan.setup, temperature: plan.temperature) : [], told = Self.differences(plan, in: library)
         let doubt = plan.method.weighsBeverage ? plan.setup.doubt(dose: plan.dose) : nil
         if !lines.isEmpty {
-            Block("get ready") {
+            Block(tr("get ready")) {
                 VStack(alignment: .leading, spacing: 8) {
                     ReadyRows(lines: lines, setup: plan.setup).padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
                     if let doubt { Label(doubt, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(.alert).padding(.vertical, 4) }
@@ -105,12 +105,12 @@ struct GetReady: View {
         }
         if let made = r.madeOn, !told.isEmpty || r.hasMachineNotes && machine != nil && !r.notesHold(on: machine) {
             let isOther = machine?.isSame(as: made) == false
-            Block(isOther ? "made for the \(made.name)" : "not quite as it was made") {
+            Block(isOther ? tr("made for the \(made.name)") : tr("not quite as it was made")) {
                 VStack(alignment: .leading, spacing: 10) {
                     if !told.isEmpty { DifferenceRows(lines: told).padding(18).frame(maxWidth: .infinity, alignment: .leading).block() }
                     if isOther, r.hasMachineNotes { Others(recipe: r, name: made.name, isOpen: $showsOther) }
-                    if plan.method.weighsBeverage, machine != nil, plan.recipe != nil, r.setup.brewer?.id != plan.brewer || told.contains(where: { $0.basis == .calculated }) { Button("fit it to what i have", systemImage: "arrow.left.arrow.right") { isFitting = true }.buttonStyle(ChipButton()) }
-                    Text("you can brew it as it is, too. the recipe itself never changes.").font(.footnote).foregroundStyle(.quiet)
+                    if plan.method.weighsBeverage, machine != nil, plan.recipe != nil, r.setup.brewer?.id != plan.brewer || told.contains(where: { $0.basis == .calculated }) { Button(tr("fit it to what i have"), systemImage: "arrow.left.arrow.right") { isFitting = true }.buttonStyle(ChipButton()) }
+                    Text(tr("you can brew it as it is, too. the recipe itself never changes.")).font(.footnote).foregroundStyle(.quiet)
                 }
             }
             .sheet(isPresented: $isFitting) {
@@ -134,9 +134,9 @@ struct GetReady: View {
             let steps = recipe.steps.compactMap { s in s.machineNote.map { "\(s.name ?? RecipeWords.step(s)): \($0)" } }
             VStack(alignment: .leading, spacing: 8) {
                 Button { withAnimation(.snappy) { isOpen.toggle() } } label: {
-                    HStack(spacing: 6) { Text("what it says for the \(name)").multilineTextAlignment(.leading); Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(isOpen ? 180 : 0)) }.font(.subheadline).foregroundStyle(.quiet).frame(minHeight: 44).contentShape(.rect)
+                    HStack(spacing: 6) { Text(tr("what it says for the \(name)")).multilineTextAlignment(.leading); Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(isOpen ? 180 : 0)) }.font(.subheadline).foregroundStyle(.quiet).frame(minHeight: 44).contentShape(.rect)
                 }
-                .buttonStyle(.plain).accessibilityValue(isOpen ? "open" : "closed")
+                .buttonStyle(.plain).accessibilityValue(isOpen ? tr("open") : tr("closed"))
                 if isOpen { ForEach(recipe.machineNotes + steps, id: \.self) { Text($0).font(.subheadline) } }
             }
         }
@@ -151,7 +151,7 @@ struct DifferenceRows: View {
             ForEach(lines) { l in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l.text).font(.subheadline.weight(.medium))
-                    if l.basis != .known { Text(l.basis == .guess ? "a guess" : "calculated").font(.footnote).foregroundStyle(.quiet) }
+                    if l.basis != .known { Text(l.basis == .guess ? tr("a guess") : tr("calculated")).font(.footnote).foregroundStyle(.quiet) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
             }
@@ -169,37 +169,37 @@ struct MadeForEditor: View {
     @FocusState private var line: Int?
 
     var body: some View {
-        let isShot = recipe.method.weighsBeverage, machine = library.machine(for: recipe.setup.brewer), name = recipe.madeOn?.name ?? (isShot ? "machine" : "brewer")
+        let isShot = recipe.method.weighsBeverage, machine = library.machine(for: recipe.setup.brewer), name = recipe.madeOn?.name ?? (isShot ? tr("machine") : tr("brewer"))
         if isOpen || recipe.isParticular {
-            Block(isShot ? "for its machine" : "for its brewer") {
+            Block(isShot ? tr("for its machine") : tr("for its brewer")) {
                 VStack(alignment: .leading, spacing: 10) {
                     if isShot { PuckChoice(setup: $recipe.setup) }
                     if isShot, let levels = machine?.heatLevels, !levels.isEmpty {
-                        ChipChoice("how hot", selection: $recipe.setup.heatLevel, options: [(nil, "nearest to the temperature")] + levels.map { (Optional($0.name), "\($0.name), \(Say.number($0.celsius)) °C") }).padding(.vertical, 6)
+                        ChipChoice(tr("how hot"), selection: $recipe.setup.heatLevel, options: [(nil, tr("nearest to the temperature"))] + levels.map { (Optional($0.name), "\($0.name), \(Say.number($0.celsius)) °C") }).padding(.vertical, 6)
                     }
-                    if recipe.madeOn == nil { Text("choose the \(isShot ? "machine" : "brewer") above, and you can write down what to do on that one only.").font(.footnote).foregroundStyle(.quiet) }
+                    if recipe.madeOn == nil { Text(tr("choose the \(isShot ? tr("machine") : tr("brewer")) above, and you can write down what to do on that one only.")).font(.footnote).foregroundStyle(.quiet) }
                     else { lines(name) }
-                    if let was = recipe.madeFor, let now = recipe.setup.brewer, was.name != now.name { Button("they hold on the \(now.name) too") { withAnimation { recipe.madeFor = nil } }.buttonStyle(ChipButton(rest: Theme.block)) }
+                    if let was = recipe.madeFor, let now = recipe.setup.brewer, was.name != now.name { Button(tr("they hold on the \(now.name) too")) { withAnimation { recipe.madeFor = nil } }.buttonStyle(ChipButton(rest: Theme.block)) }
                 }
             }
         } else {
-            Button(isShot ? "basket, papers, and what to do on this machine" : "what to do on this brewer only", systemImage: "plus") { withAnimation(.snappy) { isOpen = true } }.buttonStyle(ChipButton())
+            Button(isShot ? tr("basket, papers, and what to do on this machine") : tr("what to do on this brewer only"), systemImage: "plus") { withAnimation(.snappy) { isOpen = true } }.buttonStyle(ChipButton())
         }
     }
 
     private func lines(_ name: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("to do on the \(name), before the brew").font(.subheadline).foregroundStyle(.quiet)
+            Text(tr("to do on the \(name), before the brew")).font(.subheadline).foregroundStyle(.quiet)
             ForEach(recipe.machineNotes.indices, id: \.self) { i in
                 HStack(spacing: 4) {
-                    TextField("", text: Binding(get: { recipe.machineNotes.indices.contains(i) ? recipe.machineNotes[i] : "" }, set: { if recipe.machineNotes.indices.contains(i) { recipe.machineNotes[i] = $0 } }), prompt: Text("such as: turn it up to three lights").foregroundStyle(.quiet), axis: .vertical)
-                        .font(.serif(.headline)).lineLimit(1...5).focused($line, equals: i).accessibilityLabel("line \(i + 1)")
-                    Button("remove", systemImage: "minus.circle") { withAnimation(.snappy) { line = nil; recipe.machineNotes.remove(at: i) } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(minWidth: 44, minHeight: 44)
+                    TextField("", text: Binding(get: { recipe.machineNotes.indices.contains(i) ? recipe.machineNotes[i] : "" }, set: { if recipe.machineNotes.indices.contains(i) { recipe.machineNotes[i] = $0 } }), prompt: Text(tr("such as: turn it up to three lights")).foregroundStyle(.quiet), axis: .vertical)
+                        .font(.serif(.headline)).lineLimit(1...5).focused($line, equals: i).accessibilityLabel(tr("line \(i + 1)"))
+                    Button(tr("remove"), systemImage: "minus.circle") { withAnimation(.snappy) { line = nil; recipe.machineNotes.remove(at: i) } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(minWidth: 44, minHeight: 44)
                 }
                 .padding(.leading, 18).padding(.trailing, 4).padding(.vertical, 6).block()
             }
-            if recipe.machineNotes.last?.isEmpty != true { Button { withAnimation(.snappy) { recipe.machineNotes.append("") }; line = recipe.machineNotes.count - 1 } label: { Label("something to do", systemImage: "plus") }.buttonStyle(WaitingChip()) }
-            Text("shown before the brew on the \(name) only. a step can have its own, under “more”.").font(.footnote).foregroundStyle(.quiet)
+            if recipe.machineNotes.last?.isEmpty != true { Button { withAnimation(.snappy) { recipe.machineNotes.append("") }; line = recipe.machineNotes.count - 1 } label: { Label(tr("something to do"), systemImage: "plus") }.buttonStyle(WaitingChip()) }
+            Text(tr("shown before the brew on the \(name) only. a step can have its own, under “more”.")).font(.footnote).foregroundStyle(.quiet)
         }
     }
 }
@@ -210,7 +210,7 @@ struct PuckChoice: View {
     @Environment(Library.self) private var library
     @State private var adding: PuckPart?
     var body: some View {
-        VStack(spacing: 8) { row(.basket, "basket"); row(.under, "under the coffee"); row(.top, "on top of the coffee") }
+        VStack(spacing: 8) { row(.basket, tr("basket")); row(.under, tr("under the coffee")); row(.top, tr("on top of the coffee")) }
             .sheet(isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil } })) { [adding] in
                 AddEquipment(only: .accessory, made: { id in if let a = library.accessory(id), let adding, a.part != nil { put(a, adding) } }, fits: { ($0 as? Accessory).map { a in adding == .basket ? a.use == .basket : a.part != nil && a.use != .basket } ?? false })
             }
@@ -221,11 +221,11 @@ struct PuckChoice: View {
     }
     private func row(_ p: PuckPart, _ name: String) -> some View {
         let now = setup.parts(p), mine = library.parcel.accessories.filter { a in !a.isArchived && (p == .basket ? a.use == .basket : a.part != nil && a.use != .basket) }
-        return MenuField(name, value: now.isEmpty ? nil : now.map { u in [u.name, u.sizeWords].compactMap { $0 }.joined(separator: ", ") }.joined(separator: " and ")) {
+        return MenuField(name, value: now.isEmpty ? nil : now.map { u in [u.name, u.sizeWords].compactMap { $0 }.joined(separator: ", ") }.joined(separator: tr(" and "))) {
             ForEach(mine) { a in Button { put(a, p) } label: { if now.contains(where: { $0.id == a.id }) { Label(a.name, systemImage: "checkmark") } else { Text(a.name) } } }
             Divider()
-            Button("choose from the list", systemImage: "plus") { adding = p }
-            if !now.isEmpty { Button(p == .basket ? "not said" : "nothing") { withAnimation(.snappy) { for u in now { setup.takeOut(u) } } } }
+            Button(tr("choose from the list"), systemImage: "plus") { adding = p }
+            if !now.isEmpty { Button(p == .basket ? tr("not said") : tr("nothing")) { withAnimation(.snappy) { for u in now { setup.takeOut(u) } } } }
         }
     }
 }
@@ -256,42 +256,42 @@ struct FitScreen: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    VStack(alignment: .leading, spacing: 4) { Text(whole.name).font(.serif(.title2)); if let m = whole.madeOn { Text("made for the \(m.name)").foregroundStyle(.quiet) } }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.field, in: .rect(cornerRadius: 24))
+                    VStack(alignment: .leading, spacing: 4) { Text(whole.name).font(.serif(.title2)); if let m = whole.madeOn { Text(tr("made for the \(m.name)")).foregroundStyle(.quiet) } }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.field, in: .rect(cornerRadius: 24))
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("which machine").font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true)
+                        Text(tr("which machine")).font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true)
                         FlowRow {
                             ForEach(machines) { m in Button(m.name) { withAnimation(.snappy) { choose(m) } }.buttonStyle(ChipButton(isOn: machine == m.id, rest: Theme.block)).accessibilityAddTraits(machine == m.id ? .isSelected : []) }
-                            Button { isAdding = true } label: { Label("another", systemImage: "plus") }.buttonStyle(WaitingChip()).accessibilityLabel("add a machine")
+                            Button { isAdding = true } label: { Label(tr("another"), systemImage: "plus") }.buttonStyle(WaitingChip()).accessibilityLabel(tr("add a machine"))
                         }
                     }
                     if let chosen {
-                        Block("what's in the basket") { PuckChoice(setup: $setup) }
+                        Block(tr("what's in the basket")) { PuckChoice(setup: $setup) }
                         let told = whole.differences(on: chosen, with: setup, made: made)
-                        if !told.isEmpty { Block("what's different here") { DifferenceRows(lines: told).padding(18).frame(maxWidth: .infinity, alignment: .leading).block() } }
+                        if !told.isEmpty { Block(tr("what's different here")) { DifferenceRows(lines: told).padding(18).frame(maxWidth: .infinity, alignment: .leading).block() } }
                         let new = whole.adapted(to: chosen, with: setup, made: made, keepsDepth: keepsDepth)
-                        Block("your version") {
+                        Block(tr("your version")) {
                             VStack(alignment: .leading, spacing: 10) {
-                                if told.contains(where: { $0.basis == .calculated }) { SwitchBlock("change the coffee so it lies as deep", isOn: $keepsDepth) }
+                                if told.contains(where: { $0.basis == .calculated }) { SwitchBlock(tr("change the coffee so it lies as deep"), isOn: $keepsDepth) }
                                 VStack(alignment: .leading, spacing: 14) { Text(RecipeWords.line(new.recipe)).font(.serif(.title3)); DifferenceRows(lines: new.lines) }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
-                                FactFields(fields: [.text("name", $name.orNothing)])
-                                Text("it's kept as a variation under “\(base.name)”, and you can change anything in it. the recipe stays as it is.").font(.footnote).foregroundStyle(.quiet)
+                                FactFields(fields: [.text(tr("name"), $name.orNothing)])
+                                Text(tr("it's kept as a variation under “\(base.name)”, and you can change anything in it. the recipe stays as it is.")).font(.footnote).foregroundStyle(.quiet)
                             }
                         }
                     }
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle("fit it to a machine").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .page().navigationTitle(tr("fit it to a machine")).navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("save") { save(made) }.disabled(chosen == nil) }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(tr("save")) { save(made) }.disabled(chosen == nil) }
             }
             .sheet(isPresented: $isAdding) { AddEquipment(only: .machine) { id in if let b = library.brewer(id) { choose(b) } } }
         }
         .tint(.ink)
         .onAppear { if let chosen, name.isEmpty { setup = setup.fitted(to: chosen); name = title(chosen) } }
     }
-    private func title(_ m: Brewer) -> String { m.isSame(as: whole.madeOn) ? setup.basket.map { "with \($0.name)" } ?? "with another basket" : "for the \(m.name)" }
+    private func title(_ m: Brewer) -> String { m.isSame(as: whole.madeOn) ? setup.basket.map { tr("with \($0.name)") } ?? tr("with another basket") : tr("for the \(m.name)") }
     private func choose(_ m: Brewer) {
         let old = library.brewer(machine); if name.isEmpty || old.map(title) == name { name = title(m) }
         machine = m.id; setup = setup.fitted(to: m)
@@ -301,6 +301,6 @@ struct FitScreen: View {
         var v = Variation(of: base); v.take(whole.adapted(to: m, with: setup, made: made, keepsDepth: keepsDepth).recipe, over: base)
         v.name = name.trimmingCharacters(in: .whitespaces); if v.name.isEmpty { v.name = title(m) }
         let new = v
-        Task { if await library.save(new, saying: "“\(new.name)” is kept under “\(base.name)”") { dismiss(); done(new) } }
+        Task { if await library.save(new, saying: tr("“\(new.name)” is kept under “\(base.name)”")) { dismiss(); done(new) } }
     }
 }

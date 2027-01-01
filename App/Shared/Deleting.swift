@@ -13,21 +13,21 @@ struct DeleteQuestion: View {
     @Environment(\.dismiss) private var dismiss
     @State private var height = 320.0
     var body: some View {
-        let back = Removal.returnable(items, in: library.parcel), effects = items.count == 1 ? Removal.effects(of: items[0], in: library.parcel) : ["their graphs, tasting notes and pictures go too"]
+        let back = Removal.returnable(items, in: library.parcel), effects = items.count == 1 ? Removal.effects(of: items[0], in: library.parcel) : [tr("their graphs, tasting notes and pictures go too")]
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(title ?? "delete “\(items.first?.title ?? "")”?").font(.serif(.title2)).accessibilityAddTraits(.isHeader)
+                    Text(title ?? tr("delete “\(items.first?.title ?? "")”?")).font(.serif(.title2)).accessibilityAddTraits(.isHeader)
                     ForEach(effects, id: \.self) { Text($0).font(.body) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 10) {
                     if back > 0 {
-                        answer("delete, and put \(Say.grams(back)) back", "the coffee wasn't used up", .alert) { delete(givingBack: true) }
-                        answer("delete, the \(Say.grams(back)) stay used", "the coffee is gone", .alert) { delete(givingBack: false) }
-                    } else { answer("delete", nil, .alert) { delete(givingBack: false) } }
-                    if canArchive, items.count == 1, !items[0].isArchived { answer("archive instead", nil, .ink) { let i = items[0]; dismiss(); Task { await library.archive(i) } } }
-                    answer("cancel", nil, .ink) { dismiss() }
+                        answer(tr("delete, and put \(Say.grams(back)) back"), tr("the coffee wasn't used up"), .alert) { delete(givingBack: true) }
+                        answer(tr("delete, the \(Say.grams(back)) stay used"), tr("the coffee is gone"), .alert) { delete(givingBack: false) }
+                    } else { answer(tr("delete"), nil, .alert) { delete(givingBack: false) } }
+                    if canArchive, items.count == 1, !items[0].isArchived { answer(tr("archive instead"), nil, .ink) { let i = items[0]; dismiss(); Task { await library.archive(i) } } }
+                    answer(tr("cancel"), nil, .ink) { dismiss() }
                 }
             }
             .padding(20).padding(.top, 12)

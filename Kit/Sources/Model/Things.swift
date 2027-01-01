@@ -47,21 +47,21 @@ public extension Brewer {
     /// Why a recipe doesn't suit this machine, in plain words. Empty when it does, or when nobody knows.
     func misfits(_ r: Recipe) -> [String] {
         if !r.method.weighsBeverage, let drain = drains {
-            if drain == .onCup, r.steps.contains(where: { $0.action == .closeValve }) { return ["it closes a valve on the way, and this brewer only holds water while it is off the cup"] }
-            if r.usesValve, drain == .open { return ["it opens and closes a valve, and this brewer is always open"] }
-            if r.usesValve, drain == .plunger { return ["it opens and closes a valve, and this brewer has a plunger"] }
-            if let fit = fitting(r), let room, let held = r.mostHeld { return ["it runs over: \(name) holds about \(Words.number(room, 0)) g of water, and this recipe pours \(Words.number(held, 0)) g into it while it is closed. \(Words.number(fit.output, 0)) g of water with \(Words.number(fit.dose)) g of coffee fits"] }
-            if r.isPressed, drain != .plunger { return ["it is pressed with a plunger, and this brewer has none"] }
+            if drain == .onCup, r.steps.contains(where: { $0.action == .closeValve }) { return [tr("it closes a valve on the way, and this brewer only holds water while it is off the cup")] }
+            if r.usesValve, drain == .open { return [tr("it opens and closes a valve, and this brewer is always open")] }
+            if r.usesValve, drain == .plunger { return [tr("it opens and closes a valve, and this brewer has a plunger")] }
+            if let fit = fitting(r), let room, let held = r.mostHeld { return [tr("it runs over: \(name) holds about \(Words.number(room, 0)) g of water, and this recipe pours \(Words.number(held, 0)) g into it while it is closed. \(Words.number(fit.output, 0)) g of water with \(Words.number(fit.dose)) g of coffee fits")] }
+            if r.isPressed, drain != .plunger { return [tr("it is pressed with a plunger, and this brewer has none")] }
         }
         guard isMachine, r.method.weighsBeverage, let a = abilities else { return [] }
         var out: [String] = []
         let bars = r.steps.compactMap(\.pressure).flatMap(\.points).map(\.value)
         if let high = bars.max() {
-            if !a.setsPressure, high < 8 { out.append("it wants \(Words.number(high)) bar, and this machine can't set the pressure") }
-            else if a.setsPressure, let most = a.pressure?.high, high > most + 0.5 { out.append("it wants \(Words.number(high)) bar, and this machine goes to \(Words.number(most))") }
+            if !a.setsPressure, high < 8 { out.append(tr("it wants \(Words.number(high)) bar, and this machine can't set the pressure")) }
+            else if a.setsPressure, let most = a.pressure?.high, high > most + 0.5 { out.append(tr("it wants \(Words.number(high)) bar, and this machine goes to \(Words.number(most))")) }
         }
-        if let y = r.yield, let most = a.most, y > most { out.append("it makes \(Words.number(y)) g, and this machine makes \(Words.number(most)) ml at most") }
-        if a.setsTemperature, !takesKettle, let t = r.temperature, let range = a.temperature, !range.contains(t) { out.append("it wants \(Words.number(t)) °C, and this machine goes from \(Words.number(range.low)) to \(Words.number(range.high))") }
+        if let y = r.yield, let most = a.most, y > most { out.append(tr("it makes \(Words.number(y)) g, and this machine makes \(Words.number(most)) ml at most")) }
+        if a.setsTemperature, !takesKettle, let t = r.temperature, let range = a.temperature, !range.contains(t) { out.append(tr("it wants \(Words.number(t)) °C, and this machine goes from \(Words.number(range.low)) to \(Words.number(range.high))")) }
         return out
     }
 }
@@ -143,7 +143,7 @@ public extension SlowFeeding {
     init(_ a: Accessory) { self.init(feeder: a.name, setting: a.setting, rate: a.rate); rateIsMeasured = a.rateIsMeasured }
     var words: String {
         let t = [feeder, setting, rate.map { Words.number($0, 2) + " g/s" }].compactMap { $0 }.joined(separator: ", ")
-        return t.isEmpty ? "yes" : t
+        return t.isEmpty ? tr("yes") : t
     }
 }
 

@@ -48,7 +48,7 @@ struct FramingScreen: View {
                     stage
                     VStack(spacing: 16) {
                         ViewThatFits(in: .vertical) { controls(isShort: isShort); ScrollView { controls(isShort: isShort) }.scrollIndicators(.hidden) }
-                        Button(isLast ? "done" : "next") { use() }.buttonStyle(BigButton()).keyboardShortcut(.defaultAction).disabled(image == nil)
+                        Button(isLast ? tr("done") : tr("next")) { use() }.buttonStyle(BigButton()).keyboardShortcut(.defaultAction).disabled(image == nil)
                     }
                     .padding(.horizontal, 20).padding(.bottom, 16)
                     .frame(maxWidth: isWide ? min(g.size.width * 0.46, 420) : 560)
@@ -57,8 +57,8 @@ struct FramingScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .page()
-            .navigationTitle(framing.pictures.count > 1 ? "picture \(index + 1) of \(framing.pictures.count)" : "your picture").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(framing.pictures.count > 1 ? "leave out" : "cancel") { next() }.keyboardShortcut(.cancelAction) } }
+            .navigationTitle(framing.pictures.count > 1 ? tr("picture \(index + 1) of \(framing.pictures.count)") : tr("your picture")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(framing.pictures.count > 1 ? tr("leave out") : tr("cancel")) { next() }.keyboardShortcut(.cancelAction) } }
         }
         .tint(.ink)
         .task(id: index) {
@@ -81,15 +81,15 @@ struct FramingScreen: View {
                 if let light { CutOutTile(light: light).frame(width: window, height: window).clipShape(.rect(cornerRadius: window * 0.12)) }
                 if let turned {
                     FramedPicture(image: turned, window: window, closest: closest, furthest: furthest, first: start.side, isCutOut: isCutOut, frame: $frame)
-                        .accessibilityElement().accessibilityLabel("your picture").accessibilityAddTraits(.isImage).accessibilityValue(words)
-                        .accessibilityHint("swipe up or down to zoom. more ways to move it are in the actions.")
+                        .accessibilityElement().accessibilityLabel(tr("your picture")).accessibilityAddTraits(.isImage).accessibilityValue(words)
+                        .accessibilityHint(tr("swipe up or down to zoom. more ways to move it are in the actions."))
                         .accessibilityAdjustableAction { zoom($0 == .increment ? 1.3 : 1 / 1.3) }
                         .accessibilityZoomAction { zoom($0.direction == .zoomIn ? 1.3 : 1 / 1.3) }
                         .accessibilityActions {
-                            ForEach(ways, id: \.name) { w in Button("show more of the \(w.name)") { move(w.x, w.y) } }
-                            Button("turn right") { turn() }
+                            ForEach(ways, id: \.name) { w in Button(tr("show more of the \(w.name)")) { move(w.x, w.y) } }
+                            Button(tr("turn right")) { turn() }
                         }
-                } else if hasFailed { Text("this picture couldn't be read.").foregroundStyle(.alert) } else { ProgressView() }
+                } else if hasFailed { Text(tr("this picture couldn't be read.")).foregroundStyle(.alert) } else { ProgressView() }
                 // What is outside the window stays visible, so it's clear what there is to move to.
                 Window(side: window).fill(Theme.paper.opacity(0.78), style: FillStyle(eoFill: true)).allowsHitTesting(false).accessibilityHidden(true)
                 RoundedRectangle(cornerRadius: window * 0.12).strokeBorder(Theme.ink.opacity(0.5), lineWidth: 1).frame(width: window, height: window).allowsHitTesting(false).accessibilityHidden(true)
@@ -106,8 +106,8 @@ struct FramingScreen: View {
             if isShort { buttons }
             if showsPage, index == 0, let turned {
                 HStack(alignment: .top, spacing: 20) {
-                    FramedPreview(image: turned, light: light, frame: frame, shape: 1, words: "in the list")
-                    FramedPreview(image: turned, light: light, frame: frame, shape: PictureView.page, words: "on its page")
+                    FramedPreview(image: turned, light: light, frame: frame, shape: 1, words: tr("in the list"))
+                    FramedPreview(image: turned, light: light, frame: frame, shape: PictureView.page, words: tr("on its page"))
                 }
                 .accessibilityHidden(true)
             }
@@ -115,18 +115,18 @@ struct FramingScreen: View {
         }
         .frame(maxWidth: .infinity)
     }
-    private var hint: some View { Text("move it with one finger, zoom with two or tap twice").font(.subheadline).foregroundStyle(.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true) }
+    private var hint: some View { Text(tr("move it with one finger, zoom with two or tap twice")).font(.subheadline).foregroundStyle(.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true) }
     private var buttons: some View {
         ViewThatFits(in: .horizontal) { HStack(spacing: 8) { zooms; others }.fixedSize(); VStack(spacing: 8) { HStack(spacing: 8) { zooms }; HStack(spacing: 8) { others }.fixedSize() }; VStack(spacing: 8) { HStack(spacing: 8) { zooms }; others } }
             .buttonStyle(ChipButton()).disabled(image == nil)
     }
     @ViewBuilder private var zooms: some View {
-        Button("zoom out", systemImage: "minus.magnifyingglass") { zoom(1 / 1.3) }.labelStyle(.iconOnly).disabled(frame.side > furthest * 0.999)
-        Button("zoom in", systemImage: "plus.magnifyingglass") { zoom(1.3) }.labelStyle(.iconOnly).disabled(frame.side < closest * 1.001)
+        Button(tr("zoom out"), systemImage: "minus.magnifyingglass") { zoom(1 / 1.3) }.labelStyle(.iconOnly).disabled(frame.side > furthest * 0.999)
+        Button(tr("zoom in"), systemImage: "plus.magnifyingglass") { zoom(1.3) }.labelStyle(.iconOnly).disabled(frame.side < closest * 1.001)
     }
     @ViewBuilder private var others: some View {
-        Button("turn", systemImage: "rotate.right") { turn() }
-        Button("start over") { frame = start }.disabled(isPlain)
+        Button(tr("turn"), systemImage: "rotate.right") { turn() }
+        Button(tr("start over")) { frame = start }.disabled(isPlain)
     }
 
     private var isPlain: Bool { frame.isLike(start) }
@@ -146,13 +146,13 @@ struct FramingScreen: View {
     private var room: (x: ClosedRange<Double>, y: ClosedRange<Double>) { Picture.Frame.places(side: frame.side, width: size.width, height: size.height, isCutOut: isCutOut) }
     /// Only the directions with something left to see.
     private var ways: [(name: String, x: Double, y: Double)] {
-        [("left", -1.0, 0.0, frame.x > room.x.lowerBound + 0.001), ("right", 1, 0, frame.x < room.x.upperBound - 0.001), ("top", 0, -1, frame.y > room.y.lowerBound + 0.001), ("bottom", 0, 1, frame.y < room.y.upperBound - 0.001)].filter(\.3).map { ($0.0, $0.1, $0.2) }
+        [(tr("left"), -1.0, 0.0, frame.x > room.x.lowerBound + 0.001), (tr("right"), 1, 0, frame.x < room.x.upperBound - 0.001), (tr("top"), 0, -1, frame.y > room.y.lowerBound + 0.001), (tr("bottom"), 0, 1, frame.y < room.y.upperBound - 0.001)].filter(\.3).map { ($0.0, $0.1, $0.2) }
     }
     private var words: String {
         func part(_ v: Double, _ r: ClosedRange<Double>, _ low: String, _ high: String) -> String? { let all = r.upperBound - r.lowerBound, at = (v - r.lowerBound) / all; return all < 0.02 ? nil : at < 0.34 ? low : at > 0.66 ? high : nil }
         let zoom = start.side / frame.side
-        let place = [part(frame.y, room.y, "top", "bottom"), part(frame.x, room.x, "left", "right")].compactMap { $0 }.joined(separator: " ")
-        return [abs(zoom - 1) < 0.02 ? "not zoomed" : "\(Say.number(zoom, zoom < 1 ? 2 : 1)) times its first size", place.isEmpty ? "showing the middle" : "showing the \(place)", frame.quarter == 0 ? nil : ["", "turned right", "upside down", "turned left"][frame.quarter]].compactMap { $0 }.joined(separator: ", ")
+        let place = [part(frame.y, room.y, tr("top"), tr("bottom")), part(frame.x, room.x, tr("left"), tr("right"))].compactMap { $0 }.joined(separator: " ")
+        return [abs(zoom - 1) < 0.02 ? tr("not zoomed") : tr("\(Say.number(zoom, zoom < 1 ? 2 : 1)) times its first size"), place.isEmpty ? tr("showing the middle") : tr("showing the \(place)"), frame.quarter == 0 ? nil : ["", tr("turned right"), tr("upside down"), tr("turned left")][frame.quarter]].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

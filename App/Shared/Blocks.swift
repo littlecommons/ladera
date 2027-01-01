@@ -56,8 +56,8 @@ private struct LessMore: View {
     let name: String, tone: Tone, change: (Bool) -> Void
     var body: some View {
         Group {
-            Button { change(false) } label: { Image(systemName: "minus") }.accessibilityLabel("less \(name)")
-            Button { change(true) } label: { Image(systemName: "plus") }.accessibilityLabel("more \(name)")
+            Button { change(false) } label: { Image(systemName: "minus") }.accessibilityLabel(tr("less \(name)"))
+            Button { change(true) } label: { Image(systemName: "plus") }.accessibilityLabel(tr("more \(name)"))
         }
         .buttonRepeatBehavior(.enabled).buttonStyle(KeyButton(tone: tone))
     }
@@ -119,13 +119,13 @@ struct GrindDial: View {
     @ScaledMetric(relativeTo: .largeTitle) private var size = 60.0
     var body: some View {
         let number = grind.flatMap(Typed.number)
-        Dial(name: "grind", note: note, isWide: true) {
+        Dial(name: tr("grind"), note: note, isWide: true) {
             TextField("", text: Binding(get: { grind ?? "" }, set: { grind = $0.isEmpty ? nil : $0 }), prompt: Text("–").foregroundStyle(Theme.quiet.opacity(0.7)))
-                .font(.number(min(size, 96) * ((grind?.count ?? 0) > 5 ? 0.5 : 1))).keyboardType(.numbersAndPunctuation).submitLabel(.done).focused($isTyping).accessibilityLabel("grind")
+                .font(.number(min(size, 96) * ((grind?.count ?? 0) > 5 ? 0.5 : 1))).keyboardType(.numbersAndPunctuation).submitLabel(.done).focused($isTyping).accessibilityLabel(tr("grind"))
                 .overlay(alignment: .bottomLeading) { if isTyping { Rectangle().fill(.ink).frame(height: 2) } }
         } keys: {
             if grind == nil || number != nil {
-                LessMore(name: "grind", tone: .plain) { up in
+                LessMore(name: tr("grind"), tone: .plain) { up in
                     if let number { grind = Say.number(max(number + (up ? 1 : -1) * (grind!.contains { $0 == "." || $0 == "," } ? 0.1 : 1), 0), 2) }
                     else if let usual { grind = usual } else { isTyping = true }
                 }
@@ -159,9 +159,9 @@ struct DayDial: View {
                 Text(day.map { $0.date.formatted(.dateTime.day().month(.abbreviated)).lowercased() } ?? "–").font(.number(size)).foregroundStyle(day == nil ? Theme.quiet.opacity(0.7) : Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity, minHeight: size * 1.25, alignment: .leading).contentShape(.rect)
             }
-            .buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(day.map { $0.date.formatted(date: .long, time: .omitted) } ?? "not known").accessibilityHint("opens a calendar")
+            .buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(day.map { $0.date.formatted(date: .long, time: .omitted) } ?? tr("not known")).accessibilityHint(tr("opens a calendar"))
         } keys: {
-            Button(day == nil ? "choose" : "change") { isOpen = true }.buttonStyle(KeyButton()).accessibilityHidden(true)
+            Button(day == nil ? tr("choose") : tr("change")) { isOpen = true }.buttonStyle(KeyButton()).accessibilityHidden(true)
         }
         .popover(isPresented: $isOpen) { DayPicker(name: name, day: $day).presentationCompactAdaptation(.popover) }
     }
@@ -174,7 +174,7 @@ struct DayPicker: View {
     var body: some View {
         VStack(spacing: 8) {
             DatePicker(name, selection: Binding(get: { day?.date ?? .now }, set: { day = Day($0); dismiss() }), displayedComponents: .date).datePickerStyle(.graphical).labelsHidden().tint(.water)
-            HStack { Button("today") { day = .today; dismiss() }; Button("not known") { day = nil; dismiss() } }.buttonStyle(ChipButton())
+            HStack { Button(tr("today")) { day = .today; dismiss() }; Button(tr("not known")) { day = nil; dismiss() } }.buttonStyle(ChipButton())
         }
         .padding(16).frame(minWidth: 320).background(.paper)
     }
@@ -216,7 +216,7 @@ struct MenuField<Items: View>: View {
     @ViewBuilder let items: Items
     init(_ name: String, value: String?, @ViewBuilder items: () -> Items) { self.name = name; self.value = value; self.items = items() }
     var body: some View {
-        Menu { items } label: { ChosenLabel(name: name, value: value, symbol: "chevron.up.chevron.down") }.buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(value ?? "not set")
+        Menu { items } label: { ChosenLabel(name: name, value: value, symbol: "chevron.up.chevron.down") }.buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(value ?? tr("not set"))
     }
 }
 
@@ -224,14 +224,14 @@ struct MenuField<Items: View>: View {
 struct PageField: View {
     let name: String, value: String?, open: () -> Void
     init(_ name: String, value: String?, open: @escaping () -> Void) { self.name = name; self.value = value; self.open = open }
-    var body: some View { Button(action: open) { ChosenLabel(name: name, value: value, symbol: "chevron.forward") }.buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(value ?? "not set") }
+    var body: some View { Button(action: open) { ChosenLabel(name: name, value: value, symbol: "chevron.forward") }.buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(value ?? tr("not set")) }
 }
 
 private struct ChosenLabel: View {
     let name: String, value: String?, symbol: String
     var body: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) { Text(name).font(.footnote).foregroundStyle(.quiet); Text(value ?? "not set").font(.serif(.headline)).foregroundStyle(value == nil ? Theme.quiet : Theme.ink).multilineTextAlignment(.leading) }
+            VStack(alignment: .leading, spacing: 2) { Text(name).font(.footnote).foregroundStyle(.quiet); Text(value ?? tr("not set")).font(.serif(.headline)).foregroundStyle(value == nil ? Theme.quiet : Theme.ink).multilineTextAlignment(.leading) }
             Spacer(minLength: 8); Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(.quiet).accessibilityHidden(true)
         }
         .padding(.horizontal, 18).padding(.vertical, 12).frame(minHeight: 62).block().contentShape(.rect)
@@ -249,7 +249,7 @@ private struct DayWords: View {
     @Binding var day: Day?
     @State private var isOpen = false
     var body: some View {
-        Button { isOpen = true } label: { Text(day.map { Say.day($0) } ?? "–").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("opens a calendar")
+        Button { isOpen = true } label: { Text(day.map { Say.day($0) } ?? "–").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint(tr("opens a calendar"))
             .popover(isPresented: $isOpen) { DayPicker(name: name, day: $day).presentationCompactAdaptation(.popover) }
     }
 }
@@ -262,9 +262,9 @@ struct DayChip: View {
     var body: some View {
         Group {
             if let day { Button("\(name) \(Say.day(day))") { isOpen = true }.buttonStyle(ChipButton(rest: Theme.block)) }
-            else { Button { isOpen = true } label: { Label(name, systemImage: "plus") }.buttonStyle(WaitingChip()).accessibilityLabel("add \(name)") }
+            else { Button { isOpen = true } label: { Label(name, systemImage: "plus") }.buttonStyle(WaitingChip()).accessibilityLabel(tr("add \(name)")) }
         }
-        .accessibilityHint("opens a calendar")
+        .accessibilityHint(tr("opens a calendar"))
         .popover(isPresented: $isOpen) { DayPicker(name: name, day: $day).presentationCompactAdaptation(.popover) }
     }
 }
@@ -343,7 +343,7 @@ struct FactFields: View {
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
             }
             if !waiting.isEmpty {
-                FlowRow { ForEach(waiting, id: \.name) { f in if case .day(let n, let b) = f { DayChip(name: n, day: b) } else { Button { open(f.name) } label: { Label(f.name, systemImage: "plus") }.accessibilityLabel("add \(f.name)") } } }
+                FlowRow { ForEach(waiting, id: \.name) { f in if case .day(let n, let b) = f { DayChip(name: n, day: b) } else { Button { open(f.name) } label: { Label(f.name, systemImage: "plus") }.accessibilityLabel(tr("add \(f.name)")) } } }
                     .buttonStyle(WaitingChip())
             }
         }
@@ -423,7 +423,7 @@ struct SpanField: View {
     @State private var low: Double?
     @State private var high: Double?
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) { NumberField(name: "\(name), from", unit: "", value: $low); Text("to").font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true); NumberField(name: "\(name), to", unit: unit, value: $high) }
+        HStack(alignment: .firstTextBaseline, spacing: 5) { NumberField(name: tr("\(name), from"), unit: "", value: $low); Text(tr("to")).font(.subheadline).foregroundStyle(.quiet).accessibilityHidden(true); NumberField(name: tr("\(name), to"), unit: unit, value: $high) }
             .onAppear { low = span?.low; high = span?.high }
             .onChange(of: [low, high]) { span = low == nil && high == nil ? nil : Span(low ?? high!, high ?? low!) }
             .onChange(of: span) { if let span, span != Span(low ?? high ?? 0, high ?? low ?? 0) { low = span.low; high = span.high } }
@@ -434,7 +434,7 @@ struct WordsField: View {
     @Binding var words: [String]
     @State private var text = ""
     var body: some View {
-        TextField("", text: $text, prompt: Text("separated by commas").foregroundStyle(.quiet), axis: .vertical).lineLimit(1...4)
+        TextField("", text: $text, prompt: Text(tr("separated by commas")).foregroundStyle(.quiet), axis: .vertical).lineLimit(1...4)
             .onAppear { text = words.joined(separator: ", ") }
             .onChange(of: text) { if typed != words { words = typed } }
             .onChange(of: words) { if typed != words { text = words.joined(separator: ", ") } }
@@ -464,12 +464,12 @@ private struct EquipmentTile: View {
     private var plain: Drawing { switch kind { case .grinder: .funnel; case .water: .water; default: isShot == true ? .plainBox : .dripper } }
     var body: some View {
         let items = library.parcel[kind].filter { i in !i.isArchived && (isShot == nil || (i as? Brewer).map { $0.use == .other || $0.isMachine == isShot } ?? true) || i.id == selection }, chosen = items.first { $0.id == selection }
-        let word = kind == .brewer && isShot == true ? "machine" : kind.rawValue
+        let word = kind == .brewer && isShot == true ? tr("machine") : kind.word()
         Menu {
             ForEach(items, id: \.id) { i in Button { selection = i.id } label: { if i.id == selection { Label(i.title, systemImage: "checkmark") } else { Text(i.title) } } }
             Divider()
-            Button("add another", systemImage: "plus") { isAdding = true }
-            if chosen != nil { Button("none") { selection = nil } }
+            Button(tr("add another"), systemImage: "plus") { isAdding = true }
+            if chosen != nil { Button(tr("none")) { selection = nil } }
         } label: {
             let layout = isWide ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             layout {
@@ -487,7 +487,7 @@ private struct EquipmentTile: View {
             .contentShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(word).accessibilityValue([chosen?.title ?? "not chosen", detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(word).accessibilityValue([chosen?.title ?? tr("not chosen"), detail].compactMap { $0 }.joined(separator: ", "))
         .sheet(isPresented: $isAdding) { AddEquipment(only: kind == .grinder ? .grinder : kind == .water ? .water : isShot == true ? .machine : isShot == false ? .brewer : nil) { selection = $0 } }
     }
 }
@@ -499,8 +499,8 @@ struct EquipmentBlock: View {
     @State private var isOpen = false
     var body: some View {
         let s = choices.setup.wrappedValue, g = choices.library.grinder(choices.grinder.wrappedValue)
-        let ofGrinder = [g.map { $0.name.contains(s.burrs ?? "") } ?? false ? nil : s.burrs, s.speed.map { "\(Say.number($0, 0)) rpm" }, s.slowFeeding.map { ["slow feeding", $0.setting].compactMap { $0 }.joined(separator: " ") }].compactMap { $0 }.joined(separator: ", ")
-        Block("made with") {
+        let ofGrinder = [g.map { $0.name.contains(s.burrs ?? "") } ?? false ? nil : s.burrs, s.speed.map { "\(Say.number($0, 0)) rpm" }, s.slowFeeding.map { [tr("slow feeding"), $0.setting].compactMap { $0 }.joined(separator: " ") }].compactMap { $0 }.joined(separator: ", ")
+        Block(tr("made with")) {
             VStack(alignment: .leading, spacing: 8) {
                 DialRow { isLarge in
                     EquipmentTile(kind: .grinder, selection: choices.pickGrinder, detail: ofGrinder.isEmpty ? nil : ofGrinder, isWide: isLarge)
@@ -511,9 +511,9 @@ struct EquipmentBlock: View {
             }
         } trailing: {
             Button { withAnimation(.snappy) { isOpen.toggle() } } label: {
-                HStack(spacing: 6) { Text("burrs, filter, feeding"); Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(isOpen ? 180 : 0)) }.font(.subheadline).foregroundStyle(.quiet).frame(minHeight: 44).contentShape(.rect)
+                HStack(spacing: 6) { Text(tr("burrs, filter, feeding")); Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(isOpen ? 180 : 0)) }.font(.subheadline).foregroundStyle(.quiet).frame(minHeight: 44).contentShape(.rect)
             }
-            .buttonStyle(.plain).accessibilityValue(isOpen ? "open" : "closed")
+            .buttonStyle(.plain).accessibilityValue(isOpen ? tr("open") : tr("closed"))
         }
     }
 }
@@ -523,13 +523,13 @@ private struct SetupDetails: View {
     let grinder: Grinder?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            FactFields(fields: [.text("burrs", $setup.burrs), .text("filter", $setup.filter)] + (grinder?.adjustableSpeed == true || setup.speed != nil ? [.number("speed", "rpm", $setup.speed)] : []))
+            FactFields(fields: [.text(tr("burrs"), $setup.burrs), .text(tr("filter"), $setup.filter)] + (grinder?.adjustableSpeed == true || setup.speed != nil ? [.number(tr("speed"), "rpm", $setup.speed)] : []))
             VStack(alignment: .leading, spacing: 12) {
-                Toggle("slow feeding", isOn: Binding(get: { setup.slowFeeding != nil }, set: { on in withAnimation(.snappy) { setup.slowFeeding = on ? SlowFeeding(feeder: grinder?.slowFeeder) : nil } })).tint(.water)
+                Toggle(tr("slow feeding"), isOn: Binding(get: { setup.slowFeeding != nil }, set: { on in withAnimation(.snappy) { setup.slowFeeding = on ? SlowFeeding(feeder: grinder?.slowFeeder) : nil } })).tint(.water)
                 if setup.slowFeeding != nil {
-                    FactFields(fields: [.text("feeder", Binding(get: { setup.slowFeeding?.feeder }, set: { setup.slowFeeding?.feeder = $0 })), .text("feeder setting", Binding(get: { setup.slowFeeding?.setting }, set: { setup.slowFeeding?.setting = $0 })),
-                                        .number("beans", "g/s", Binding(get: { setup.slowFeeding?.rate }, set: { setup.slowFeeding?.rate = $0 }))])
-                    if setup.slowFeeding?.rate != nil { Toggle("that rate was measured", isOn: Binding(get: { setup.slowFeeding?.rateIsMeasured ?? false }, set: { setup.slowFeeding?.rateIsMeasured = $0 })).tint(.water) }
+                    FactFields(fields: [.text(tr("feeder"), Binding(get: { setup.slowFeeding?.feeder }, set: { setup.slowFeeding?.feeder = $0 })), .text(tr("feeder setting"), Binding(get: { setup.slowFeeding?.setting }, set: { setup.slowFeeding?.setting = $0 })),
+                                        .number(tr("beans"), "g/s", Binding(get: { setup.slowFeeding?.rate }, set: { setup.slowFeeding?.rate = $0 }))])
+                    if setup.slowFeeding?.rate != nil { Toggle(tr("that rate was measured"), isOn: Binding(get: { setup.slowFeeding?.rateIsMeasured ?? false }, set: { setup.slowFeeding?.rateIsMeasured = $0 })).tint(.water) }
                 }
             }
             .padding(.horizontal, 4)
@@ -575,7 +575,7 @@ struct AlsoUsed: View {
         // Used once and deleted since.
         let gone = setup.accessories.filter { u in !mine.contains { $0.id == u.id } }
         if !library.parcel.accessories.filter({ $0.isForBrewing && !$0.isArchived }).isEmpty || !gone.isEmpty {
-            Block("also used") {
+            Block(tr("also used")) {
                 FlowRow {
                     ForEach(mine) { a in
                         let isOn = setup.uses(a), s = a.use == .slowFeeder ? setup.slowFeeding?.setting : a.setting
@@ -583,7 +583,7 @@ struct AlsoUsed: View {
                             .buttonStyle(ChipButton(isOn: isOn, rest: Theme.block)).accessibilityAddTraits(isOn ? .isSelected : [])
                     }
                     ForEach(gone, id: \.self) { u in Button(u.words) { withAnimation(.snappy) { setup.accessories.removeAll { $0 == u } } }.buttonStyle(ChipButton(isOn: true, rest: Theme.block)) }
-                    Button { isAdding = true } label: { Label("another", systemImage: "plus") }.buttonStyle(WaitingChip()).accessibilityLabel("add an accessory")
+                    Button { isAdding = true } label: { Label(tr("another"), systemImage: "plus") }.buttonStyle(WaitingChip()).accessibilityLabel(tr("add an accessory"))
                 }
             }
             .sheet(isPresented: $isAdding) { AddEquipment(only: .accessory) { id in if let a = library.accessory(id), a.isForBrewing { setup.add(a) } } }
@@ -595,7 +595,7 @@ struct AlsoUsed: View {
 struct PickChip<T: Hashable>: View {
     let name: String, options: [(T, String)], words: (String) -> String, icon: String, none: String
     @Binding var selection: T?
-    init(_ name: String, options: [(T, String)], selection: Binding<T?>, icon: String = "plus", none: String = "not set", words: @escaping (String) -> String = { $0 }) { self.name = name; self.icon = icon; self.none = none; self.options = options; _selection = selection; self.words = words }
+    init(_ name: String, options: [(T, String)], selection: Binding<T?>, icon: String = "plus", none: String = tr("not set"), words: @escaping (String) -> String = { $0 }) { self.name = name; self.icon = icon; self.none = none; self.options = options; _selection = selection; self.words = words }
     var body: some View {
         let chosen = options.first { $0.0 == selection }?.1
         Menu {

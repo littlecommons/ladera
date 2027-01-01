@@ -1,3 +1,4 @@
+import Model
 import CryptoKit
 import Foundation
 
@@ -27,25 +28,25 @@ public enum LinkProblem: Error, Equatable, Sendable {
 
     public var words: String {
         switch self {
-        case .device, .challenge, .app: "the server couldn't make sure that this came from ladera. nothing was stored. try again, and if it stays like this, update the app."
-        case .key: "this phone can't change what's behind that link, because another key belongs to it. it may have been shared from another phone."
-        case .format: "the server didn't take it, because something in it isn't what it expects. nothing was stored. leave out the notes or the equipment, or update the app and try again."
-        case .picture: "a picture wasn't taken. nothing was stored. leave the picture out, or use another one."
-        case .large: "it's too much for one link. nothing was stored. leave out a picture or some notes."
-        case .words: "there's a word in it that can't go online. nothing was stored. look through the names and notes, change it and try again."
-        case .full: "that's enough new links for today. nothing was stored. try again tomorrow, or send it as a file."
-        case .slow: "that was too much at once. wait a minute and try again."
-        case .closed: "making links is closed for now. links that are there still open, and you can delete yours. you can send a file instead."
-        case .blocked: "this phone can't make links anymore. you can still open links and delete yours. write to us if you think that's a mistake."
-        case .gone: "there's nothing behind this link. it was deleted, or a letter of the link is missing."
-        case .changed: "it was changed or deleted at the same moment. look at it and try again."
-        case .broke: "something broke on the server. try again in a while."
-        case .offline: "there's no connection to the server. nothing was changed. try again when you're online."
-        case .unsure: "the connection broke off before the server answered. try again in a moment."
-        case .unsupported: "this device can't prove that it runs the real app, and only the real app can make links. send a file instead."
-        case .apple: "Apple couldn't confirm this app right now. nothing was sent. try again in a while."
-        case .damaged: "what came back can't be read, so nothing was taken from it. ask for a file instead."
-        case .newer: "this was shared from a newer version of ladera. update the app and open it again."
+        case .device, .challenge, .app: tr("the server couldn't make sure that this came from ladera. nothing was stored. try again, and if it stays like this, update the app.")
+        case .key: tr("this phone can't change what's behind that link, because another key belongs to it. it may have been shared from another phone.")
+        case .format: tr("the server didn't take it, because something in it isn't what it expects. nothing was stored. leave out the notes or the equipment, or update the app and try again.")
+        case .picture: tr("a picture wasn't taken. nothing was stored. leave the picture out, or use another one.")
+        case .large: tr("it's too much for one link. nothing was stored. leave out a picture or some notes.")
+        case .words: tr("there's a word in it that can't go online. nothing was stored. look through the names and notes, change it and try again.")
+        case .full: tr("that's enough new links for today. nothing was stored. try again tomorrow, or send it as a file.")
+        case .slow: tr("that was too much at once. wait a minute and try again.")
+        case .closed: tr("making links is closed for now. links that are there still open, and you can delete yours. you can send a file instead.")
+        case .blocked: tr("this phone can't make links anymore. you can still open links and delete yours. write to us if you think that's a mistake.")
+        case .gone: tr("there's nothing behind this link. it was deleted, or a letter of the link is missing.")
+        case .changed: tr("it was changed or deleted at the same moment. look at it and try again.")
+        case .broke: tr("something broke on the server. try again in a while.")
+        case .offline: tr("there's no connection to the server. nothing was changed. try again when you're online.")
+        case .unsure: tr("the connection broke off before the server answered. try again in a moment.")
+        case .unsupported: tr("this device can't prove that it runs the real app, and only the real app can make links. send a file instead.")
+        case .apple: tr("Apple couldn't confirm this app right now. nothing was sent. try again in a while.")
+        case .damaged: tr("what came back can't be read, so nothing was taken from it. ask for a file instead.")
+        case .newer: tr("this was shared from a newer version of ladera. update the app and open it again.")
         }
     }
 }

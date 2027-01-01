@@ -130,7 +130,7 @@ public extension HowItWent {
         for (i, p) in real.enumerated() {
             var s = same[i].map { plan[asked[$0]].step } ?? Step(.pour)
             // The first little water has a name everywhere.
-            if same[i] == nil, i == 0, real.count > 1, let d = dose ?? old?.dose, p.total <= d * 4 { s.name = "bloom" }
+            if same[i] == nil, i == 0, real.count > 1, let d = dose ?? old?.dose, p.total <= d * 4 { s.name = tr("bloom") }
             s.start = p.from; s.duration = p.to - p.from; s.target = p.total; s.flow = p.flow > 0 ? FlowTarget(min(p.flow, 50)) : nil; s.advance = nil; s.longest = nil
             out.append(s)
             let isLast = i == real.count - 1

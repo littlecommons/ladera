@@ -270,7 +270,7 @@ extension Library {
         hasSensor = measures
         showsCup = plan.method.weighsBeverage && !measures && !(can.map { $0.setsPressure && $0.hasGauge } ?? false && recipe?.steps.contains { $0.pressure != nil } ?? false)
         var draft = plan.draft(in: library); draft.simulated = isSimulated
-        draft.devices = isSimulated ? [BrewDevice(name: "simulated scale", model: "simulated")] + (measures ? [BrewDevice(name: "simulated pressure sensor", model: "simulated")] : [])
+        draft.devices = isSimulated ? [BrewDevice(name: tr("simulated scale"), model: "simulated")] + (measures ? [BrewDevice(name: tr("simulated pressure sensor"), model: "simulated")] : [])
             : [scale, sensor].compactMap { $0 }.map { BrewDevice(name: $0.name, model: $0.model.name, firmware: $0.firmware) }
         brew = draft
         run = BrewRun(recipe: recipe, method: plan.method, usesScale: scale != nil || isSimulated, usesPressure: measures, auto: auto, aim: plan.aim)
@@ -431,7 +431,7 @@ extension Library {
         taringUntil = nil
         let there = idleGrams ?? 0
         run.tare(at: now)
-        if !isSimulated || Rehearsals.has("-tare-note"), abs(there) >= 0.35 { tareNote = asked ? "the scale didn't go to zero. counted from \(Say.number(there, 1)) g" : "counted from \(Say.number(there, 1)) g in the app"; noteUntil = now + 6 }
+        if !isSimulated || Rehearsals.has("-tare-note"), abs(there) >= 0.35 { tareNote = asked ? tr("the scale didn't go to zero. counted from \(Say.number(there, 1)) g") : tr("counted from \(Say.number(there, 1)) g in the app"); noteUntil = now + 6 }
         settle()
     }
     private func watchTare() {

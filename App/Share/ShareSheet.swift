@@ -44,11 +44,11 @@ struct ShareSheet: View {
     }
     private func words(_ f: Form) -> (String, String) {
         switch f {
-        case .complete: ("complete copy", "a .zip with everything, pictures too. this app can import it again.")
-        case .text: ("json", "one text file that this app and assistants can read. pictures can't be in it.")
-        case .plain: ("to read", "plain text for a person who doesn't have the app.")
-        case .table: ("table", brews.count == 1 ? "every reading as a .csv for a spreadsheet." : "one row for each brew, as a .csv for a spreadsheet.")
-        case .picture: ("graph", "a picture of the graph.")
+        case .complete: (tr("complete copy"), tr("a .zip with everything, pictures too. this app can import it again."))
+        case .text: ("json", tr("one text file that this app and assistants can read. pictures can't be in it."))
+        case .plain: (tr("to read"), tr("plain text for a person who doesn't have the app."))
+        case .table: (tr("table"), brews.count == 1 ? tr("every reading as a .csv for a spreadsheet.") : tr("one row for each brew, as a .csv for a spreadsheet."))
+        case .picture: (tr("graph"), tr("a picture of the graph."))
         }
     }
 
@@ -59,37 +59,37 @@ struct ShareSheet: View {
                     if let shared = Shared(items) {
                         LinkBlock(shared: shared)
                         // Without a heading it would look as if this were about the link.
-                        if !library.related(to: items).isEmpty || !earlier.isEmpty { Block("other ways") { along } }
+                        if !library.related(to: items).isEmpty || !earlier.isEmpty { Block(tr("other ways")) { along } }
                     } else if form == .complete || form == .text || asks { along }
                     if asks { assistant }
-                    Block(asks ? "or send it as a file" : "send it as a file") {
+                    Block(asks ? tr("or send it as a file") : tr("send it as a file")) {
                         VStack(alignment: .leading, spacing: 10) {
                             FlowRow { ForEach(forms, id: \.self) { f in Button(words(f).0) { form = f }.buttonStyle(ChipButton(isOn: form == f, rest: Theme.block)).accessibilityAddTraits(form == f ? .isSelected : []) } }
                             Text(words(form).1).foregroundStyle(.quiet)
                             if form == .complete || form == .text {
                                 VStack(alignment: .leading, spacing: 10) {
-                                    if !brews.isEmpty { ChipChoice("graph readings", selection: $readings, options: [(.all, "all of them"), (.summary, "one a second"), (.none, "none")]) }
-                                    if form == .complete, parcel?.pictureIDs.isEmpty == false { SwitchBlock("pictures", isOn: $withPictures); if withPictures { Text("pictures go along whole, also what is outside the frame you chose.").font(.footnote).foregroundStyle(.quiet) } }
+                                    if !brews.isEmpty { ChipChoice(tr("graph readings"), selection: $readings, options: [(.all, tr("all of them")), (.summary, tr("one a second")), (.none, tr("none"))]) }
+                                    if form == .complete, parcel?.pictureIDs.isEmpty == false { SwitchBlock(tr("pictures"), isOn: $withPictures); if withPictures { Text(tr("pictures go along whole, also what is outside the frame you chose.")).font(.footnote).foregroundStyle(.quiet) } }
                                     if isAll, form == .complete, !library.links.isEmpty {
-                                        SwitchBlock("the keys to what you shared", isOn: $withLinks)
-                                        Text(withLinks ? "whoever has this file can change and delete them. it's a copy for you, not for others." : "without them, only this device can change or delete what you shared with \(library.links.count == 1 ? "a link" : "\(library.links.count) links").").font(.footnote).foregroundStyle(.quiet)
+                                        SwitchBlock(tr("the keys to what you shared"), isOn: $withLinks)
+                                        Text(withLinks ? tr("whoever has this file can change and delete them. it's a copy for you, not for others.") : tr("without them, only this device can change or delete what you shared with \(library.links.count == 1 ? tr("a link") : tr("\(library.links.count) links")).")).font(.footnote).foregroundStyle(.quiet)
                                     }
                                 }
                             }
                             if let file {
-                                ShareLink(item: file) { Text("share") }.buttonStyle(BigButton())
+                                ShareLink(item: file) { Text(tr("share")) }.buttonStyle(BigButton())
                                 Text("\(file.lastPathComponent), \(size)").font(.footnote).foregroundStyle(.quiet)
-                                if form == .text || form == .plain { Button(copied == "file" ? "copied" : "copy as text") { UIPasteboard.general.string = try? String(contentsOf: file, encoding: .utf8); copied = "file" }.buttonStyle(ChipButton(rest: Theme.block)) }
+                                if form == .text || form == .plain { Button(copied == "file" ? tr("copied") : tr("copy as text")) { UIPasteboard.general.string = try? String(contentsOf: file, encoding: .utf8); copied = "file" }.buttonStyle(ChipButton(rest: Theme.block)) }
                             } else { ProgressView().frame(maxWidth: .infinity) }
                         }
                     }
-                    let personal = "notes, tasting and dates are in it. nothing about you or your phone is."
+                    let personal = tr("notes, tasting and dates are in it. nothing about you or your phone is.")
                     Text(personal).font(.footnote).foregroundStyle(.quiet)
                 }
                 .column().padding(.vertical, 16)
             }
-            .page().navigationTitle(items.count == 1 ? "share “\(items[0].title)”" : "share \(items.count) items").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("done") { dismiss() } } }
+            .page().navigationTitle(items.count == 1 ? tr("share “\(items[0].title)”") : tr("share \(items.count) items")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("done")) { dismiss() } } }
         }
         .tint(.ink)
         .sheet(item: $asking) { a in AskScreen(task: a.task ?? (a.items.contains { $0 is Recipe } ? .revision : .anything), items: a.items) }
@@ -103,23 +103,23 @@ struct ShareSheet: View {
         if !related.isEmpty || !before.isEmpty {
             SwitchList {
                 if !related.isEmpty {
-                    Toggle(isOn: $withRelated) { VStack(alignment: .leading, spacing: 2) { Text("what it was made with"); Text(related.map(\.title).joined(separator: ", ")).font(.footnote).foregroundStyle(.quiet).lineLimit(2) } }.frame(minHeight: 58)
+                    Toggle(isOn: $withRelated) { VStack(alignment: .leading, spacing: 2) { Text(tr("what it was made with")); Text(related.map(\.title).joined(separator: ", ")).font(.footnote).foregroundStyle(.quiet).lineLimit(2) } }.frame(minHeight: 58)
                 }
                 if !before.isEmpty {
-                    Toggle(isOn: $withEarlier) { VStack(alignment: .leading, spacing: 2) { Text("earlier brews to learn from"); Text("\(before.count) with the same coffee or recipe").font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 58).tint(.water)
+                    Toggle(isOn: $withEarlier) { VStack(alignment: .leading, spacing: 2) { Text(tr("earlier brews to learn from")); Text(tr("\(before.count) with the same coffee or recipe")).font(.footnote).foregroundStyle(.quiet) } }.frame(minHeight: 58).tint(.water)
                 }
             }
         }
     }
 
     private var assistant: some View {
-        Block("ask an assistant") {
+        Block(tr("ask an assistant")) {
             VStack(alignment: .leading, spacing: 10) {
-                Button(copied == "guide" ? "copied. paste it to your assistant" : recipes.isEmpty && brews.isEmpty ? "copy for an assistant" : "copy and ask for a better recipe") { Task { await copyForAssistant() } }.buttonStyle(BigButton(isQuiet: Shared(items) != nil))
-                Text("copies this with instructions for any assistant, the graph as one reading a second. then copy its answer and import it here.").font(.footnote).foregroundStyle(.quiet)
+                Button(copied == "guide" ? tr("copied. paste it to your assistant") : recipes.isEmpty && brews.isEmpty ? tr("copy for an assistant") : tr("copy and ask for a better recipe")) { Task { await copyForAssistant() } }.buttonStyle(BigButton(isQuiet: Shared(items) != nil))
+                Text(tr("copies this with instructions for any assistant, the graph as one reading a second. then copy its answer and import it here.")).font(.footnote).foregroundStyle(.quiet)
                 FlowRow {
-                    if recipes.count == 1, brews.isEmpty { Button(copied == "variation" ? "copied" : "copy and ask for a variation") { Task { await copyForAssistant(.variation) } } }
-                    if settings.isReady { Button("ask here") { asking = .init(items: chosen) }; if recipes.count == 1, brews.isEmpty { Button("ask here for a variation") { asking = .init(items: chosen, task: .variation) } } }
+                    if recipes.count == 1, brews.isEmpty { Button(copied == "variation" ? tr("copied") : tr("copy and ask for a variation")) { Task { await copyForAssistant(.variation) } } }
+                    if settings.isReady { Button(tr("ask here")) { asking = .init(items: chosen) }; if recipes.count == 1, brews.isEmpty { Button(tr("ask here for a variation")) { asking = .init(items: chosen, task: .variation) } } }
                 }
                 .buttonStyle(ChipButton(rest: Theme.block))
             }
@@ -155,7 +155,7 @@ struct ShareSheet: View {
             guard let data else { return nil }
             let folder = URL.temporaryDirectory.appending(path: "share")
             try? FileManager.default.removeItem(at: folder); try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appending(path: "\(slug.isEmpty ? "coffee" : slug).\(ending)")
+            let url = folder.appending(path: "\(slug.isEmpty ? tr("coffee") : slug).\(ending)")
             return (try? data.write(to: url)).map { (url, data.count) }
         }.value
         guard !Task.isCancelled, let made else { return }
