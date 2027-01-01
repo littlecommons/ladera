@@ -10,14 +10,14 @@ enum RecipeWords {
     static func expect(_ t: Span) -> String { Say.clock(t.low) == Say.clock(t.high) ? tr("expect \(Say.clock(t.low))") : tr("expect \(Say.clock(t.low)) to \(Say.clock(t.high))") }
     static func kind(_ m: BrewMethod, _ name: String?) -> String { var r = Recipe(name: "", method: m, dose: 0); r.methodName = name; return r.brewKind.words }
     static func source(_ s: Source) -> String {
-        let kind = switch s.kind { case .roaster: tr("from the roaster"); case .community: tr("from others"); case .personal: tr("yours"); case .ai: tr("written by an assistant"); case .adaptation: tr("adapted") }
+        let kind = switch s.kind { case .roaster: tr("from the roaster"); case .community: tr("from others"); case .personal: tr("yours", "recipes"); case .ai: tr("written by an assistant"); case .adaptation: tr("adapted") }
         return s.credit.map { "\(kind). \($0)" } ?? kind
     }
     /// Everything it is made with, each with its name.
     static func setup(_ r: Recipe) -> [(String, String?)] {
         let s = r.setup
-        return [(tr("brewer"), s.brewer?.name), (tr("filter"), s.filter), (tr("grinder"), s.grinder?.name), (tr("burrs"), s.burrs), (tr("grind"), s.grind), (tr("speed"), s.speed.map { "\(Say.number($0, 0)) rpm" }),
-                (tr("slow feeding"), s.slowFeeding.map { f in [f.feeder, f.setting, f.rate.map { "\(Say.number($0, 2)) g/s, \(f.rateIsMeasured ? tr("measured") : tr("estimated"))" }].compactMap { $0 }.joined(separator: ", ") }), (tr("water"), s.water?.name)] + s.accessoryRows.map { ($0.name, $0.value) }
+        return [(tr("brewer"), s.brewer?.name), (tr("filter"), s.filter), (tr("grinder"), s.grinder?.name), (tr("burrs"), s.burrs), (tr("grind"), s.grind?.shownSetting), (tr("speed"), s.speed.map { "\(Say.number($0, 0)) rpm" }),
+                (tr("slow feeding"), s.slowFeeding.map { f in [f.feeder, f.setting?.shownSetting, f.rate.map { "\(Say.number($0, 2)) g/s, \(f.rateIsMeasured ? tr("measured") : tr("estimated"))" }].compactMap { $0 }.joined(separator: ", ") }), (tr("water"), s.water?.name)] + s.accessoryRows.map { ($0.name, $0.value) }
     }
     static func step(_ s: Step, on drain: Brewer.Drain? = nil) -> String {
         switch s.kind {
@@ -211,7 +211,7 @@ struct RecipePage: View {
     private func facts(_ r: Recipe) -> some View {
         Block(tr("with")) {
             VStack(spacing: 0) {
-                let rows: [(String, String?)] = [(tr("coffee"), r.coffee?.name)] + RecipeWords.setup(r) + [(tr("kind"), r.brewKind.words), (tr("from"), RecipeWords.source(r.source)), (tr("link"), r.source.link), (tr("approval"), r.validationNote), (tr("tags"), r.tags.isEmpty ? nil : r.tags.joined(separator: ", "))]
+                let rows: [(String, String?)] = [(tr("coffee"), r.coffee?.name)] + RecipeWords.setup(r) + [(tr("kind"), r.brewKind.words), (tr("from", "source"), RecipeWords.source(r.source)), (tr("link"), r.source.link), (tr("approval"), r.validationNote), (tr("tags"), r.tags.isEmpty ? nil : r.tags.joined(separator: ", "))]
                 FactSheet(rows)
             }
         }

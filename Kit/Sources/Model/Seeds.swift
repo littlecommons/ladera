@@ -59,6 +59,9 @@ public enum Seeds {
     }
     #endif
 
+    /// The starting recipes in every language, this one first.
+    public static var everywhere: [Recipe] { recipes + Tongue.all.flatMap { t in Tongue.$chosen.withValue(t) { recipes } } }
+
     public static var recipes: [Recipe] {
         var a = base(tr("three clear pours"), 100, degrees: 98, grind: "58")
         a.source = Source(.personal); a.validated = true

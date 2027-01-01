@@ -83,7 +83,7 @@ needs = obj("needs widgets", "PBXTargetDependency", target=widget_target, target
 target = obj("target", "PBXNativeTarget", buildConfigurationList=configs("app configs", own), buildPhases=phases, buildRules=[], dependencies=[needs], fileSystemSynchronizedGroups=[folder, both],
              name="App", packageProductDependencies=[product], productName="App", productReference=app, productType="com.apple.product-type.application")
 project = obj("project", "PBXProject", attributes={"BuildIndependentTargetsInParallel": "1", "LastSwiftUpdateCheck": "2700", "LastUpgradeCheck": "2700"}, buildConfigurationList=configs("project configs", shared),
-              developmentRegion="en", hasScannedForEncodings="0", knownRegions=["en", "Base"], mainGroup=main, minimizedProjectReferenceProxies="1", packageReferences=[package], preferredProjectObjectVersion="77",
+              developmentRegion="en", hasScannedForEncodings="0", knownRegions=["en", "es", "Base"], mainGroup=main, minimizedProjectReferenceProxies="1", packageReferences=[package], preferredProjectObjectVersion="77",
               productRefGroup=products, projectDirPath="", projectRoot="", targets=[target, widget_target])
 out = ROOT / "Project.xcodeproj"
 out.mkdir(exist_ok=True)

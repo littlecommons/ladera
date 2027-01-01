@@ -120,13 +120,13 @@ struct GrindDial: View {
     var body: some View {
         let number = grind.flatMap(Typed.number)
         Dial(name: tr("grind"), note: note, isWide: true) {
-            TextField("", text: Binding(get: { grind ?? "" }, set: { grind = $0.isEmpty ? nil : $0 }), prompt: Text("–").foregroundStyle(Theme.quiet.opacity(0.7)))
+            TextField("", text: Binding(get: { grind?.shownSetting ?? "" }, set: { grind = $0.isEmpty ? nil : $0.keptSetting }), prompt: Text("–").foregroundStyle(Theme.quiet.opacity(0.7)))
                 .font(.number(min(size, 96) * ((grind?.count ?? 0) > 5 ? 0.5 : 1))).keyboardType(.numbersAndPunctuation).submitLabel(.done).focused($isTyping).accessibilityLabel(tr("grind"))
                 .overlay(alignment: .bottomLeading) { if isTyping { Rectangle().fill(.ink).frame(height: 2) } }
         } keys: {
             if grind == nil || number != nil {
                 LessMore(name: tr("grind"), tone: .plain) { up in
-                    if let number { grind = Say.number(max(number + (up ? 1 : -1) * (grind!.contains { $0 == "." || $0 == "," } ? 0.1 : 1), 0), 2) }
+                    if let number { grind = Say.number(max(number + (up ? 1 : -1) * (grind!.contains { $0 == "." || $0 == "," } ? 0.1 : 1), 0), 2).keptSetting }
                     else if let usual { grind = usual } else { isTyping = true }
                 }
             }
@@ -499,7 +499,7 @@ struct EquipmentBlock: View {
     @State private var isOpen = false
     var body: some View {
         let s = choices.setup.wrappedValue, g = choices.library.grinder(choices.grinder.wrappedValue)
-        let ofGrinder = [g.map { $0.name.contains(s.burrs ?? "") } ?? false ? nil : s.burrs, s.speed.map { "\(Say.number($0, 0)) rpm" }, s.slowFeeding.map { [tr("slow feeding"), $0.setting].compactMap { $0 }.joined(separator: " ") }].compactMap { $0 }.joined(separator: ", ")
+        let ofGrinder = [g.map { $0.name.contains(s.burrs ?? "") } ?? false ? nil : s.burrs, s.speed.map { "\(Say.number($0, 0)) rpm" }, s.slowFeeding.map { [tr("slow feeding"), $0.setting?.shownSetting].compactMap { $0 }.joined(separator: " ") }].compactMap { $0 }.joined(separator: ", ")
         Block(tr("made with")) {
             VStack(alignment: .leading, spacing: 8) {
                 DialRow { isLarge in

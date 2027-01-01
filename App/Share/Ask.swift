@@ -115,7 +115,7 @@ struct AskScreen: View {
                             else { Text(Self.styled(Answer(text: t.text).prose)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                         }
                     }
-                    if work != nil { HStack(spacing: 12) { ProgressView(); Text(tr("this can take a minute")).foregroundStyle(.quiet); Spacer(); Button(tr("stop")) { work?.cancel(); work = nil; undoTurn() }.buttonStyle(ChipButton(rest: Theme.block)) } }
+                    if work != nil { HStack(spacing: 12) { ProgressView(); Text(tr("this can take a minute")).foregroundStyle(.quiet); Spacer(); Button(tr("stop", "button")) { work?.cancel(); work = nil; undoTurn() }.buttonStyle(ChipButton(rest: Theme.block)) } }
                     if let answer {
                         if answer.isCut { Text(tr("the answer was too long and stops in the middle. ask for something shorter.")).foregroundStyle(.alert) }
                         if answer.hasFile { Button(tr("look at what it wrote")) { importing = .init(data: Data(answer.text.utf8)) }.buttonStyle(BigButton()) }
@@ -249,7 +249,7 @@ struct WorkspaceField: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(tr("workspace ID")).font(.footnote).foregroundStyle(.quiet).accessibilityHidden(true)
-                TextField("", text: $settings.workspace, prompt: Text("wrkspc_…").foregroundStyle(.quiet)).focused($isWriting).accessibilityLabel("workspace ID")
+                TextField("", text: $settings.workspace, prompt: Text("wrkspc_…").foregroundStyle(.quiet)).focused($isWriting).accessibilityLabel(tr("workspace ID"))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             .padding(.horizontal, 18).padding(.vertical, 12).block().contentShape(.rect).onTapGesture { isWriting = true }

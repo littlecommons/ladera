@@ -68,7 +68,7 @@ struct ShareSheet: View {
                             Text(words(form).1).foregroundStyle(.quiet)
                             if form == .complete || form == .text {
                                 VStack(alignment: .leading, spacing: 10) {
-                                    if !brews.isEmpty { ChipChoice(tr("graph readings"), selection: $readings, options: [(.all, tr("all of them")), (.summary, tr("one a second")), (.none, tr("none"))]) }
+                                    if !brews.isEmpty { ChipChoice(tr("graph readings"), selection: $readings, options: [(.all, tr("all of them")), (.summary, tr("one a second")), (.none, tr("none", "readings"))]) }
                                     if form == .complete, parcel?.pictureIDs.isEmpty == false { SwitchBlock(tr("pictures"), isOn: $withPictures); if withPictures { Text(tr("pictures go along whole, also what is outside the frame you chose.")).font(.footnote).foregroundStyle(.quiet) } }
                                     if isAll, form == .complete, !library.links.isEmpty {
                                         SwitchBlock(tr("the keys to what you shared"), isOn: $withLinks)

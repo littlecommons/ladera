@@ -238,7 +238,7 @@ nonisolated extension Drawing {
             if let d = known(brewers, b.model, b.name) { return d }
             return switch b.drains { case .valve: valve; case .onCup: soaker; case .plunger: plunger; default: dripper }
         case let g as Grinder: return known(grinders, g.model, g.name) ?? funnel
-        case let a as Accessory: return switch a.use { case .slowFeeder: feeder; case .tdsMeter: meter; case .colorMeter: colorMeter; case .puckScreen: "\(a.name) \(a.model ?? "") \(a.notes ?? "")".lowercased().contains("honeycomb") ? honeycomb : mesh; case .basket: a.innerDiameter == nil ? basket : stepBasket; case .paperFilter: paper; case .distributor: distributor; case .tamper: tamper; case .kettle: kettle; case .other: carton }
+        case let a as Accessory: return switch a.use { case .slowFeeder: feeder; case .tdsMeter: meter; case .colorMeter: colorMeter; case .puckScreen: ["honeycomb", "panal"].contains(where: "\(a.name) \(a.model ?? "") \(a.notes ?? "")".lowercased().contains) ? honeycomb : mesh; case .basket: a.innerDiameter == nil ? basket : stepBasket; case .paperFilter: paper; case .distributor: distributor; case .tamper: tamper; case .kettle: kettle; case .other: carton }
         case let v as Vessel: return switch v.use { case .server: server; case .cup: mug; case .brewer: dripper; case .portafilter: portafilter; case .other: bowl }
         case let d as Device: return d.model.weighs ? scale : d.model.measuresPressure ? pressure : meter
         default: return water

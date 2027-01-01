@@ -8,11 +8,11 @@ public enum AssistantGuide {
         public var id: String { rawValue }
         var request: String {
             switch self {
-            case .anything: "Help me with my coffee. When I ask for something the app can store, answer with a file in the format below."
-            case .recipe: "Write a brew recipe for me as a file in the format below. Ask me about my coffee and equipment first if you don't know them."
-            case .revision: "Look at the recipe and brews below. Suggest a better version of the recipe, changing as little as you can, and explain why in “changes”. Send the COMPLETE new recipe, not only what changed. Give it a new “id”, add 1 to “version”, and set “parent” to the id and name of the recipe it comes from."
-            case .variation: "Change one of my recipes a little, for one coffee or one day, without making another recipe of it. Answer with a file in the format below that holds a variation: name the recipe in “base” exactly as I call it, and write only what differs. If you can't tell which recipe I mean, ask me first."
-            case .coffee: "Turn what I send you about a coffee (text or a picture of the bag) into a file in the format below. Leave out everything the bag doesn't say."
+            case .anything: tr("Help me with my coffee. When I ask for something the app can store, answer with a file in the format below.")
+            case .recipe: tr("Write a brew recipe for me as a file in the format below. Ask me about my coffee and equipment first if you don't know them.")
+            case .revision: tr("Look at the recipe and brews below. Suggest a better version of the recipe, changing as little as you can, and explain why in “changes”. Send the COMPLETE new recipe, not only what changed. Give it a new “id”, add 1 to “version”, and set “parent” to the id and name of the recipe it comes from.")
+            case .variation: tr("Change one of my recipes a little, for one coffee or one day, without making another recipe of it. Answer with a file in the format below that holds a variation: name the recipe in “base” exactly as I call it, and write only what differs. If you can't tell which recipe I mean, ask me first.")
+            case .coffee: tr("Turn what I send you about a coffee (text or a picture of the bag) into a file in the format below. Leave out everything the bag doesn't say.")
             }
         }
         var kinds: [ItemKind] {
@@ -125,7 +125,9 @@ public enum AssistantGuide {
     /// Text to paste to any assistant, with the person's own items after it when they chose some.
     /// The names of the equipment go along, so the answer uses the same ones and asks a machine only for what it can do.
     public static func text(for task: Task, about file: Data? = nil, with library: Parcel? = nil) -> String {
-        var t = task.request + "\n\n" + rules + "\n\n## Example\n\n" + (task == .variation ? variationExample : example)
+        // The rules, fields and choices are words of the format, so they stay as they are in every language.
+        let tongue = Tongue.isSpanish ? "Respóndeme en español. En el archivo, los nombres de los campos y sus opciones quedan en inglés, como aparecen abajo; los textos, como nombres y notas, van en español.\n\n" : ""
+        var t = task.request + "\n\n" + tongue + rules + "\n\n## Example\n\n" + (task == .variation ? variationExample : example)
         if task != .coffee, task != .variation { t += "\n\n" + espressoExample }
         if task == .anything || task == .recipe { t += "\n\n" + variationExample }
         t += "\n\n## Fields\n\nA star means it is required.\n"

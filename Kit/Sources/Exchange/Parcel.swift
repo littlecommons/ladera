@@ -60,6 +60,23 @@ public struct Parcel: Sendable {
         switch kind { case .coffee: Coffee.self; case .recipe: Recipe.self; case .variation: Variation.self; case .accessory: Accessory.self; case .vessel: Vessel.self; case .brew: Brew.self; case .grinder: Grinder.self; case .brewer: Brewer.self; case .water: Water.self; case .collection: Collection.self; case .device: Device.self }
     }
 
+    /// What an item says, without when it was made and changed.
+    static func bare(_ item: any Item) -> JSONValue? { var v = try? json(item); v?["updated"] = nil; v?["created"] = nil; return v }
+
+    /// A starting recipe exactly as it came with the app, in whatever language that was.
+    public static func isUntouched(_ r: Recipe) -> Bool {
+        let starts = Seeds.everywhere.filter { $0.id == r.id }
+        guard !starts.isEmpty, let mine = bare(r) else { return false }
+        return starts.contains { bare($0) == mine }
+    }
+    /// The starting recipes nobody has touched that still speak another language, as they read in this one.
+    public static func retold(_ recipes: [Recipe]) -> [Recipe] {
+        Seeds.recipes.compactMap { start in
+            guard let mine = recipes.first(where: { $0.id == start.id }), bare(mine) != bare(start), isUntouched(mine) else { return nil }
+            var new = start; new.created = mine.created; new.updated = mine.updated; return new
+        }
+    }
+
     static func json(_ item: any Item) throws -> JSONValue {
         var value = try JSONValue(data: JSON.encoder().encode(item))
         // These only mean something on the phone they come from.

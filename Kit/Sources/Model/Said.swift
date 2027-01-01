@@ -41,8 +41,17 @@ public struct Tongue: Sendable {
         let table = code == "en" ? [:] : Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: code).flatMap { NSDictionary(contentsOfFile: $0) as? [String: String] } ?? [:]
         return Tongue(code: code, locale: .current, table: table)
     }()
+    /// The Spanish that comes along, also while the app speaks English. Nil outside an app.
+    private static let brought: Tongue? = Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "es")
+        .flatMap { NSDictionary(contentsOfFile: $0) as? [String: String] }.map { Tongue(code: "es", locale: Locale(identifier: "es"), table: $0) }
+    /// Every language the app can speak, to recognize what it wrote itself in another one.
+    public static var all: [Tongue] { [english] + (others ?? brought.map { [$0] } ?? []) }
+    /// For tests, which have no app around them.
+    @TaskLocal public static var others: [Tongue]?
     @TaskLocal public static var chosen: Tongue?
     public static var now: Tongue { chosen ?? own }
+    /// The same words with numbers as a spreadsheet expects them in a file with commas between the columns.
+    public var withPoints: Tongue { Tongue(code: code, locale: Self.english.locale, table: table) }
     public static var isSpanish: Bool { now.code.hasPrefix("es") }
 }
 
@@ -55,4 +64,11 @@ public func tr(_ s: Said, _ which: StaticString? = nil) -> String {
 }
 
 /// The word for one of the format's choices, which stays English in files: `tr(choice: kind.rawValue)`.
-public func tr(choice: String) -> String { Tongue.now.table[choice] ?? choice }
+public func tr(choice: String) -> String { Tongue.now.table["\(choice) (choice)"] ?? choice }
+
+public extension String {
+    /// A setting of a grinder or feeder is text, because dials differ. When it is nothing but a number it is kept with a point,
+    /// so a file says the same everywhere, and shown the way the person writes numbers.
+    var shownSetting: String { wholeMatch(of: /(\d+)[.,](\d*)/).map { "\($0.1)\(Tongue.now.locale.decimalSeparator ?? ".")\($0.2)" } ?? self }
+    var keptSetting: String { wholeMatch(of: /(\d+),(\d*)/).map { "\($0.1).\($0.2)" } ?? self }
+}

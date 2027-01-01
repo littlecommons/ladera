@@ -80,7 +80,7 @@ enum ThingWords {
     /// What a machine can do, in a few words.
     static func line(_ a: Abilities) -> String {
         let set = [a.setsTemperature && (a.takesKettle != true || a.levels?.isEmpty == false) ? tr("temperature") : nil, a.setsPressure ? tr("pressure") : nil, a.setsFlow ? tr("flow") : nil, a.setsPreinfusion ? tr("pre-infusion") : nil].compactMap { $0 }
-        return [set.isEmpty ? tr("nothing to set") : tr("sets \(set.formatted(.list(type: .and).locale(Locale(identifier: "en"))))"), a.takesSensor ? tr("a sensor fits") : nil].compactMap { $0 }.joined(separator: ", ")
+        return [set.isEmpty ? tr("nothing to set") : tr("sets \(set.formatted(.list(type: .and).locale(Locale(identifier: Tongue.now.code))))"), a.takesSensor ? tr("a sensor fits") : nil].compactMap { $0 }.joined(separator: ", ")
     }
     /// The rest of what is known about a brewer, each with its name.
     static func facts(_ b: Brewer) -> [(String, String?)] {
@@ -93,7 +93,7 @@ enum ThingWords {
     static func line(_ i: any Item) -> String {
         if let g = i as? Grinder { return [g.burrs, g.burrDiameter.map { "\(Say.number($0)) mm" }, g.adjustableSpeed ? tr("speed can change") : nil].compactMap { $0 }.joined(separator: ", ") }
         if let b = i as? Brewer { return b.isMachine ? b.abilities.map { line($0) } ?? tr("not said yet what it can do") : [b.material, b.size, b.filter].compactMap { $0 }.joined(separator: ", ") }
-        if let a = i as? Accessory { return [use(a.use), a.sizeWords, a.doses.map { "\(Say.number($0.low))–\(Say.number($0.high)) g" }, a.setting.map { a.use == .slowFeeder ? tr("speed \($0)") : $0 }, a.scale, a.isUsual ? tr("always with \(a.goesWith.map(\.name).joined(separator: ", "))") : nil].compactMap { $0 }.joined(separator: ", ") }
+        if let a = i as? Accessory { return [use(a.use), a.sizeWords, a.doses.map { "\(Say.number($0.low))–\(Say.number($0.high)) g" }, a.setting.map { a.use == .slowFeeder ? tr("speed \($0.shownSetting)") : $0.shownSetting }, a.scale, a.isUsual ? tr("always with \(a.goesWith.map(\.name).joined(separator: ", "))") : nil].compactMap { $0 }.joined(separator: ", ") }
         if let v = i as? Vessel { return tr("\(Say.weight(v.grams)) g empty") }
         if let w = i as? Water { return [w.hardness.map { tr("hardness \(Say.number($0))") }, w.alkalinity.map { tr("alkalinity \(Say.number($0))") }, w.basis].compactMap { $0 }.joined(separator: ", ") }
         return ""
@@ -128,7 +128,7 @@ struct AddEquipment: View {
                 }
                 .column().padding(.vertical, 12)
             }
-            .page().navigationTitle(only.map { tr("add \($0 == .accessory || $0 == .machine ? tr("an") : $0 == .water ? "" : tr("a")) \($0.one)").replacing("  ", with: " ") } ?? tr("add equipment")).navigationBarTitleDisplayMode(.inline)
+            .page().navigationTitle(only.map { ($0 == .accessory || $0 == .machine ? tr("add an \($0.one)") : $0 == .water ? tr("add \($0.one)") : tr("add a \($0.one)")).replacing("  ", with: " ") } ?? tr("add equipment")).navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("name or maker"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("cancel")) { dismiss() } } }
             .sheet(item: $editing, onDismiss: { if isDone { dismiss() } }) { e in ThingEditor(item: e.item) { id in isDone = true; made(id) } }
@@ -336,7 +336,7 @@ private struct AccessoryEditor: View {
             if item.use == .slowFeeder {
                 VStack(alignment: .leading, spacing: 10) {
                     DialRow { l in
-                        NumberDial(name: tr("usual speed"), unit: "", value: Binding(get: { item.setting.flatMap(Typed.number) }, set: { item.setting = $0.map { Say.number($0, 2) } }), step: 1, usual: 4, tone: .soft, isWide: l)
+                        NumberDial(name: tr("usual speed"), unit: "", value: Binding(get: { item.setting.flatMap(Typed.number) }, set: { item.setting = $0.map { Say.number($0, 2).keptSetting } }), step: 1, usual: 4, tone: .soft, isWide: l)
                         NumberDial(name: tr("beans"), unit: "g/s", value: $item.rate, step: 0.1, usual: 0.3, tone: .soft, isWide: l)
                     }
                     if item.rate != nil { SwitchBlock(tr("i measured that rate"), isOn: $item.rateIsMeasured) }

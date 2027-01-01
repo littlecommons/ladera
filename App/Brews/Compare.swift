@@ -45,7 +45,7 @@ struct CompareScreen: View {
     private var brews: [Brew] { data.map(\.brew) }
     private var names: [String] { data.map { tr("brew \($0.number)") } }
     private var options: [Comparison.Alignment] { brews.contains { $0.method.weighsBeverage } ? [.start, .firstDrip, .end] : [.start, .secondPour] + (brews.allSatisfy { $0.events.contains { $0.kind == .firstDrip } } ? [.firstDrip] : []) + [.end] }
-    private func words(_ a: Comparison.Alignment) -> String { switch a { case .start: tr("start"); case .firstDrip: tr("first drip"); case .secondPour: tr("second pour"); case .end: tr("end") } }
+    private func words(_ a: Comparison.Alignment) -> String { switch a { case .start: tr("start", "moment"); case .firstDrip: tr("first drip"); case .secondPour: tr("second pour"); case .end: tr("end", "moment") } }
     private var rows: [Comparison.Row] { Comparison.rows(brews) }
     private var results: [Comparison.Row] {
         var seen: [String] = []; for l in data { for m in l.analysis.metrics where !seen.contains(m.id) { seen.append(m.id) } }

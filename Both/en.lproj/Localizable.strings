@@ -1,0 +1,2 @@
+/* English is written in the code. This file tells iOS that the app and its widgets speak it, so that nobody gets Spanish who asked for another language. */
+"ladera" = "ladera";

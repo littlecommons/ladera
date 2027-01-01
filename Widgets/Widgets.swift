@@ -103,7 +103,7 @@ private enum Facts {
 struct NextBrewWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "next", provider: Glimpses()) { e in NextBrewView(next: e.file?.next).widgetURL(GlanceLink.next.url) }
-            .configurationDisplayName(tr("brew"))
+            .configurationDisplayName(tr("brew", "verb"))
             .description(tr("your next brew, with everything as it was last time."))
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
             .contentMarginsDisabled()
@@ -124,7 +124,7 @@ struct NextBrewView: View {
                 case .accessoryCircular: ZStack { AccessoryWidgetBackground(); Image(systemName: "drop.fill").font(.title2).widgetAccentable() }.accessibilityLabel(tr("brew \(next.name)"))
                 case .accessoryRectangular:
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(tr("brew")).font(.caption).foregroundStyle(.secondary)
+                        Text(tr("brew", "verb")).font(.caption).foregroundStyle(.secondary)
                         Text(next.name).font(.headline).widgetAccentable().lineLimit(1).minimumScaleFactor(0.8)
                         if let g = Facts.grams(next.dose, next.output) { Text(g).font(.subheadline.monospacedDigit()).lineLimit(1) }
                     }
@@ -146,12 +146,12 @@ struct NextBrewView: View {
                 if isWide, let c = n.coffee { Text(c).font(.subheadline).foregroundStyle(.quiet).lineLimit(1).privacySensitive() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(16)
-            Text(tr("brew")).font(.serif(isWide ? .title2 : .title3)).onWater(mode).padding(.horizontal, 16).padding(.bottom, 11)
+            Text(tr("brew", "verb")).font(.serif(isWide ? .title2 : .title3)).onWater(mode).padding(.horizontal, 16).padding(.bottom, 11)
         }
         .accessibilityElement(children: .ignore).accessibilityLabel([tr("brew \(n.name)"), facts(n, true), n.coffee].compactMap { $0 }.joined(separator: ", ")).accessibilityAddTraits(.isButton)
     }
     private func facts(_ n: GlanceFile.Next, _ isWide: Bool) -> String {
-        ([Facts.grams(n.dose, n.output)] + (isWide ? [n.temperature.map { Say.kept("\(Say.number($0)) °C") }, n.grind.map { tr("grind \($0)") }] : [])).compactMap { $0 }.joined(separator: " · ")
+        ([Facts.grams(n.dose, n.output)] + (isWide ? [n.temperature.map { Say.kept("\(Say.number($0)) °C") }, n.grind.map { tr("grind \($0.shownSetting)") }] : [])).compactMap { $0 }.joined(separator: " · ")
     }
 }
 

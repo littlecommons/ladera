@@ -155,7 +155,7 @@ public extension [Ending] {
             case .pressureOver: tr("at \(n(e)) bar")
             case .pressureUnder: tr("under \(n(e)) bar")
             case .firstDrip: tr("at the first drops")
-            case .flowOver: tr("over \(flow(e))")
+            case .flowOver: tr("over \(flow(e))", "flow")
             case .flowUnder: tr("under \(flow(e))")
             case .pour: tr("when you pour again")
             }

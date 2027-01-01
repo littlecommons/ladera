@@ -32,6 +32,8 @@ final class Cues: NSObject {
         else if preferences.voice {
             voice.stopSpeaking(at: .immediate)
             let u = AVSpeechUtterance(string: words); u.prefersAssistiveTechnologySettings = true
+            // Someone can have ladera in another language than the phone. An English voice can't read Spanish.
+            if Tongue.isSpanish != AVSpeechSynthesisVoice.currentLanguageCode().hasPrefix("es") { u.voice = AVSpeechSynthesisVoice(language: Tongue.isSpanish ? "es-MX" : "en-US") }
             voice.speak(u)
         }
     }

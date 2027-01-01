@@ -36,8 +36,8 @@ public extension Brew {
     func matches(_ search: String, coffee c: Coffee? = nil) -> Bool {
         let words = search.split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else { return true }
-        var known = [coffee?.name, coffee?.roaster, recipe?.name, variation?.name, methodName, notes, usedGrinder?.name, brewer?.name ?? setup.brewer?.name, brewer?.model, water?.name ?? setup.water?.name, recordedIn, simulated ? "simulated" : nil, method.weighsBeverage ? "shot espresso" : "pour-over"]
-        known += [tasting?.notes, tasting?.hot, tasting?.warm, tasting?.cool, c?.country, c?.region, c?.farm, c?.producer, c?.variety, c?.process, c?.decaf == true ? "decaf" : nil]
+        var known = [coffee?.name, coffee?.roaster, recipe?.name, variation?.name, methodName, notes, usedGrinder?.name, brewer?.name ?? setup.brewer?.name, brewer?.model, water?.name ?? setup.water?.name, recordedIn, simulated ? "simulated " + tr("simulated") : nil, method.weighsBeverage ? "shot espresso " + tr("shot") : "pour-over " + tr("pour-over")]
+        known += [tasting?.notes, tasting?.hot, tasting?.warm, tasting?.cool, c?.country, c?.region, c?.farm, c?.producer, c?.variety, c?.process, c?.decaf == true ? "decaf " + tr("decaf") : nil]
         known += (tasting?.words ?? []) + (c?.tags ?? []) + setup.accessories.map(\.name) + (c?.parts ?? []).flatMap { [$0.country, $0.region, $0.variety, $0.process] }
         let text = known.compactMap { $0 }.joined(separator: "\n")
         return words.allSatisfy { text.localizedStandardContains($0) }

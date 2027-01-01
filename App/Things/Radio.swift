@@ -219,7 +219,7 @@ nonisolated func steadyNow() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONO
     private func listen(_ c: Connection) {
         guard c.state == .checking, c.readsLeft == 0, let p = c.peripheral, let from = c.readings else { return }
         if c.model == .timemoreDot {
-            guard let m = c.hardwareModel, ["TES017", "TES016"].contains(m) else { return again(c, "this Timemore scale isn't supported yet") }
+            guard let m = c.hardwareModel, ["TES017", "TES016"].contains(m) else { return again(c, tr("this Timemore scale isn't supported yet")) }
         }
         c.adapter = c.model.adapter(firmware: c.firmware)
         p.setNotifyValue(true, for: from)

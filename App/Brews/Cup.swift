@@ -96,7 +96,7 @@ struct CupSheet: View {
                 VStack(alignment: .leading, spacing: 26) {
                     if isTyping {
                         NumberDial(name: tr("coffee in the cup"), unit: "g", value: $typed, step: 0.1, tone: .soft, isMain: true)
-                        if let t = typed, let water, t > water + 0.5 { Text(BrewWords.doubt(.moreThanWater, water: water, vessel: tr("it"))).foregroundStyle(.alert) }
+                        if let t = typed, let water, t > water + 0.5 { Text(BrewWords.doubt(.moreThanWater, water: water, vessel: tr("it", "vessel"))).foregroundStyle(.alert) }
                         Button(tr("weigh it instead")) { withAnimation { isTyping = false } }.buttonStyle(ChipButton())
                     } else {
                         // Once there is an answer it comes first, so nobody has to look for it.
@@ -145,7 +145,7 @@ struct CupSheet: View {
             Text(isWrong ? "–" : "\(Say.weight(cup.beverage)) g").font(.number(64)).lineLimit(1).minimumScaleFactor(0.5)
             if let water { Text(tr("\(Say.weight(water)) g of water went in") + (isWrong || cup.beverage > water ? "" : tr(". the grounds kept \(Say.weight(water - cup.beverage)) g"))).font(.subheadline) }
             if let d = brew.dose, d > 0, !isWrong { Text(tr("1 g of coffee made \(Say.number(cup.beverage / d)) g in the cup")).font(.subheadline) }
-            if let doubt { Label(BrewWords.doubt(doubt, water: water, vessel: cup.vessel.map { "“\($0.name)”" } ?? tr("it")), systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).padding(.top, 6) }
+            if let doubt { Label(BrewWords.doubt(doubt, water: water, vessel: cup.vessel.map { "“\($0.name)”" } ?? tr("it", "vessel")), systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).padding(.top, 6) }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading).block(.soft, corner: 24).accessibilityElement(children: .combine)
     }

@@ -398,6 +398,7 @@
 			"hasScannedForEncodings" = "0";
 			"knownRegions" = (
 				"en",
+				"es",
 				"Base",
 			);
 			"mainGroup" = "EB814BE3CA3B78C0734C5605";

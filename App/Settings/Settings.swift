@@ -160,7 +160,7 @@ private struct HelpScreen: View {
         (tr("simulated brews"), tr("nobody pours and no coffee is used. they are marked everywhere.")),
     ]
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 8) { ForEach(Self.parts, id: \.0) { p in VStack(alignment: .leading, spacing: 6) { Text(p.0).font(.serif(.title3)).accessibilityAddTraits(.isHeader); Text(p.1) }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block() }; Link(tr("ask us"), destination: Brand.contact).buttonStyle(ChipButton()) }.column().padding(.vertical, 8) }
+        ScrollView { VStack(alignment: .leading, spacing: 8) { ForEach(Self.parts, id: \.0) { p in VStack(alignment: .leading, spacing: 6) { Text(p.0).font(.serif(.title3)).accessibilityAddTraits(.isHeader); Text(p.1) }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block() }; FlowRow { Link(tr("ask us"), destination: Brand.contact); Link(tr("read it on the web"), destination: Brand.help) }.buttonStyle(ChipButton()) }.column().padding(.vertical, 8) }
             .page().navigationTitle(tr("help"))
     }
 }
@@ -179,7 +179,7 @@ private struct PrivacyScreen: View {
                 Text(tr("while you brew, the recipe's name, the time and the weight are on your lock screen, where others can see them. you can turn that off in settings. widgets read a small copy of your next brew, your open coffees and your last brew. it stays on this phone too."))
                 Text(tr("a file leaves the app only when you share it, or when you turn on a copy by itself. that one goes into the folder you choose, and nowhere else. a folder in iCloud Drive is also kept by Apple. your phone's own backup may include the app's data, as with any app."))
                 Text(tr("deleting the app deletes your coffees, recipes and brews, so share a copy first if you want to keep them. if you saved a key for an assistant, delete it in settings before that, because iOS may keep it."))
-                Link(tr("ask about your data"), destination: Brand.privacy).buttonStyle(ChipButton())
+                FlowRow { Link(tr("ask about your data"), destination: Brand.privacy); Link(tr("read it on the web"), destination: Brand.privacyPage) }.buttonStyle(ChipButton())
             }
             .column().padding(.vertical, 8)
         }

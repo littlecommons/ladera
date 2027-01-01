@@ -57,7 +57,7 @@ public struct Classic: Identifiable, Sendable {
         let v60 = Preset.brewers.first { $0.name == "Hario V60 02" }, wave = Preset.brewers.first { $0.name == "Kalita Wave 185" }
         return [
             pour(1, tr("one long pour"), 15, 250, 94, Span(150, 180), grind: tr("medium-fine"), brewer: v60, tr("a bloom and one steady pour. little to do and easy to repeat."), [(0, 10, 45), (40, 50, 250)]),
-            pour(2, tr("five even pours"), 15, 250, 93, Span(165, 195), grind: tr("medium"), brewer: v60, tr("50 g every half minute. hard to get wrong."), [(0, 10, 50), (30, 10, 100), (60, 10, 150), (90, 10, 200), (120, 10, 250)]),
+            pour(2, tr("five even pours"), 15, 250, 93, Span(165, 195), grind: tr("medium", "grind"), brewer: v60, tr("50 g every half minute. hard to get wrong."), [(0, 10, 50), (30, 10, 100), (60, 10, 150), (90, 10, 200), (120, 10, 250)]),
             pour(3, tr("flat bottom pulses"), 20, 320, 94, Span(180, 210), grind: tr("medium-coarse"), brewer: wave, tr("for a flat bottom like the Kalita Wave: small pours keep the bed even."), [(0, 10, 50), (40, 24, 170), (75, 10, 220), (105, 10, 270), (135, 10, 320)]),
         ]
     }()
@@ -88,7 +88,7 @@ public struct Classic: Identifiable, Sendable {
         }
         let circles = tr("slow circles"), wet = tr("wet all the coffee"), v60 = "Hario V60 02"
         return [
-            way(12, tr("soak and release"), 15, 250, 95, Span(195, 210), grind: tr("medium"), first: true, tr("all the water stays with the coffee, then drains at once. even and round, and it doesn't matter how you pour."),
+            way(12, tr("soak and release"), 15, 250, 95, Span(195, 210), grind: tr("medium", "grind"), first: true, tr("all the water stays with the coffee, then drains at once. even and round, and it doesn't matter how you pour."),
                 how: tr("for a Clever or the larger Hario Switch. the small Switch holds 200 g: use 12 g of coffee there."),
                 [.pour(tr("pour it all"), 25, to: 250, tr("as fast as you like")), .hands(.stir, 10, tr("until all the coffee is wet")), .wait(100, tr("with a lid, if there is one")), .hands(.openValve, 5), .drain()]),
             way(13, tr("on ice"), 20, 180, 95, Span(120, 150), grind: tr("medium-fine, a little finer than for a hot cup"), brewer: v60, ice: 120, first: true, tr("short and strong, and cold at once. for a hot day."),
@@ -105,7 +105,7 @@ public struct Classic: Identifiable, Sendable {
             way(23, tr("soak and press"), 15, 200, 93, Span(110, 135), grind: tr("medium-fine"), brewer: "AeroPress", tr("one quick, full cup from an AeroPress."),
                 how: tr("take the cup off the scale before you press. the scale would only feel your hand."),
                 [.pour(tr("pour it all"), 15, to: 200, tr("as fast as you like")), .hands(.stir, 10), .wait(65, tr("put the plunger on, so nothing drips")), .hands(.press, 30, tr("take the cup off the scale first, then press slowly"))]),
-            way(17, tr("pour, then soak"), 15, 240, 93, Span(180, 210), grind: tr("medium"), tr("half runs through, half soaks. more body than a V60."), how: tr("for a Hario Switch, also the small one."),
+            way(17, tr("pour, then soak"), 15, 240, 93, Span(180, 210), grind: tr("medium", "grind"), tr("half runs through, half soaks. more body than a V60."), how: tr("for a Hario Switch, also the small one."),
                 [.pour(tr("bloom"), 9, to: 45, wet, flow: Span(4, 6)), .wait(31), .pour(tr("second pour"), 15, to: 120, circles, flow: Span(4, 6)), .wait(15), .hands(.closeValve, 5), .pour(tr("last pour"), 24, to: 240, circles, flow: Span(4, 6)), .wait(36), .hands(.openValve, 5), .drain()]),
             way(19, tr("strong, then add water"), 20, 240, 94, Span(140, 165), grind: tr("medium-fine"), brewer: v60, added: 60, tr("brewed strong and thinned afterwards. for a heavy, very fruity coffee."), how: tr("add the water a little at a time and taste in between."),
                 [.pour(tr("bloom"), 12, to: 60, wet, flow: Span(4, 6)), .wait(33), .pour(tr("second pour"), 18, to: 150, circles, flow: Span(4, 6)), .wait(17), .pour(tr("last pour"), 18, to: 240, circles, flow: Span(4, 6)), .drain()]),
@@ -116,7 +116,7 @@ public struct Classic: Identifiable, Sendable {
                 how: tr("sweeter: pour less first, 50 g and then 70 g. brighter: 70 g and then 50 g. lighter: pour the last 180 g in one or two parts."),
                 credit: tr("the 4:6 method by Tetsu Kasuya"), link: "https://hario-europe.com/blogs/hario-community/v60-ambassadors-tetsu-kasuya",
                 [.pour(tr("first pour"), 10, to: 50, tr("a small one for sweet"), flow: Span(4, 6)), .wait(35), .pour(tr("second pour"), 14, to: 120, circles, flow: Span(4, 6)), .wait(31), .pour(tr("third pour"), 12, to: 180, circles, flow: Span(4, 6)), .wait(28), .pour(tr("fourth pour"), 12, to: 240, circles, flow: Span(4, 6)), .wait(18), .pour(tr("last pour"), 12, to: 300, circles, flow: Span(4, 6)), .drain()]),
-            way(18, tr("hot start, cool finish"), 15, 240, 96, Span(150, 180), grind: tr("medium"), brewer: v60, tr("for a medium or darker coffee that starts nice and ends bitter."),
+            way(18, tr("hot start, cool finish"), 15, 240, 96, Span(150, 180), grind: tr("medium", "grind"), brewer: v60, tr("for a medium or darker coffee that starts nice and ends bitter."),
                 how: tr("keep only a little more water in the kettle than the last pour needs. about 15 g of cool water in 85 g of hot brings it to 85 °C."),
                 [.pour(tr("bloom"), 9, to: 45, wet, flow: Span(4, 6)), .wait(31), .pour(tr("second pour"), 19, to: 140, circles, flow: Span(4, 6)), .wait(41, tr("cool the kettle to 85 °C")), .pour(tr("last pour"), 20, to: 240, circles, flow: Span(4, 6), heat: 85), .drain()]),
         ]

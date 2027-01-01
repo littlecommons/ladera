@@ -147,7 +147,7 @@ struct CoffeePage: View {
                                     NavigationLink(value: BagPlace(coffee: c.id, bag: b.id)) { BagCard(bag: b) }.buttonStyle(.plain)
                                     if b.finished == nil {
                                         FlowRow {
-                                            if let k = b.containers.first(where: { $0.archived == nil && b.left(in: $0) > 0.05 }) { Button(tr("brew \(b.isFrozen(k.id) ? tr("a frozen") : tr("a")) \(BagWords.kind(k)), \(Say.grams(b.left(in: k)))"), systemImage: b.isFrozen(k.id) ? "snowflake" : "drop") { var p = BrewPlan(coffee: c, in: library); p.take(k, of: b); navigator.brew(p) } }
+                                            if let k = b.containers.first(where: { $0.archived == nil && b.left(in: $0) > 0.05 }) { Button((b.isFrozen(k.id) ? tr("brew a frozen \(BagWords.kind(k)), \(Say.grams(b.left(in: k)))") : tr("brew a \(BagWords.kind(k)), \(Say.grams(b.left(in: k)))")), systemImage: b.isFrozen(k.id) ? "snowflake" : "drop") { var p = BrewPlan(coffee: c, in: library); p.take(k, of: b); navigator.brew(p) } }
                                             if (b.loose ?? 1) > 1 { Button(tr("freeze in doses"), systemImage: "square.split.2x2") { dividing = b } }
                                         }
                                         .buttonStyle(ChipButton())
@@ -349,7 +349,7 @@ private struct BlendEditor: View {
             ForEach(Array($parts.enumerated()), id: \.element.id) { i, $p in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { Text(tr("part \(i + 1) of the blend")).font(.serif(.headline)); Spacer(); Button(tr("remove part \(i + 1)"), systemImage: "minus.circle") { let id = p.id; withAnimation { parts.removeAll { $0.id == id } } }.labelStyle(.iconOnly).foregroundStyle(.quiet).frame(width: 44, height: 44) }
-                    FactFields(fields: [.number(tr("share"), "%", $p.share), .text(tr("country"), $p.country), .text(tr("region"), $p.region), .text(tr("variety"), $p.variety), .text(tr("process"), $p.process)])
+                    FactFields(fields: [.number(tr("share", "part"), "%", $p.share), .text(tr("country"), $p.country), .text(tr("region"), $p.region), .text(tr("variety"), $p.variety), .text(tr("process"), $p.process)])
                 }
             }
             Button(tr("add a part")) { withAnimation { parts.append(BlendPart()) } }.buttonStyle(ChipButton(rest: Theme.block))
@@ -376,7 +376,7 @@ struct LikedMost: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(b.recipe?.name ?? (b.method.weighsBeverage ? tr("a shot") : tr("a pour-over"))).font(.serif(.headline))
                         Text(BrewWords.numbers(b)).font(.subheadline.monospacedDigit())
-                        Text([b.temperature.map { "\(Say.number($0)) °C" }, b.setup.grind.map { tr("grind \($0)") }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
+                        Text([b.temperature.map { "\(Say.number($0)) °C" }, b.setup.grind.map { tr("grind \($0.shownSetting)") }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
                         Text([Say.day(b.started), b.tasting?.words.isEmpty == false ? b.tasting?.words.prefix(3).joined(separator: ", ") : nil].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.quiet)
                     }
                     .multilineTextAlignment(.leading).padding(.top, 6)

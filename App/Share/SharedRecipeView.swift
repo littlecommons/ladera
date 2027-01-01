@@ -80,7 +80,7 @@ struct RecipeBody: View {
         let rows = (RecipeWords.setup(r) + Self.settings(r.setup) + (shared.went == nil || way == .recipe ? Self.things(shared, way, r.setup) : [])).filter { row in row.1?.isEmpty == false && !known.contains { $0 == row } }
         if !rows.isEmpty { Block(shared.went == nil || way == .brew ? tr("made with") : tr("what it asks for")) { FactSheet(rows) } }
         if r.madeOn != nil, !r.machineNotes.isEmpty { Block(tr("on the \(r.madeOn!.name)")) { VStack(alignment: .leading, spacing: 10) { ForEach(r.machineNotes, id: \.self) { Text($0) } }.padding(18).frame(maxWidth: .infinity, alignment: .leading).block() } }
-        FactSheet([(tr("kind"), r.brewKind.words), (tr("from"), r.source.kind == .personal ? r.source.credit : RecipeWords.source(r.source)), (tr("link"), r.source.link), (tr("tags"), r.tags.isEmpty ? nil : r.tags.joined(separator: ", "))])
+        FactSheet([(tr("kind"), r.brewKind.words), (tr("from", "source"), r.source.kind == .personal ? r.source.credit : RecipeWords.source(r.source)), (tr("link"), r.source.link), (tr("tags"), r.tags.isEmpty ? nil : r.tags.joined(separator: ", "))])
     }
 
     private var steps: some View {

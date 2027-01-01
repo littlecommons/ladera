@@ -25,7 +25,10 @@ enum Brand {
     static let privacy = mail("privacy")
     private static func mail(_ to: String) -> URL { URL(string: "mailto:\(to)@littlecommons.org?subject=\(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")")! }
     static let site = URL(string: "https://littlecommons.org")!
-    static let page = site.appending(path: info("BrandPage"))
+    /// The pages about the app, in the language the app speaks.
+    static let help = page(Tongue.isSpanish ? "es/ayuda.html" : "support.html")
+    static let privacyPage = page(Tongue.isSpanish ? "es/privacidad.html" : "privacy.html")
+    private static func page(_ file: String) -> URL { site.appending(path: info("BrandPage") + "/" + file) }
     static let version = info("CFBundleShortVersionString")
 }
 

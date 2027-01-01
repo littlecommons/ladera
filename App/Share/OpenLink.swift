@@ -213,7 +213,7 @@ private struct KeepShared: View {
                                 chip(tr("only its name"), take == .name) { takes[p] = .name }
                             }
                             if p == .grinder, let g = s.made(way)?.setup.grind, edited == nil || edited?.setup.grind == g, g.contains(where: \.isNumber), take != mine.map({ .mine($0.id) }) {
-                                Text(tr("“\(g)” is a setting of this grinder. on another one it's another number.") + (Self.isMine(take) ? tr(" your recipe will say “\(s.grind(onAnother: true, way) ?? g)”.") : "")).font(.footnote).foregroundStyle(.quiet)
+                                Text(tr("“\(g.shownSetting)” is a setting of this grinder. on another one it's another number.") + (Self.isMine(take) ? tr(" your recipe will say “\(s.grind(onAnother: true, way) ?? g)”.") : "")).font(.footnote).foregroundStyle(.quiet)
                             }
                         }
                         .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()

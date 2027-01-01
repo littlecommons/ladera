@@ -104,7 +104,7 @@ def said():
     for p in sources():
         text = p.read_text()
         for l in literals(p, text):
-            if re.search(r"\btr\(\s*$", text[max(0, l.start - 12):l.start]):
+            if re.search(r"(\btr\(|LocalizedStringResource = )\s*$", text[max(0, l.start - 30):l.start]):
                 c = context(text, l)
                 out.setdefault(l.key + (f" ({c})" if c else ""), []).append(f"{p.relative_to(ROOT)}:{text.count(chr(10), 0, l.start) + 1}")
     return out
@@ -149,8 +149,13 @@ if __name__ == "__main__":
             print(f"{p.relative_to(ROOT)}:{line}: {escape(l.key)[:150]}")
     else:
         keys, known = said(), table()
-        missing = [k for k in keys if k not in known]; spare = [k for k in known if k not in keys]
+        missing = [k for k in keys if k not in known]; spare = [k for k in known if k not in keys and not k.endswith(" (choice)")]
+        def gaps(s):
+            named = re.findall(r"%(\d)\$@", s); plain = s.count("%@")
+            return sorted(int(n) for n in named) if named and not plain else list(range(1, plain + 1)) if not named else None
+        odd = [k for k in known if gaps(k) != gaps(known[k])]
+        for k in odd: print(f"other gaps: {escape(k)}")
         for k in missing: print(f"no Spanish: {escape(k)}   {keys[k][0]}")
         for k in spare: print(f"not used: {escape(k)}")
         print(f"{len(keys)} texts, {len(missing)} without Spanish, {len(spare)} not used")
-        sys.exit(1 if missing or spare else 0)
+        sys.exit(1 if missing or spare or odd else 0)

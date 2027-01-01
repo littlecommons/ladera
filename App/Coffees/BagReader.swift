@@ -9,6 +9,9 @@ nonisolated enum BagReader {
         request.recognitionLevel = .accurate
         // Names of farms and varieties aren't in a dictionary, so nothing gets "corrected".
         request.usesLanguageCorrection = false
+        // Both, whatever the phone speaks: many bags are from somewhere else. This is what makes ñ and á readable.
+        let spoken = ["en-US", "es-ES"].map { Locale.Language(identifier: $0) }
+        request.recognitionLanguages = Tongue.isSpanish ? spoken.reversed() : spoken
         guard let found = try? await request.perform(on: picture) else { return [] }
         return found.compactMap { o in o.topCandidates(1).first.map { .init($0.string, size: o.boundingBox.height) } }
     }

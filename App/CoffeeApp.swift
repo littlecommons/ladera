@@ -172,12 +172,12 @@ struct TodayScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(r.name).font(.system(.largeTitle, design: .serif, weight: .medium)).multilineTextAlignment(.leading)
-                    Text(Say.kept([p.dose.map(Say.grams), p.output.map(Say.grams), p.temperature.map { "\(Say.number($0)) °C" }, p.setup.grind.map { tr("grind \($0)") }].compactMap { $0 }.joined(separator: " · ")))
+                    Text(Say.kept([p.dose.map(Say.grams), p.output.map(Say.grams), p.temperature.map { "\(Say.number($0)) °C" }, p.setup.grind.map { tr("grind \($0.shownSetting)") }].compactMap { $0 }.joined(separator: " · ")))
                     if let c = library.coffee(p.coffee)?.name { Text(c).foregroundStyle(.quiet) }
                 }
                 .multilineTextAlignment(.leading).padding(20)
                 RecipeShape(recipe: r).fill(.water).frame(height: landscape)
-                    .overlay(alignment: .bottomTrailing) { Text(tr("brew")).font(.system(.largeTitle, design: .serif, weight: .medium)).foregroundStyle(.onWater).padding(.horizontal, 20).padding(.bottom, 14) }
+                    .overlay(alignment: .bottomTrailing) { Text(tr("brew", "verb")).font(.system(.largeTitle, design: .serif, weight: .medium)).foregroundStyle(.onWater).padding(.horizontal, 20).padding(.bottom, 14) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).background(.field).clipShape(.rect(cornerRadius: 28))
         }

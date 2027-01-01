@@ -262,7 +262,7 @@ public extension Setup {
     func changes(to new: Setup) -> [FieldChange] {
         func n(_ v: Double?, _ unit: String, _ digits: Int = 1) -> String? { v.map { Words.number($0, digits) + " " + unit } }
         let rows: [(String, String?, String?)] = [
-            (tr("grind"), grind, new.grind), (tr("grinder"), grinder?.name, new.grinder?.name), (tr("burrs"), burrs, new.burrs), (tr("speed"), n(speed, "rpm", 0), n(new.speed, "rpm", 0)),
+            (tr("grind"), grind?.shownSetting, new.grind?.shownSetting), (tr("grinder"), grinder?.name, new.grinder?.name), (tr("burrs"), burrs, new.burrs), (tr("speed"), n(speed, "rpm", 0), n(new.speed, "rpm", 0)),
             (tr("slow feeding"), slowFeeding?.words, new.slowFeeding?.words), (tr("pre-infusion"), n(preinfusion, "s"), n(new.preinfusion, "s")), (tr("pressure"), n(pressure, "bar"), n(new.pressure, "bar")),
             (tr("brewer"), brewer?.name, new.brewer?.name), (tr("heat"), heatLevel, new.heatLevel),
             (tr("filter"), filter, new.filter), (tr("water profile"), water?.name, new.water?.name),
@@ -291,15 +291,15 @@ public extension Step {
     func handsWords(on brewer: Brewer.Drain? = nil) -> String {
         guard let action else { return "" }
         let words = action.words(on: brewer)
-        return if let strength, action == .swirl || action == .stir { tr("\(tr(choice: strength.rawValue)) \(words)") } else { words }
+        return if let strength, action == .swirl || action == .stir { tr("\(tr(choice: strength.rawValue)) \(words)", "strength") } else { words }
     }
 }
 
 /// Numbers in sentences the Kit writes itself.
 package enum Words {
-    package static func number(_ v: Double, _ digits: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
+    package static func number(_ v: Double, _ digits: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Tongue.now.locale)) }
     /// Flow always has one decimal.
-    package static func flow(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(1)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
+    package static func flow(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(1)).grouping(.never).locale(Tongue.now.locale)) }
     package static func clock(_ s: Double) -> String { let t = Int(s.rounded()); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
 }
 

@@ -122,7 +122,7 @@ struct PrepareScreen: View {
             .safeAreaInset(edge: .bottom) {
                 Button(startWords) { begin() }.buttonStyle(BigButton()).column().padding(.vertical, 10).background(.paper)
             }
-            .navigationTitle(tr("brew")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("brew", "verb")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("close"), systemImage: "xmark", action: close) } }
             .navigationDestination(isPresented: $isChoosingRecipe) { RecipePicker(selected: plan.recipe?.id, variation: plan.variation?.id) { r, v in
                 var p = BrewPlan(recipe: r, variation: v, in: library); p.source = plan.source; p.following = plan.following
@@ -599,7 +599,7 @@ extension BrewPlan {
     /// The settings of a brew that aren't the ones chosen now, in a few words. Nil when nothing differs.
     func different(from b: Brew) -> String? {
         var parts: [String] = []
-        if let g = b.setup.grind, g != setup.grind { parts.append(tr("grind \(g)")) }
+        if let g = b.setup.grind, g != setup.grind { parts.append(tr("grind \(g.shownSetting)")) }
         if let t = b.temperature, t != temperature { parts.append("\(Say.number(t)) °C") }
         if let d = b.dose, let mine = dose, abs(d - mine) > 0.25 { parts.append(Say.grams(d)) }
         if let w = b.recipe?.output, w != output { parts.append("\(Say.grams(w)) \(method.weighsBeverage ? tr("in the cup") : tr("water"))") }

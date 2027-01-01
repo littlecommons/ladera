@@ -39,6 +39,9 @@ import SwiftUI
                 try await store.apply(seeds)
                 try await store.setFact("seeded", Data("1".utf8))
             }
+            // After a change of language. One that somebody changed stays as they have it.
+            let retold = Parcel.retold(try await store.all(Recipe.self).items)
+            if !retold.isEmpty { try await store.apply(retold.map { try Change.save($0) }) }
             try await reload()
         } catch StorageError.madeByNewerVersion {
             trouble = tr("your coffees were saved by a newer version of this app. update it to see them. nothing was changed.")

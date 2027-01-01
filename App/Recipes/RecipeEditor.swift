@@ -181,7 +181,7 @@ struct RecipeEditor: View {
                     ForEach(library.parcel.coffees.filter { !$0.isArchived }) { c in Button(c.name) { recipe.coffee = Link(id: c.id, name: c.name) } }
                 }
                 FactFields(fields: [.long(tr("what it should taste like"), $recipe.intent), .long(tr("notes"), $recipe.instructions), .span(tr("total time"), "s", $recipe.time), .text(tr("credit"), $recipe.source.credit), .text(tr("link"), $recipe.source.link), .words(tr("tags"), $recipe.tags)])
-                ChipChoice(tr("from"), selection: $recipe.source.kind, options: [(.personal, tr("you")), (.roaster, tr("the roaster")), (.community, tr("someone else")), (.ai, tr("an assistant")), (.adaptation, tr("adapted"))]).padding(.vertical, 6)
+                ChipChoice(tr("from", "source"), selection: $recipe.source.kind, options: [(.personal, tr("you")), (.roaster, tr("the roaster")), (.community, tr("someone else")), (.ai, tr("an assistant")), (.adaptation, tr("adapted"))]).padding(.vertical, 6)
                 SwitchBlock(tr("i brewed it and approve it"), isOn: $recipe.validated) {
                     TextField("", text: Binding(get: { recipe.validationNote ?? "" }, set: { recipe.validationNote = $0.isEmpty ? nil : $0 }), prompt: Text(tr("why it's good")).foregroundStyle(.quiet), axis: .vertical).lineLimit(1...8).accessibilityLabel(tr("why it's good")).padding(.bottom, 8)
                 }

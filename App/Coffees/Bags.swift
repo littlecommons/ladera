@@ -217,7 +217,7 @@ struct DivideSheet: View {
                     }
                     SwitchBlock(tr("into the freezer"), isOn: $freezes)
                     ChipChoice(tr("into"), selection: $style, options: [(.dose, tr("single doses")), (.tube, tr("tubes")), (.jar, tr("jars")), (.bag, tr("smaller bags"))]).padding(.top, 10)
-                    FlowRow { DayChip(name: tr("done"), day: $day) }
+                    FlowRow { DayChip(name: tr("done", "date"), day: $day) }
                     FactFields(fields: [.text(tr("name"), $name)])
                 }
                 .column().padding(.vertical, 12)

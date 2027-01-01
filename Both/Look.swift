@@ -55,7 +55,7 @@ extension Font {
 
 enum Say {
     /// Keeps a number and its unit on one line.
-    static func kept(_ s: String) -> String { s.replacing(/(\d%?) (cm|mm|g|ml|bar|s|°C|clicks)\b/) { "\($0.1)\u{00A0}\($0.2)" }.replacing(/(\d)–(\d)/) { "\($0.1)\u{2060}–\u{2060}\($0.2)" } }
+    static func kept(_ s: String) -> String { s.replacing(/(\d%?) (cm|mm|g|ml|bar|s|°C|clicks|clics)\b/) { "\($0.1)\u{00A0}\($0.2)" }.replacing(/(\d)–(\d)/) { "\($0.1)\u{2060}–\u{2060}\($0.2)" } }
     static func number(_ v: Double, _ digits: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never)) }
     /// Always one decimal, everywhere.
     static func flow(_ v: Double) -> String { (abs(v) < 0.05 ? 0 : v).formatted(.number.precision(.fractionLength(1))) }
@@ -63,6 +63,12 @@ enum Say {
     static func weight(_ v: Double) -> String { (abs(v) < 0.05 ? 0 : v).formatted(.number.precision(.fractionLength(1)).grouping(.never)) }
     static func grams(_ v: Double) -> String { "\(number(v)) g" }
     static func clock(_ s: Double) -> String { let t = Int(max(s, 0).rounded(.down)); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
+    /// A sentence with one part of it underlined, wherever that part stands in this language.
+    static func underlined(_ part: String, in words: String) -> Text {
+        var t = AttributedString(words)
+        if let r = t.range(of: part, options: .backwards) { t[r].underlineStyle = .single }
+        return Text(t)
+    }
     /// A day has no hour, so it says none.
     static func day(_ d: Day) -> String { d == .today ? tr("today") : day(d.date) }
     static func day(_ d: Date) -> String {

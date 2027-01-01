@@ -244,7 +244,7 @@ private struct SharedLinkCard: View {
                 }
             }
             FlowRow {
-                Link(tr("open"), destination: Links.url(link.id))
+                Link(tr("open", "verb"), destination: Links.url(link.id))
                 ShareLink(tr("share"), item: Links.url(link.id)).labelStyle(.titleOnly)
                 Button(copied ? tr("copied") : tr("copy the link")) { UIPasteboard.general.url = Links.url(link.id); copied = true }
                 if now != nil { Button(tr("update")) { isUpdating = true } }

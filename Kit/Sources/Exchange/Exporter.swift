@@ -31,6 +31,11 @@ public enum Exporter {
     static func path(_ id: UUID, _ data: Data) -> String { "pictures/\(id.uuidString.lowercased()).\(Pictures.ending(data))" }
 
     static func document(_ parcel: Parcel, readings: Readings, picturesInside: Bool, on date: Date) throws -> JSONValue {
+        // A file is the same whatever language its owner speaks.
+        try Tongue.$chosen.withValue(.english) { try filled(parcel, readings: readings, picturesInside: picturesInside, on: date) }
+    }
+
+    private static func filled(_ parcel: Parcel, readings: Readings, picturesInside: Bool, on date: Date) throws -> JSONValue {
         var top: [String: JSONValue] = ["format": .string(Format.name), "version": .number(Double(Format.version)), "exported": .string(JSON.string(date)), "conventions": conventions(readings)]
         var missing = 0
         for kind in ItemKind.allCases where !parcel[kind].isEmpty {
@@ -113,20 +118,22 @@ public enum Exporter {
         let touches = recording.weightTouches(excluded: brew.excluded, shot: brew.method.weighsBeverage).map { Exclusion(from: $0.from, to: $0.to, reason: .bump) }, steady = Set(recording.steadyPressure.map(\.t))
         var rows: [(t: Double, text: String)] = recording.weight.map { r in
             let out = (brew.excluded + touches).first { r.t >= $0.from && r.t < $0.to }
-            return (r.t, "\(number(r.t)),\(number(r.grams)),\(number(r.grams - recording.offset(at: r.t))),\(number(flows[r.t])),\(number(r.flow)),,\(out == nil ? "yes" : "no"),\(out?.reason.rawValue ?? "")")
+            return (r.t, "\(number(r.t)),\(number(r.grams)),\(number(r.grams - recording.offset(at: r.t))),\(number(flows[r.t])),\(number(r.flow)),,\(out == nil ? tr("yes") : tr("no")),\(out?.reason.rawValue ?? "")")
         }
-        rows += recording.pressure.map { p in (p.t, "\(number(p.t)),,,,,\(number(p.bar)),\(steady.contains(p.t) ? "yes," : "no,bump")") }
-        let what = brew.method.weighsBeverage ? "beverage" : "water"
-        return "seconds,raw_grams,\(what)_grams,flow_g_per_s_calculated,flow_g_per_s_from_scale,pressure_bar,counted,left_out_because\n" + rows.sorted { $0.t < $1.t }.map(\.text).joined(separator: "\n") + "\n"
+        rows += recording.pressure.map { p in (p.t, "\(number(p.t)),,,,,\(number(p.bar)),\(steady.contains(p.t) ? tr("yes") + "," : tr("no") + ",bump")") }
+        let what = brew.method.weighsBeverage ? tr("beverage") : tr("water")
+        return tr("seconds,raw_grams,\(what)_grams,flow_g_per_s_calculated,flow_g_per_s_from_scale,pressure_bar,counted,left_out_because") + "\n" + rows.sorted { $0.t < $1.t }.map(\.text).joined(separator: "\n") + "\n"
     }
 
     /// One row for each brew.
-    public static func csv(_ brews: [Brew]) -> String {
-        var lines = ["started,coffee,roaster,recipe,recipe_version,method,dose_g,temperature_c,grinder,burrs,grind,rpm,slow_feeding,brewer,water_profile,water_or_beverage_g,ratio,time_s,days_since_roast,days_frozen,tds_percent,extraction_percent,enjoyment,tasting_words,notes,simulated,method_name,variation,changed,target_ratio,coffee_in_cup_g,tds_meter,also_used,preinfusion_s,pressure_set_bar,ice_g,water_added_after_g,shot_time_s"]
+    public static func csv(_ brews: [Brew]) -> String { Tongue.$chosen.withValue(Tongue.now.withPoints) { rows(brews) } }
+
+    private static func rows(_ brews: [Brew]) -> String {
+        var lines = [tr("started,coffee,roaster,recipe,recipe_version,method,dose_g,temperature_c,grinder,burrs,grind,rpm,slow_feeding,brewer,water_profile,water_or_beverage_g,ratio,time_s,days_since_roast,days_frozen,tds_percent,extraction_percent,enjoyment,tasting_words,notes,simulated,method_name,variation,changed,target_ratio,coffee_in_cup_g,tds_meter,also_used,preinfusion_s,pressure_set_bar,ice_g,water_added_after_g,shot_time_s")]
         for b in brews {
             let fields: [String] = [JSON.string(b.started), b.coffee?.name ?? "", b.coffee?.roaster ?? "", b.recipe?.name ?? "", b.recipe.map { "\($0.version)" } ?? "", b.method.rawValue, number(b.dose), number(b.temperature),
-                                    b.grinder?.name ?? b.setup.grinder?.name ?? "", b.grinder?.burrs ?? b.setup.burrs ?? "", b.setup.grind ?? "", number(b.setup.speed, 0), feeding(b.setup.slowFeeding) ?? "no", b.brewer?.name ?? b.setup.brewer?.name ?? "", b.water?.name ?? b.setup.water?.name ?? "", number(b.finalWeight), number(b.ratio, 2), number(b.duration, 1), b.coffee?.daysSinceRoast.map(String.init) ?? "", b.coffee?.daysFrozen.map(String.init) ?? "",
-                                    number(b.tds), number(b.extraction, 2), number(b.tasting?.enjoyment), b.tasting?.words.joined(separator: "; ") ?? "", b.notes ?? "", b.simulated ? "yes" : "no", b.brewKind.words,
+                                    b.grinder?.name ?? b.setup.grinder?.name ?? "", b.grinder?.burrs ?? b.setup.burrs ?? "", b.setup.grind ?? "", number(b.setup.speed, 0), feeding(b.setup.slowFeeding) ?? tr("no"), b.brewer?.name ?? b.setup.brewer?.name ?? "", b.water?.name ?? b.setup.water?.name ?? "", number(b.finalWeight), number(b.ratio, 2), number(b.duration, 1), b.coffee?.daysSinceRoast.map(String.init) ?? "", b.coffee?.daysFrozen.map(String.init) ?? "",
+                                    number(b.tds), number(b.extraction, 2), number(b.tasting?.enjoyment), b.tasting?.words.joined(separator: "; ") ?? "", b.notes ?? "", b.simulated ? tr("yes") : tr("no"), b.brewKind.words,
                                     b.variation?.name ?? "", b.differences.map(\.short).joined(separator: "; "), number(b.targetRatio, 2), number(b.method.weighsBeverage ? b.beverage ?? b.finalWeight : b.beverage), b.tdsMeter?.name ?? "", b.setup.accessories.map(\.words).joined(separator: "; "), number(b.setup.preinfusion, 1), number(b.setup.pressure, 1), number(b.ice?.grams), number(b.addedWater?.grams), number(b.shotTime, 1)]
             lines.append(fields.map(cell).joined(separator: ","))
         }
@@ -136,10 +143,10 @@ public enum Exporter {
     // MARK: Words
 
     public static func clock(_ s: Double) -> String { let t = Int(s.rounded()); return "\(t / 60):\(t % 60 < 10 ? "0" : "")\(t % 60)" }
-    private static func short(_ v: Double, _ digits: Int = 1) -> String { Checker.tidy(round(v, digits)) }
+    private static func short(_ v: Double, _ digits: Int = 1) -> String { Words.number(v, digits) }
 
     private static func feeding(_ f: SlowFeeding?) -> String? {
-        f.map { f in let t = [f.feeder, f.setting, f.rate.map { "\(short($0, 2)) g/s, \(f.rateIsMeasured ? tr("measured") : tr("estimated"))" }].compactMap { $0 }.joined(separator: ", "); return t.isEmpty ? tr("yes") : t }
+        f.map { f in let t = [f.feeder, f.setting?.shownSetting, f.rate.map { "\(short($0, 2)) g/s, \(f.rateIsMeasured ? tr("measured") : tr("estimated"))" }].compactMap { $0 }.joined(separator: ", "); return t.isEmpty ? tr("yes") : t }
     }
 
     /// A recipe a person can read and follow without the app.
@@ -148,7 +155,7 @@ public enum Exporter {
         func line(_ name: String, _ value: String?) { if let value, !value.isEmpty { t += "- \(name): \(value)\n" } }
         line(tr("coffee"), r.coffee?.name); line(tr("dose"), "\(short(r.dose)) g"); line(tr("water"), r.water.map { "\(short($0)) g" }); line(tr("ice in the server"), r.ice.map { "\(short($0)) g" }); line(tr("water to add afterwards"), r.addedWater.map { "\(short($0)) g" }); line(tr("in the cup"), r.yield.map { "\(short($0)) g" }); line(tr("ratio"), r.ratio.map { "1:\(short($0))" + (r.besides > 0 ? r.pouredRatio.map { tr(" with all the water, 1:\(short($0)) through the coffee") } ?? "" : "") })
         line(tr("temperature"), r.temperature.map { "\(short($0)) °C" }); line(tr("time"), r.time.map { tr("\(clock($0.low)) to \(clock($0.high))") }); line(tr("brewer"), r.setup.brewer?.name); line(tr("filter"), r.setup.filter); line(tr("grinder"), r.setup.grinder?.name); line(tr("burrs"), r.setup.burrs)
-        line(tr("grind"), r.setup.grind); line(tr("speed"), r.setup.speed.map { "\(short($0)) rpm" }); line(tr("slow feeding"), feeding(r.setup.slowFeeding)); line(tr("water profile"), r.setup.water?.name)
+        line(tr("grind"), r.setup.grind?.shownSetting); line(tr("speed"), r.setup.speed.map { "\(short($0)) rpm" }); line(tr("slow feeding"), feeding(r.setup.slowFeeding)); line(tr("water profile"), r.setup.water?.name)
         line(tr("pre-infusion"), r.setup.preinfusion.map { "\(short($0)) s" }); line(tr("pressure"), r.setup.pressure.map { "\(short($0)) bar" }); line(tr("heat"), r.setup.heatLevel); for row in r.setup.accessoryRows { line(row.name, row.value) }
         line(tr("source"), [tr(choice: r.source.kind.rawValue), r.source.credit, r.source.link].compactMap { $0 }.joined(separator: ", ")); line(tr("version"), "\(r.version)" + (r.parent.map { tr(", from \($0.name)") } ?? "")); line(tr("what changed"), r.changes)
         if let i = r.intent { t += "\n\(i)\n" }
@@ -187,7 +194,7 @@ public enum Exporter {
         line(tr("brewed"), b.started.formatted(date: .long, time: .shortened)); line(tr("roaster"), b.coffee?.roaster)
         line(tr("roasted"), b.coffee?.roasted.map { "\($0)" + (b.coffee?.daysSinceRoast.map { tr(", \($0) days before") } ?? "") + (b.coffee?.daysFrozen.map { $0 > 0 ? tr(", \($0) of them frozen") : "" } ?? "") })
         line(tr("recipe"), b.recipe.map { tr("\($0.name), version \($0.version)") + (b.variation.map { tr(", variation \($0.name)") } ?? "") }); line(tr("changed"), b.differences.map(\.short).joined(separator: ", ")); line(tr("ratio aimed for"), b.targetRatio.map { "1:\(short($0))" }); line(tr("dose"), b.dose.map { "\(short($0)) g" }); line(tr("temperature"), b.temperature.map { "\(short($0)) °C" })
-        line(tr("grinder"), b.grinder?.name ?? b.setup.grinder?.name); line(tr("burrs"), b.grinder?.burrs ?? b.setup.burrs); line(tr("grind"), b.setup.grind); line(tr("speed"), b.setup.speed.map { "\(short($0)) rpm" }); line(tr("slow feeding"), feeding(b.setup.slowFeeding)); line(tr("filter"), b.setup.filter); line(tr("brewer"), b.brewer?.name ?? b.setup.brewer?.name); line(tr("water profile"), b.water?.name ?? b.setup.water?.name)
+        line(tr("grinder"), b.grinder?.name ?? b.setup.grinder?.name); line(tr("burrs"), b.grinder?.burrs ?? b.setup.burrs); line(tr("grind"), b.setup.grind?.shownSetting); line(tr("speed"), b.setup.speed.map { "\(short($0)) rpm" }); line(tr("slow feeding"), feeding(b.setup.slowFeeding)); line(tr("filter"), b.setup.filter); line(tr("brewer"), b.brewer?.name ?? b.setup.brewer?.name); line(tr("water profile"), b.water?.name ?? b.setup.water?.name)
         line(tr("pre-infusion"), b.setup.preinfusion.map { "\(short($0)) s" }); line(tr("pressure set"), b.setup.pressure.map { "\(short($0)) bar" }); line(tr("heat"), b.setup.heatLevel); for row in b.setup.accessoryRows { line(row.name, row.value) }; line(tr("strength measured with"), b.tdsMeter?.name)
         let a = Analysis(brew: b, recording: recording ?? Recording())
         if !a.metrics.isEmpty {

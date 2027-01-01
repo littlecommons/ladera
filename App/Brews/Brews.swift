@@ -131,7 +131,7 @@ struct BrewsScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if !library.parcel.brews.isEmpty {
-                    Button(tr("filter"), systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") { withAnimation { if isFiltering { filter = BrewFilter() }; isFiltering.toggle() } }
+                    Button(tr("filter", "verb"), systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") { withAnimation { if isFiltering { filter = BrewFilter() }; isFiltering.toggle() } }
                         .accessibilityValue(filter.isEmpty ? tr("shows all") : tr("on"))
                 }
             }
@@ -203,7 +203,7 @@ struct BrewPage: View {
                         if b.simulated { SimulatedTag() }
                         Text(b.title).font(.serif(.largeTitle)).accessibilityAddTraits(.isHeader)
                         Text([b.recipe.map { "\($0.name)\($0.version > 1 ? tr(", version \($0.version)") : "")" }, Say.day(b.started)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.quiet)
-                        if let v = b.variation { if library.variation(v.id) != nil, let id = v.id { NavigationLink(value: RecipesScreen.Place.variation(id)) { Text(tr("with the variation \(Text(v.name).underline())")) }.buttonStyle(.plain) } else { Text(tr("with the variation \(v.name)")) } }
+                        if let v = b.variation { if library.variation(v.id) != nil, let id = v.id { NavigationLink(value: RecipesScreen.Place.variation(id)) { Say.underlined(v.name, in: tr("with the variation \(v.name)")) }.buttonStyle(.plain) } else { Text(tr("with the variation \(v.name)")) } }
                         if !b.differences.isEmpty { Text(tr("changed from the recipe")).font(.footnote).foregroundStyle(.quiet).padding(.top, 4); ChangeChips(changes: b.differences, most: 8) }
                         else if b.recipe == nil { Text([tr("no recipe"), b.targetRatio.map { tr("aimed for 1:\(Say.number($0))") }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
                         if let app = b.recordedIn { Text(tr("brought over from \(app)")).font(.subheadline).foregroundStyle(.quiet) }
@@ -348,7 +348,7 @@ struct BrewResults<Middle: View>: View {
             HStack(alignment: .firstTextBaseline) { Text(tr("\(n). \(Say.clock(p.from - brew.from)) to \(Say.clock(p.to - brew.from))")).font(.headline.monospacedDigit()); Spacer(); Text(tr("to \(Say.weight(p.total)) g")).font(.serif(.title3)) }
             Text(tr("\(Say.weight(p.added)) g in \(Say.number(p.duration, 0)) s at \(Say.flow(p.averageFlow)) g/s, highest \(Say.flow(p.peakFlow))") + (p.flowVariation.map { tr(", varied by \(Say.flow($0))") } ?? "")).font(.subheadline).foregroundStyle(.quiet)
             if let s = p.pause { Text(tr("\(Say.number(s, 0)) s after the pour before it ended")).font(.subheadline).foregroundStyle(.quiet) }
-            if let t = p.plannedTotal { Text(tr("the recipe asked for \(Say.number(t)) g") + (p.plannedStart.map { tr(" from \(Say.clock($0))") } ?? "") + (p.plannedFlow.map { tr(" at \(Say.flow($0)) g/s") } ?? "") + ": " + off(p.total - t, "g", tr("more"), tr("less")) + (p.plannedStart.map { ", " + off(p.from - brew.from - $0, "s", tr("late"), tr("early")) } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
+            if let t = p.plannedTotal { Text(tr("the recipe asked for \(Say.number(t)) g") + (p.plannedStart.map { tr(" from \(Say.clock($0))") } ?? "") + (p.plannedFlow.map { tr(" at \(Say.flow($0)) g/s") } ?? "") + ": " + off(p.total - t, "g", tr("more", "amount"), tr("less", "amount")) + (p.plannedStart.map { ", " + off(p.from - brew.from - $0, "s", tr("late"), tr("early")) } ?? "")).font(.subheadline).foregroundStyle(.quiet) }
         }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).block()

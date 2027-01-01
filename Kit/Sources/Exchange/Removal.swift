@@ -21,7 +21,7 @@ public enum Removal {
         case let b as Brew:
             let found = library.coffees.lazy.compactMap { c in c.use(for: b.id).map { (c, $0.bag, $0.use) } }.first
             out = [tr("its graph and notes go too"), b.pictures.isEmpty ? nil : tr("its pictures go too"), found.map { c, bag, use in
-                let grams = Checker.tidy(Exporter.round(use.grams, 1))
+                let grams = Words.number(use.grams)
                 if bag.wasWeighed(after: use) { return tr("the \(grams) g it used stay as they are, because you weighed the coffee afterwards") }
                 return tr("it used \(grams) g of \(c.name)") + (bag.finished != nil ? tr(". that bag stays finished") : "")
             }]

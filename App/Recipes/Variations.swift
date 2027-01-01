@@ -94,7 +94,7 @@ struct VariationPage: View {
                     VStack(alignment: .leading, spacing: 0) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(v.title).font(.serif(.title)).accessibilityAddTraits(.isHeader)
-                            NavigationLink(value: RecipesScreen.Place.recipe(base.id)) { Text(tr("a variation of \(Text(base.name).underline())")).frame(minHeight: 30) }.buttonStyle(.plain)
+                            NavigationLink(value: RecipesScreen.Place.recipe(base.id)) { Say.underlined(base.name, in: tr("a variation of \(base.name)")).frame(minHeight: 30) }.buttonStyle(.plain)
                             if let c = v.coffee, c.name != v.title { Text(tr("for \(c.name)")) }
                             if let l = v.collection { Text([l.name, v.number.map { tr("day \($0)") }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.quiet) }
                             Text(RecipeWords.line(whole)).font(.subheadline)
@@ -179,7 +179,7 @@ struct VariationEditor: View {
                     .padding(20).block()
                     PageField(tr("for"), value: variation.coffee?.name ?? tr("any coffee")) { isChoosing = true }
                     VStack(alignment: .leading, spacing: 8) {
-                        GrindDial(grind: field(\.setup.grind) { $0.setup.grind = $1 }, usual: base.setup.grind, note: base.setup.grind.map { tr("\($0) in the recipe") })
+                        GrindDial(grind: field(\.setup.grind) { $0.setup.grind = $1 }, usual: base.setup.grind, note: base.setup.grind.map { tr("\($0.shownSetting) in the recipe") })
                         DialRow { l in
                             NumberDial(name: tr("coffee"), unit: "g", value: field(\.dose) { r, d in r.dose = d }.asOptional(0), step: 0.5, tone: .soft, isWide: l)
                             NumberDial(name: base.method.weighsBeverage ? tr("cup") : tr("water"), unit: "g", value: Binding(get: { whole.output }, set: { new in if let new, new > 0 { let b = field(\.self) { r, _ in r = r.scaled(to: new) }; b.wrappedValue = whole } }), step: base.method.weighsBeverage ? 1 : 5, tone: .water, isWide: l)
@@ -285,7 +285,7 @@ struct ClassicsScreen: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(r.name).font(.serif(.title3)); Text([RecipeWords.line(r), r.setup.brewer?.name].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
                     Text(c.line).font(.subheadline).foregroundStyle(.quiet)
-                    if let credit = r.source.credit, !credit.hasPrefix("a common way") { Text(credit).font(.footnote).foregroundStyle(.quiet) }
+                    if let credit = r.source.credit, !credit.hasPrefix(tr("a common way to make it")) { Text(credit).font(.footnote).foregroundStyle(.quiet) }
                     // Said once and plainly, because it decides whether it can be made at all.
                     if let needs = c.needs { let mine = brewer(for: c); Label(mine ?? needs, systemImage: mine == nil ? "info.circle" : "checkmark.circle").font(.footnote.weight(.medium)) }
                     ForEach(misfits, id: \.self) { Text($0).font(.footnote).foregroundStyle(.alert) }

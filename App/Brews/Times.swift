@@ -98,7 +98,7 @@ private struct TimesGraph: View {
                     ForEach([Held.begin, .end], id: \.self) { h in Rectangle().fill(.ink).frame(width: held == h ? 4 : 2.5).offset(x: min(max(x(h == .begin ? begin : end, w) - 1.25, 0), w - 2.5)) }
                     handle(.begin, w); handle(.end, w)
                 }
-                .coordinateSpace(.named(tr("times")))
+                .coordinateSpace(.named("times"))
             }
             .frame(height: high).clipShape(.rect(cornerRadius: 18)).environment(\.layoutDirection, .leftToRight)
             HStack { Text("0 s"); Spacer(); if let trace { Text([trace.pressure.isEmpty ? nil : tr("pressure above"), trace.weight.isEmpty ? nil : tr("weight")].compactMap { $0 }.joined(separator: ", ")) }; Spacer(); Text("\(Say.number(latest, 0)) s") }.font(.caption.monospacedDigit()).foregroundStyle(.quiet)
@@ -123,7 +123,7 @@ private struct TimesGraph: View {
         }
         .frame(width: 48, height: high).contentShape(.rect)
         .position(x: min(max(at, 18), w - 18), y: high / 2)
-        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(tr("times"))).onChanged { d in held = which; t.wrappedValue = Double(d.location.x / w) * latest }.onEnded { _ in held = nil })
+        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("times")).onChanged { d in held = which; t.wrappedValue = Double(d.location.x / w) * latest }.onEnded { _ in held = nil })
         .animation(.snappy(duration: 0.15), value: held)
         .accessibilityElement().accessibilityLabel(isFirst ? tr("where it began") : tr("where it was over")).accessibilityValue(tr("\(Say.number(t.wrappedValue, 1)) seconds"))
         .accessibilityAdjustableAction { d in t.wrappedValue += d == .increment ? 0.5 : -0.5 }

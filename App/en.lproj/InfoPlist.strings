@@ -1,0 +1,2 @@
+/* English is written in Info.plist. This file tells iOS that the app speaks it. */
+"coffee file" = "coffee file";

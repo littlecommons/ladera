@@ -29,7 +29,7 @@ struct Checker {
         case .number(let range, let unit): return number(value, range, unit, at: place)
         case .whole(let range):
             guard let v = number(value, range, nil, at: place), case .number(let n) = v else { return nil }
-            if n != n.rounded() { return fail(place, tr("should be a whole number, not \(Self.tidy(n))")) }
+            if n != n.rounded() { return fail(place, tr("should be a whole number, not \(Self.said(n))")) }
             return v
         case .flag:
             switch value {
@@ -96,23 +96,25 @@ struct Checker {
         case .string(let s):
             // A number with its own unit is fine. A different unit is not: 200 °F must never become 200 °C.
             let text = s.trimmingCharacters(in: .whitespaces)
-            if unit == "s", let m = text.wholeMatch(of: #/([0-9]{1,3}):([0-5][0-9])/#), let a = Double(m.1), let b = Double(m.2) { note(place, tr("“\(text)” read as \(Self.tidy(a * 60 + b)) seconds")); return number(.number(a * 60 + b), range, unit, at: place) }
+            if unit == "s", let m = text.wholeMatch(of: #/([0-9]{1,3}):([0-5][0-9])/#), let a = Double(m.1), let b = Double(m.2) { note(place, tr("“\(text)” read as \(Self.said(a * 60 + b)) seconds")); return number(.number(a * 60 + b), range, unit, at: place) }
             guard let m = text.wholeMatch(of: #/([-+]?[0-9]+(?:[.,][0-9]+)?)\s*(.*)/#), let v = Double(m.1.replacing(",", with: ".")) else {
                 return fail(place, tr("should be a number\(unit.map { tr(" in \($0)") } ?? ""), not “\(text.prefix(40))”"))
             }
             let suffix = String(m.2).lowercased()
             let allowed = unit.map { u in [u.lowercased()] + (["g": ["gr", "grams", "gram"], "s": ["sec", "secs", "seconds", "second"], "°C": ["c", "ºc", "celsius", "degrees c"], "g/s": ["grams per second"], "cm": ["centimeters"], "rpm": [], "bar": ["bars"], "mg/L": ["ppm"], "m": ["masl", "meters"]][u] ?? []) } ?? []
             guard suffix.isEmpty || allowed.contains(suffix) else { return fail(place, tr("“\(text)” should be a number\(unit.map { tr(" in \($0)") } ?? "")")) }
-            if !suffix.isEmpty { note(place, tr("“\(text)” read as \(Self.tidy(v))")) }
+            if !suffix.isEmpty { note(place, tr("“\(text)” read as \(Self.said(v))")) }
             n = v
         default: return fail(place, tr("should be a number, not \(value.kindName)"))
         }
         guard n.isFinite else { return fail(place, tr("isn't a number")) }
-        if let range, !range.contains(n) { return fail(place, tr("\(Self.tidy(n)) is outside \(Self.tidy(range.lowerBound)) to \(Self.tidy(range.upperBound))\(unit.map { " \($0)" } ?? "")")) }
+        if let range, !range.contains(n) { return fail(place, tr("\(Self.said(n)) is outside \(Self.said(range.lowerBound)) to \(Self.said(range.upperBound))\(unit.map { " \($0)" } ?? "")")) }
         if n == 0 { n = 0 }
         return .number(n)
     }
 
+    /// The same for a person to read.
+    private static func said(_ n: Double) -> String { Words.number(n, 6) }
     static func tidy(_ n: Double) -> String { n == n.rounded() && abs(n) < 1e15 ? "\(Int(n))" : "\(n)" }
     private mutating func fail(_ place: String, _ text: String) -> JSONValue? { issues.append(Issue(.problem, place, text)); return nil }
     private mutating func note(_ place: String, _ text: String) { issues.append(Issue(.note, place, text)) }

@@ -61,13 +61,16 @@ public struct BagText: Sendable, Equatable {
     // MARK: Lines that say what they are, such as "process: washed"
 
     private static let keys: [(String, [String])] = [
-        ("roasted", ["roast date", "roasted on", "roasted", "röstdatum", "tostado", "fecha de tueste"]), ("level", ["roast level", "roast profile", "roast degree", "roast", "tueste"]),
-        ("notes", ["tasting notes", "flavour notes", "flavor notes", "cup notes", "tastes like", "we taste", "notes", "notas"]),
-        ("country", ["country", "origin", "país", "origen"]), ("region", ["region", "región"]), ("farm", ["farm", "estate", "finca", "washing station"]),
-        ("producer", ["producers", "producer", "produced by", "grower", "productor"]), ("variety", ["varieties", "variety", "varietals", "varietal", "cultivar", "variedad"]),
-        ("process", ["processing", "process", "proceso"]), ("altitude", ["altitude", "elevation", "altura", "altitud"]), ("harvest", ["harvest", "crop", "cosecha"]),
-        ("name", ["name", "coffee name", "lot"]), ("roaster", ["roaster", "roasted by"]), ("weight", ["net weight", "net wt", "weight", "peso neto"]),
-        ("skip", ["best before", "best by", "best within", "expiry", "exp", "use by", "bb"]),
+        ("roasted", ["roast date", "roasted on", "roasted", "röstdatum", "fecha de tueste", "fecha de tostado", "fecha de tostión", "tostado el", "tostado"]),
+        ("level", ["roast level", "roast profile", "roast degree", "roast", "nivel de tueste", "perfil de tueste", "grado de tueste", "nivel de tostado", "nivel de tostión", "tueste", "tostión"]),
+        ("notes", ["tasting notes", "flavour notes", "flavor notes", "cup notes", "tastes like", "we taste", "notes", "notas de cata", "notas de sabor", "notas de taza", "perfil de taza", "perfil de sabor", "sabores", "notas"]),
+        ("country", ["country", "origin", "país", "pais", "origen"]), ("region", ["region", "región"]), ("farm", ["farm", "estate", "washing station", "finca", "hacienda", "estación de lavado"]),
+        ("producer", ["producers", "producer", "produced by", "grower", "productores", "productora", "productor", "caficultora", "caficultor"]),
+        ("variety", ["varieties", "variety", "varietals", "varietal", "cultivar", "variedades", "variedad", "varietales"]),
+        ("process", ["processing", "process", "procesamiento", "proceso"]), ("altitude", ["altitude", "elevation", "altura", "altitud", "elevación"]), ("harvest", ["harvest", "crop", "cosecha"]),
+        ("name", ["name", "coffee name", "lot", "nombre", "lote"]), ("roaster", ["roaster", "roasted by", "tostador", "tostadora", "tostado por"]),
+        ("weight", ["net weight", "net wt", "weight", "peso neto", "contenido neto", "cont. neto", "peso"]),
+        ("skip", ["best before", "best by", "best within", "expiry", "exp", "use by", "bb", "consumir preferentemente antes", "consumir antes", "consúmase antes", "mejor antes", "fecha de caducidad", "caducidad", "vencimiento", "vence"]),
     ]
     private static func key(of text: String) -> (String, String)? {
         let low = text.lowercased()
@@ -111,12 +114,18 @@ public struct BagText: Sendable, Equatable {
         func has(_ w: [String]) -> Bool { left.indices.contains { left[$0...].starts(with: w) } }
         func drop(_ w: [String]) { if let i = left.indices.first(where: { left[$0...].starts(with: w) }) { left.removeSubrange(i..<(i + w.count)) } }
         let before = left.count
-        for w in ["decaf", "decaffeinated", "descafeinado", "entkoffeiniert"] where has([w]) { decaf = true; if left.count == 1 { left = [] } }
+        for w in ["decaf", "decaffeinated", "descafeinado", "descafeinada", "entkoffeiniert"] where has([w]) { decaf = true; if left.count == 1 { left = [] } }
         for (w, r) in [("medium light", Roast.mediumLight), ("light medium", .mediumLight), ("medium dark", .mediumDark), ("dark medium", .mediumDark), ("light", .light), ("medium", .medium), ("dark", .dark)] {
             let w = w.split(separator: " ").map(String.init)
             if let end = ["roast", "roasted"].first(where: { has(w + [$0]) }) { roast = roast ?? r; drop(w + [end]); break }
         }
-        for (all, m) in [([["filter", "and", "espresso"], ["espresso", "and", "filter"], ["omni", "roast"], ["omniroast"]], Meant.both), ([["filter", "roast"], ["roasted", "for", "filter"], ["for", "filter"]], .filter), ([["espresso", "roast"], ["roasted", "for", "espresso"], ["for", "espresso"]], .espresso)] {
+        // In Spanish the word for it comes first, and it may be a feminine one: "tueste medio", "tostión media".
+        for (w, r) in [("medio claro", Roast.mediumLight), ("claro medio", .mediumLight), ("medio alto", .mediumDark), ("medio oscuro", .mediumDark), ("oscuro medio", .mediumDark), ("claro", .light), ("ligero", .light), ("medio", .medium), ("oscuro", .dark)] {
+            let w = w.split(separator: " ").map(String.init), her = w.map { $0.hasSuffix("o") ? $0.dropLast() + "a" : $0 }
+            let all = ["tueste", "tostado", "tostion"].flatMap { [[$0] + w, [$0] + her] } + [w + ["roast"], her + ["roast"]]
+            if let found = all.first(where: has) { roast = roast ?? r; drop(found); break }
+        }
+        for (all, m) in [([["filter", "and", "espresso"], ["espresso", "and", "filter"], ["omni", "roast"], ["omniroast"], ["para", "filtro", "y", "espresso"], ["para", "espresso", "y", "filtro"], ["filtro", "y", "espresso"], ["espresso", "y", "filtro"]], Meant.both), ([["filter", "roast"], ["roasted", "for", "filter"], ["for", "filter"], ["tueste", "para", "filtro"], ["tostado", "para", "filtro"], ["para", "filtro"], ["para", "filtrado"]], .filter), ([["espresso", "roast"], ["roasted", "for", "espresso"], ["for", "espresso"], ["tueste", "para", "espresso"], ["tostado", "para", "espresso"], ["para", "espresso"]], .espresso)] {
             if let w = all.first(where: has) { meant = meant ?? m; drop(w); break }
         }
         return before > 0 && left.isEmpty
@@ -151,13 +160,13 @@ public struct BagText: Sendable, Equatable {
     // MARK: Numbers
 
     static func weight(in text: String) -> (Double, String)? {
-        guard let m = text.firstMatch(of: #/(?i)(?:^|[^\d.,])(\d{1,4}(?:[.,]\d{1,2})?)\s?(kg|grams|gr|g|oz|lb)\b\.?(?!\s?/)/#), let n = Double(m.1.replacing(",", with: ".")) else { return nil }
+        guard let m = text.firstMatch(of: #/(?i)(?:^|[^\d.,])(\d{1,4}(?:[.,]\d{1,2})?)\s?(kg|grams|gramos|gr|g|oz|lb)\b\.?(?!\s?/)/#), let n = Double(m.1.replacing(",", with: ".")) else { return nil }
         let grams = switch m.2.lowercased() { case "kg": n * 1000; case "oz": (n * 28.35).rounded(); case "lb": (n * 453.6).rounded(); default: n }
         guard (10...5000).contains(grams) else { return nil }
         return (grams, text.replacingCharacters(in: m.range, with: "").trimmingCharacters(in: edges))
     }
     static func altitude(in text: String) -> (Span, String)? {
-        guard let m = text.firstMatch(of: #/(?i)(?:^|[^\d.,])(\d[.,]?\d{3}|\d{3})\s?m?(?:\s?(?:-|–|—|to|a)\s?(\d[.,]?\d{3}|\d{3}))?\s?(?:m\.?\s?a\.?\s?s\.?\s?l\.?|msnm|meters|metres|m)(?![a-z])/#) else { return nil }
+        guard let m = text.firstMatch(of: #/(?i)(?:^|[^\d.,])(\d[.,]?\d{3}|\d{3})\s?m?(?:\s?(?:-|–|—|to|a)\s?(\d[.,]?\d{3}|\d{3}))?\s?(?:m\.?\s?a\.?\s?s\.?\s?l\.?|m\.?\s?s\.?\s?n\.?\s?m\.?|meters|metres|metros|m)(?![a-z])/#) else { return nil }
         func metres(_ s: Substring) -> Double? { Double(s.filter(\.isNumber)).flatMap { (300...3200).contains($0) ? $0 : nil } }
         guard let low = metres(m.1) else { return nil }
         return (Span(low, m.2.flatMap(metres) ?? low), text.replacingCharacters(in: m.range, with: "").trimmingCharacters(in: edges))
@@ -179,8 +188,9 @@ public struct BagText: Sendable, Equatable {
             return one != nil && two != nil ? nil : one ?? two
         }
         let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-        func month(_ s: Substring) -> Int? { months.firstIndex(of: String(s.lowercased().prefix(3))).map { $0 + 1 } }
-        if let m = text.firstMatch(of: #/(\d{1,2})(?:st|nd|rd|th)?[\s.\-/]+([A-Za-z]{3,9})[\s.,\-/]+(\d{4}|\d{2})(?!\d)/#), let mm = month(m.2) { return check(Int(m.3)!, mm, Int(m.1)!) }
+        let meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+        func month(_ s: Substring) -> Int? { let m = String(s.lowercased().prefix(3)); return (months.firstIndex(of: m) ?? meses.firstIndex(of: m) ?? (m == "set" ? 8 : nil)).map { $0 + 1 } }
+        if let m = text.firstMatch(of: #/(\d{1,2})(?:st|nd|rd|th)?[\s.\-/]+(?:de\s+)?([A-Za-z]{3,10})[\s.,\-/]+(?:del?\s+)?(\d{4}|\d{2})(?!\d)/#), let mm = month(m.2) { return check(Int(m.3)!, mm, Int(m.1)!) }
         if let m = text.firstMatch(of: #/([A-Za-z]{3,9})[\s.\-/]+(\d{1,2})(?:st|nd|rd|th)?[\s.,\-/]+(\d{4}|\d{2})(?!\d)/#), let mm = month(m.1) { return check(Int(m.3)!, mm, Int(m.2)!) }
         return nil
     }
@@ -192,8 +202,8 @@ public struct BagText: Sendable, Equatable {
     private static func words(_ s: String) -> [String] { plain(s).split { !$0.isLetter && !$0.isNumber }.map(String.init) }
     private static func parts(_ s: String) -> [String] { s.split { ",;|•·/+&".contains($0) }.map { $0.trimmingCharacters(in: edges) }.filter { !$0.isEmpty } }
 
-    private static let roasterWords: Set = ["roasters", "roaster", "roastery", "roasting", "rosteri", "rosterei", "torrefaction", "tostadores", "tostaduria"]
-    private static let processes: Set = ["washed", "natural", "honey", "anaerobic", "carbonic", "maceration", "fermentation", "fermented", "hulled", "pulped", "thermal", "lavado", "decaf", "decaffeinated"]
+    private static let roasterWords: Set = ["roasters", "roaster", "roastery", "roasting", "rosteri", "rosterei", "torrefaction", "tostadores", "tostaduria", "tostadora", "tostadoria"]
+    private static let processes: Set = ["washed", "natural", "honey", "anaerobic", "carbonic", "maceration", "fermentation", "fermented", "hulled", "pulped", "thermal", "lavado", "lavada", "semilavado", "anaerobico", "anaerobica", "anaerobio", "carbonica", "maceracion", "fermentacion", "fermentado", "fermentada", "despulpado", "enmielado", "termico", "decaf", "decaffeinated", "descafeinado"]
     private static let varieties = ["caturra", "catuai", "bourbon", "typica", "gesha", "geisha", "pacamara", "maragogype", "maragogipe", "castillo", "sidra", "wush wush", "heirloom", "landrace", "74110", "74112", "74158", "74165", "kurume", "dega", "sl28", "sl34", "sl-28", "sl-34", "ruiru", "batian", "catimor", "sarchimor", "mundo novo", "pacas", "villa sarchi", "villalobos", "java", "laurina", "chiroso", "pink bourbon", "papayo", "mokka", "tabi", "sudan rume", "parainema", "marsellesa", "obata", "icatu", "acaia", "arara", "jember", "s795", "jackson", "mibirizi", "ombligon", "aji"]
-    private static let countries: Set = ["ethiopia", "kenya", "rwanda", "burundi", "uganda", "tanzania", "congo", "dr congo", "malawi", "zambia", "zimbabwe", "cameroon", "yemen", "colombia", "brazil", "brasil", "peru", "ecuador", "bolivia", "venezuela", "guatemala", "honduras", "el salvador", "nicaragua", "costa rica", "panama", "mexico", "jamaica", "dominican republic", "haiti", "cuba", "puerto rico", "indonesia", "papua new guinea", "timor-leste", "east timor", "vietnam", "thailand", "laos", "myanmar", "china", "india", "philippines", "taiwan", "nepal", "hawaii", "australia"]
+    private static let countries: Set = ["etiopia", "kenia", "ruanda", "camerun", "republica dominicana", "tailandia", "papua nueva guinea", "filipinas", "republica democratica del congo", "ethiopia", "kenya", "rwanda", "burundi", "uganda", "tanzania", "congo", "dr congo", "malawi", "zambia", "zimbabwe", "cameroon", "yemen", "colombia", "brazil", "brasil", "peru", "ecuador", "bolivia", "venezuela", "guatemala", "honduras", "el salvador", "nicaragua", "costa rica", "panama", "mexico", "jamaica", "dominican republic", "haiti", "cuba", "puerto rico", "indonesia", "papua new guinea", "timor-leste", "east timor", "vietnam", "thailand", "laos", "myanmar", "china", "india", "philippines", "taiwan", "nepal", "hawaii", "australia"]
 }

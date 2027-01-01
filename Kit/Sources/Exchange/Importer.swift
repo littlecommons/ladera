@@ -607,7 +607,7 @@ private struct Reader {
         }
         // What a variation changes in its recipe is worth more than what changed in the file.
         let isVariation = item is Variation
-        func bare(_ item: any Item) -> JSONValue? { var v = try? Parcel.json(item); v?["updated"] = nil; v?["created"] = nil; return v }
+        func bare(_ item: any Item) -> JSONValue? { Parcel.bare(item) }
         // A link to something that is gone lost its id when the file was read. That alone is no difference.
         let theirs = bare(entry.item ?? item)
         func isSame(_ other: any Item) -> Bool {
@@ -620,11 +620,13 @@ private struct Reader {
         // A starting recipe nobody has touched is the app's, not the person's. Theirs takes its place and keeps its name,
         // so there aren't two of it and their brews still lead to it. The other way round, theirs stays.
         if entry.kind == .recipe {
-            let start = Seeds.recipes.first { $0.id == item.id }
-            if let start, bare(mine) == bare(start) {
+            let starts = Seeds.everywhere.filter { $0.id == item.id }, isMineUntouched = (mine as? Recipe).map(Parcel.isUntouched) ?? false
+            // The same starting recipe in another language is nothing new.
+            if isMineUntouched, starts.contains(where: isSame) { entry.status = .identical; entry.choice = .skip; return }
+            if isMineUntouched {
                 entry.choice = .replace
                 entry.issues.append(Issue(.warning, "", tr("takes the place of the starting recipe “\(mine.title)”, which you haven't changed")))
-            } else if let start, isSame(start) {
+            } else if starts.contains(where: isSame) {
                 entry.choice = .skip
                 entry.issues.append(Issue(.warning, "", tr("is one of the app's starting recipes. you have your own version of it, and it stays as it is")))
             }
@@ -639,7 +641,7 @@ private struct Reader {
     private static func differences(_ a: JSONValue?, _ b: JSONValue?) -> [Comparison.Row] {
         guard case .object(let a)? = a, case .object(let b)? = b else { return [] }
         func say(_ v: JSONValue?) -> String? {
-            switch v { case nil, .null?: nil; case .bool(let b)?: b ? tr("yes") : tr("no"); case .number(let n)?: Checker.tidy(n); case .string(let s)?: s; case .array(let l)?: "\(l.count)"; case .object(let o)?: o["name"]?.text ?? tr("as it is") }
+            switch v { case nil, .null?: nil; case .bool(let b)?: b ? tr("yes") : tr("no"); case .number(let n)?: Words.number(n, 3); case .string(let s)?: s; case .array(let l)?: "\(l.count)"; case .object(let o)?: o["name"]?.text ?? tr("as it is") }
         }
         return Set(a.keys).union(b.keys).sorted().filter { a[$0] != b[$0] }.map { key in
             var values = [say(a[key]), say(b[key])]
