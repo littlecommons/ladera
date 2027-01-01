@@ -4,6 +4,8 @@ A free iPhone and iPad app for brewing coffee with a scale. It guides a pour-ove
 
 No accounts, no ads, no tracking, no third-party code. It works offline and everything stays on your phone.
 
+It speaks English and Spanish, and follows the language of your phone.
+
 ## What it does
 
 - **Brewing.** The whole screen is the water. It climbs to the line where you stop, and the stream is as wide as you pour, between two posts that show what's right. Large numbers, sounds and taps, so you can follow it from an arm away. The steps go on by themselves, at their weight, their time, a pressure or the first drops, whichever comes first, and you can always go on early or back. You start and end with one big button, or let the app do that too.

@@ -482,8 +482,8 @@ private struct LiveScreen: View {
         Button(action: action) { face(name, symbol, isOn: isOn) }.buttonStyle(.plain).accessibilityLabel(name)
     }
     private func face(_ name: String, _ symbol: String, isOn: Bool = false) -> some View {
-        VStack(spacing: 3) { Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).frame(height: 22); Text(name).font(.system(size: 12, weight: .medium)) }
-            .frame(maxWidth: .infinity, minHeight: 54)
+        VStack(spacing: 3) { Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).frame(height: 22); Text(name).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6) }
+            .padding(.horizontal, 3).frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(isOn ? Theme.onWater : Theme.ink)
             .background(isOn ? Theme.ink : session.plan.method.weighsBeverage ? Theme.soft : Theme.field, in: .rect(cornerRadius: 16))
             .contentShape(.rect)
@@ -512,7 +512,7 @@ private struct NextPanel: View {
                 Text(g.next.map { tr("then \(LiveWords.short($0.step, on: g.drain) ?? tr("the next step"))") } ?? tr("the last step")).font(.number(isWide ? 20 : 26))
                 if let when = LiveWords.when(g, measures: session.hasScale) { Text(when).font(.system(size: isWide ? 13 : 16, weight: .medium)).monospacedDigit().lineLimit(isWide ? 1 : 2) }
             }
-            .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, g.canGoBack ? 2 : 18)
+            .lineLimit(1).minimumScaleFactor(isWide ? 0.5 : 0.6).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, g.canGoBack ? 2 : 18)
             if g.next != nil { arrow("forward.end.fill", tr("go on now")) { session.next() } }
         }
         .frame(height: height)
@@ -523,7 +523,7 @@ private struct NextPanel: View {
         .foregroundStyle(.ink).clipShape(.rect(cornerRadius: isWide ? 18 : 24))
     }
     private func arrow(_ symbol: String, _ words: String, act: @escaping () -> Void) -> some View {
-        Button(action: act) { Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).frame(width: 58).frame(maxHeight: .infinity).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(words)
+        Button(action: act) { Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).frame(width: isWide ? 46 : 58).frame(maxHeight: .infinity).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(words)
     }
 }
 

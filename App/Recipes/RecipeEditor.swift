@@ -159,7 +159,7 @@ struct RecipeEditor: View {
                     Button(tr("wait")) { step = Step(.wait, duration: 10) }
                     Button(tr("swirl or stir")) { var s = Step(.handsOn, duration: 5); s.action = .swirl; s.strength = .gentle; step = s }
                     ForEach(hands.filter { $0.movesValve || $0 == .press }, id: \.self) { a in Button(a.words(on: drain)) { var s = Step(.handsOn, duration: a == .press ? 30 : 3); s.action = a; step = s } }
-                    Button(tr("let it drain")) { step = Step(.drawdown) }
+                    Button(tr("let it drain", "kind")) { step = Step(.drawdown) }
                 }
             }
             .frame(minHeight: 44)
@@ -273,7 +273,7 @@ struct StepEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    ChipChoice(tr("what happens"), selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, tr("stage"))] : []) + [(.pour, tr("pour")), (.wait, tr("wait")), (.handsOn, hands.contains { $0.movesValve || $0 == .press } ? tr("something by hand") : tr("swirl or stir")), (.drawdown, tr("let it drain"))])
+                    ChipChoice(tr("what happens"), selection: $step.kind.animation(.snappy), options: (method.weighsBeverage ? [(.stage, tr("stage"))] : []) + [(.pour, tr("pour", "kind")), (.wait, tr("wait", "kind")), (.handsOn, hands.contains { $0.movesValve || $0 == .press } ? tr("something by hand") : tr("swirl or stir")), (.drawdown, tr("let it drain", "kind"))])
                     if step.kind == .stage { EndingsEditor(step: $step, before: before, isLast: isLast) } else if step.kind == .wait { WaitEditor(step: $step, isBeforePour: isBeforePour) } else if step.kind != .drawdown { dials }
                     if step.kind == .handsOn { what }
                     if step.kind == .stage { CurveEditor(title: tr("pressure"), unit: "bar", curve: $step.pressure); CurveEditor(title: tr("flow in the cup"), unit: "g/s", curve: $step.flowCurve) }

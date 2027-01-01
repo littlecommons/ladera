@@ -192,6 +192,7 @@ nonisolated enum Rehearsals {
             case "assistants": navigator.open(SettingsScreen.Place.assistants)
             case "files": navigator.open(SettingsScreen.Place.files)
             case "help": navigator.open(SettingsScreen.Place.help)
+            case "privacy": navigator.open(SettingsScreen.Place.privacy)
             default: break
             }
         }

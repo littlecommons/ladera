@@ -135,7 +135,7 @@
 "let it drain" = "deja que baje";
 "slower" = "más despacio";
 "faster" = "más rápido";
-"the scale is gone" = "se perdió la báscula";
+"the scale is gone" = "báscula perdida";
 "the pressure sensor is gone" = "se perdió el sensor de presión";
 "tap start" = "toca empezar";
 "is it over?" = "¿ya terminó?";
@@ -145,16 +145,16 @@
 /* LiveView.swift */
 "put %@ grams of ice in. %@" = "pon %@ gramos de hielo. %@";
 "%@ grams are on the scale" = "hay %@ gramos en la báscula";
-"no weight yet" = "todavía sin peso";
+"no weight yet" = "aún sin peso";
 "no scale" = "sin báscula";
 "over at %@?" = "¿terminó en %@?";
-"put it back" = "ponla de nuevo";
+"put it back" = "devuélvela";
 "by the clock" = "con el reloj";
 "%@ to go" = "faltan %@";
 "%@ is there" = "ya hay %@";
 "put the kettle down" = "baja la tetera";
 "tare with the\nempty server" = "tara con la\njarra vacía";
-"now put the ice\nin the server" = "ahora pon el\nhielo en la jarra";
+"now put the ice\nin the server" = "pon el hielo\nen la jarra";
 "water is\narriving" = "está\nllegando agua";
 "tap start\nand pour" = "toca empezar\ny vierte";
 "pour when\nyou're ready" = "vierte\ncuando quieras";
@@ -186,7 +186,7 @@
 "it's running into the cup" = "ya cae en la taza";
 "valve closed" = "válvula cerrada";
 "valve open" = "válvula abierta";
-"not on the cup yet" = "todavía no está sobre la taza";
+"not on the cup yet" = "aún no en la taza";
 "on the cup" = "sobre la taza";
 "close the valve" = "cierra la válvula";
 "open the valve" = "abre la válvula";
@@ -392,7 +392,7 @@
 "measured with %@. touch the one that belongs to this brew" = "medido con %@. toca el que corresponde a esta preparación";
 "%@ % at %@" = "%@ % a las %@";
 "measured with" = "medido con";
-"not said" = "no se dijo";
+"not said" = "sin indicar";
 "extraction yield %@ %, calculated" = "extracción %@ %, calculada";
 "with the weight of the coffee in the cup, the app can work out the extraction too." = "con el peso del café en la taza, la app también puede calcular la extracción.";
 "weigh it in the server or cup" = "pesarlo en la jarra o la taza";
@@ -454,7 +454,7 @@
 "dose" = "dosis";
 "it was on ice" = "fue con hielo";
 "i added water after" = "agregué agua después";
-"roasted %@" = "tostado %@";
+"roasted %@" = "tueste: %@";
 "bag" = "bolsa";
 "the bag%@" = "la bolsa%@";
 ", frozen" = ", congelada";
@@ -468,7 +468,7 @@
 "keep the change as a variation" = "guardar el cambio como variación";
 "make a new version" = "hacer una versión nueva";
 "make a recipe from this brew" = "hacer una receta de esta preparación";
-"compare with %@" = "comparar con %@";
+"compare with %@" = "comparar con la anterior, %@";
 "share or ask an assistant" = "compartir o preguntar a un asistente";
 "this brew used %@. a variation keeps the recipe and only this change. a new version replaces the recipe." = "esta preparación usó %@. una variación conserva la receta y guarda solo este cambio. una versión nueva reemplaza la receta.";
 "this brew as a recipe" = "esta preparación como receta";
@@ -480,7 +480,7 @@
 "the flow ended" = "el flujo terminó";
 "where you say it began" = "donde dices que empezó";
 "where you say it was over" = "donde dices que terminó";
-"what happened" = "qué pasó";
+"what happened" = "lo que pasó";
 "changes the words" = "cambia las palabras";
 "only the main moments" = "solo los momentos principales";
 "show all %@ moments" = "mostrar los %@ momentos";
@@ -499,7 +499,7 @@
 "a moment you marked" = "un momento que marcaste";
 "the app closed and this brew was recovered" = "la app se cerró y esta preparación se recuperó";
 "what was used" = "qué se usó";
-"edit brew" = "editar preparación";
+"edit brew" = "editar";
 "leave without saving?" = "¿salir sin guardar?";
 "don't save" = "no guardar";
 "keep editing" = "seguir editando";
@@ -544,7 +544,7 @@
 "another recipe" = "otra receta";
 "lately" = "hace poco";
 "a brew was interrupted" = "se interrumpió una preparación";
-"%@, %@. everything up to %@ was kept." = "%@, %@. se guardó todo hasta %@.";
+"%@, %@. everything up to %@ was kept." = "%@ (%@). se guardó todo hasta %@.";
 "save it" = "guardarla";
 "throw it away" = "descartarla";
 "your coffees" = "tus cafés";
@@ -620,7 +620,7 @@
 "the container was removed" = "se quitó el recipiente";
 "corrected to %@" = "corregido a %@";
 "this bag is gone" = "esta bolsa ya no está";
-"brew this" = "preparar este";
+"brew this" = "preparar esta";
 "take it out" = "sacarlo";
 "freeze it" = "congelarlo";
 "it's out of the freezer" = "salió del congelador";
@@ -655,7 +655,7 @@
 "tubes" = "tubos";
 "jars" = "frascos";
 "smaller bags" = "bolsas más pequeñas";
-"done (date)" = "cuándo";
+"done (date)" = "hecho";
 "divide the bag" = "dividir la bolsa";
 "that's %@, and there are %@ loose in the bag" = "eso son %@, y hay %@ sueltos en la bolsa";
 "%@ stay loose in the bag" = "%@ se quedan sueltos en la bolsa";
@@ -701,7 +701,7 @@
 "add a picture" = "agregar una foto";
 "link" = "enlace";
 "tags" = "etiquetas";
-"about it" = "sobre él";
+"about it" = "detalles";
 "altitude" = "altitud";
 "roast, as the bag says" = "tueste, como dice la bolsa";
 "meant for" = "pensado para";
@@ -793,7 +793,7 @@
 "your version" = "tu versión";
 "change the coffee so it lies as deep" = "cambiar el café para que quede igual de profundo";
 "it's kept as a variation under “%@”, and you can change anything in it. the recipe stays as it is." = "se guarda como variación en “%@” y puedes cambiarle lo que quieras. la receta queda como está.";
-"fit it to a machine" = "ajustarla a una máquina";
+"fit it to a machine" = "para otra máquina";
 "with another basket" = "con otra canasta";
 "for the %@" = "para %@";
 "“%@” is kept under “%@”" = "“%@” quedó guardada en “%@”";
@@ -851,7 +851,7 @@
 "flow in the cup" = "flujo en la taza";
 "remove this step" = "quitar este paso";
 "step" = "paso";
-"pour to a total of" = "verter hasta un total de";
+"pour to a total of" = "verter hasta";
 "lasts" = "dura";
 "which adds" = "que agrega";
 "flow" = "flujo";
@@ -1066,7 +1066,7 @@
 "improve a recipe" = "mejorar una receta";
 "copy this from a brew or recipe instead, so your data goes along." = "mejor copia esto desde una preparación o una receta, para que tus datos vayan también.";
 "change a recipe a little" = "cambiar un poco una receta";
-"for one coffee or one day, without another recipe. say which recipe it is." = "para un café o un día, sin hacer otra receta. di cuál receta es.";
+"for one coffee or one day, without another recipe. say which recipe it is." = "para un café o un día, sin hacer otra receta. di qué receta es.";
 "anything else" = "cualquier otra cosa";
 "all the rules of the file format." = "todas las reglas del formato de archivo.";
 "works with any assistant you already use. copy the instructions, paste them there, then copy its answer and import it. this way the app itself sends nothing. the names of your equipment are in the instructions." = "funciona con cualquier asistente que ya uses. copia las instrucciones, pégalas ahí, luego copia su respuesta e impórtala. así la app no envía nada. los nombres de tu equipo van en las instrucciones.";
@@ -1111,9 +1111,9 @@
 "ask us" = "pregúntanos";
 "your coffee stays on your phone." = "tu café se queda en tu teléfono.";
 "there's no account, no ads and no tracking. %@ if you turn on asking an assistant with your own key, what you choose goes to that provider when you press send, and nowhere else. it's off until you turn it on, and it asks you before the first question to each provider." = "no hay cuenta, ni anuncios, ni rastreo. %@ si activas las preguntas a un asistente con tu propia clave, lo que elijas va a ese proveedor cuando tocas enviar, y a ningún otro lugar. está apagado hasta que lo actives.";
-"the app sends us something only when you share a recipe with a link." = "la app solo nos envía algo cuando compartes una receta con un enlace.";
+"the app sends us something only when you share a recipe or a brew with a link." = "la app solo nos envía algo cuando compartes una receta o una preparación con un enlace.";
 "the app never sends anything to us." = "la app nunca nos envía nada.";
-"before a recipe goes online you see everything that will be there: the recipe, the coffee, equipment and pictures you leave in, and a name if you type one. your brews, ratings, prices and dates never go. anyone with the link can see it, and there's no public list." = "antes de que una receta se publique ves todo lo que estará ahí: la receta, el café, el equipo y las fotos que dejes, y un nombre si escribes uno. tus preparaciones, calificaciones, precios y fechas nunca van. cualquiera que tenga el enlace puede verla, y no hay una lista pública.";
+"before something goes online you see everything that will be there: the recipe, the coffee, equipment and pictures you leave in, and a name if you type one. how a brew went and tasted goes only when you share that brew. prices, dates and everything else you keep never go. anyone with the link can see it, and there's no public list." = "antes de que algo se publique ves todo lo que estará ahí: la receta, el café, el equipo y las fotos que dejes, y un nombre si escribes uno. cómo salió y a qué supo una preparación solo va si compartes esa preparación. los precios, las fechas y todo lo demás que guardas nunca van. cualquiera que tenga el enlace puede verlo, y no hay una lista pública.";
 "it's kept on a server of ours at Cloudflare. so that only the real app can use it, Apple gives us a number for this installation of the app. it doesn't say who you are. you can delete what you shared in settings. a link that nobody opens for 12 months is deleted." = "se guarda en un servidor nuestro en Cloudflare. para que solo la app verdadera pueda usarlo, Apple nos da un número para esta instalación de la app. no dice quién eres. puedes borrar lo que compartiste en los ajustes. un enlace que nadie abre en 12 meses se borra.";
 "bluetooth is only used to find, read and control the scales and sensors you add. the camera is only used when you take a picture, and pictures lose their location when you add them." = "bluetooth solo se usa para encontrar, leer y controlar las básculas y los sensores que agregas. la cámara solo se usa cuando tomas una foto, y las fotos pierden su ubicación al agregarlas.";
 "while you brew, the recipe's name, the time and the weight are on your lock screen, where others can see them. you can turn that off in settings. widgets read a small copy of your next brew, your open coffees and your last brew. it stays on this phone too." = "mientras preparas, el nombre de la receta, el tiempo y el peso están en tu pantalla bloqueada, donde otras personas pueden verlos. puedes apagarlo en los ajustes. los widgets leen una copia pequeña de tu próxima preparación, tus cafés abiertos y tu última preparación. esa copia también se queda en este teléfono.";
@@ -1410,7 +1410,7 @@
 "one row for each brew, as a .csv for a spreadsheet." = "una fila por preparación, en un .csv para una hoja de cálculo.";
 "a picture of the graph." = "una imagen de la gráfica.";
 "other ways" = "otras formas";
-"or send it as a file" = "o enviarla como archivo";
+"or send it as a file" = "o enviar como archivo";
 "send it as a file" = "enviarla como archivo";
 "graph readings" = "lecturas de la gráfica";
 "all of them" = "todas";
@@ -1777,7 +1777,7 @@
 "no open coffee" = "ningún café abierto";
 "add one, and what's left of it is here." = "agrega uno, y aquí verás lo que queda.";
 "%@ since the roast" = "%@ desde el tueste";
-"g left" = "g quedan";
+"g left" = "g restantes";
 "your last brew and how much you liked it. if you haven't said yet, it takes you there." = "tu última preparación y cuánto te gustó. si todavía no lo has dicho, te lleva ahí.";
 "no brew yet" = "todavía no hay preparaciones";
 "your last one shows up here, with how much you liked it." = "aquí aparece la última, con cuánto te gustó.";
@@ -2110,7 +2110,7 @@
 "brews keep their own copy" = "preparaciones conservan su propia copia";
 "newer version stays" = "versión más nueva se queda";
 "newer versions stay" = "versiones más nuevas se quedan";
-"its graph and notes go too" = "su gráfica y sus notas también se van";
+"its graph and notes go too" = "su gráfica y sus notas también se borran";
 "the %@ g it used stay as they are, because you weighed the coffee afterwards" = "los %@ g que usó quedan como están, porque pesaste el café después";
 "it used %@ g of %@" = "usó %@ g de %@";
 ". that bag stays finished" = ". esa bolsa sigue terminada";
@@ -2509,3 +2509,9 @@
 "Change one of my recipes a little, for one coffee or one day, without making another recipe of it. Answer with a file in the format below that holds a variation: name the recipe in “base” exactly as I call it, and write only what differs. If you can't tell which recipe I mean, ask me first." = "Cambia un poco una de mis recetas, para un café o un día, sin hacer de ella otra receta. Responde con un archivo en el formato de abajo que contenga una variación: nombra la receta en “base” exactamente como yo la llamo, y escribe solo lo que cambia. Si no sabes a qué receta me refiero, pregúntame primero.";
 "Turn what I send you about a coffee (text or a picture of the bag) into a file in the format below. Leave out everything the bag doesn't say." = "Convierte lo que te envíe sobre un café (texto o una foto de la bolsa) en un archivo en el formato de abajo. Deja fuera todo lo que la bolsa no diga.";
 "go on with the brew" = "seguir con la preparación";
+"espresso machine (title)" = "máquina";
+"espresso machines (choice)" = "máquinas de espresso";
+"pour (kind)" = "verter";
+"wait (kind)" = "esperar";
+"let it drain (kind)" = "dejar que baje";
+"let go (now)" = "suelta";

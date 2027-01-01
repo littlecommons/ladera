@@ -232,7 +232,7 @@ private struct PourPicture: View {
             Rectangle().fill(.ink).frame(width: place.W, height: 4 * u).position(x: place.W / 2, y: down)
             if let goal = g.next?.step.target { Text(tr("to \(Say.number(goal))")).font(.number(50 * u)).at(place.left, max(down + 42 * u, place.top + (place.isStacked ? 104 : 80) * u), u) }
             else if let next = g.next?.step, next.kind == .handsOn, let words = LiveWords.short(next, on: g.drain) { Text(tr("then\n\(words)")).font(.number(30 * u)).at(place.left, max(down + 50 * u, place.top + (place.isStacked ? 112 : 88) * u), u) }
-            Text(g.isDue ? g.step?.kind == .handsOn && g.step?.action?.movesValve != true ? tr("let go") : g.next?.step.kind == .pour ? tr("pour") : tr("now") : Say.clock(left.rounded(.up))).font(.number((g.isDue ? 112 : 150) * u)).at(place.left - 5 * u, place.number, u)
+            Text(g.isDue ? g.step?.kind == .handsOn && g.step?.action?.movesValve != true ? tr("let go", "now") : g.next?.step.kind == .pour ? tr("pour") : tr("now") : Say.clock(left.rounded(.up))).font(.number((g.isDue ? 112 : 150) * u)).at(place.left - 5 * u, place.number, u)
             if g.total != nil, g.scaleIsFresh { Text("\(Say.weight(max(now.grams, 0))) g").font(.number(40 * u)).foregroundStyle(place.isWide ? .ink : .onWater).at(place.isWide ? place.side : place.left, place.isWide ? place.number - 36 * u : place.floor + 36 * u, u) }
             if abs(down - place.top - 54 * u) > 24 * u || !place.isStacked { clock } else { Text(Say.clock(g.clock)).font(.number(30 * u)).at(place.left, place.top + 26 * u, u) }
             if let next = g.next?.step, next.kind == .pour, let words = LiveWords.waiting(g, before: next) {
@@ -264,7 +264,7 @@ private struct PourPicture: View {
             water.fill(.water)
             let room = place.floor - y, size = place.isWide ? min(150 * u, room * 1.05) : 150 * u
             Text(Say.clock(g.clock)).font(.number(size)).foregroundStyle(.onWater).at(place.left - 5 * u, place.isWide ? y + room / 2 : y + 92 * u, u)
-            if g.moment != .finished { Text(g.ended.map { tr("it looked over at \(Say.clock($0))") } ?? (g.drain == .onCup ? tr("take it off the cup when it's empty") : tr("lift the dripper when it's empty"))).font(.number(24 * u)).foregroundStyle(.onWater).at(place.isWide ? place.W * 0.48 : place.left, place.isWide ? y + room / 2 : min(y + 190 * u, place.H - place.bottom - 100), u) }
+            if g.moment != .finished { Text(g.ended.map { tr("it looked over at \(Say.clock($0))") } ?? (g.drain == .onCup ? tr("take it off the cup when it's empty") : tr("lift the dripper when it's empty"))).font(.number(24 * u)).foregroundStyle(.onWater).at(place.isWide ? place.W * 0.48 : place.left, place.isWide ? y + room / 2 : min(y + 190 * u, place.H - place.bottom - 100), u, to: place.W - place.left) }
         }
         .foregroundStyle(.ink)
     }
@@ -406,6 +406,10 @@ private struct Notch: Shape {
 extension View {
     /// Starts at x and is centered on y, whatever its width.
     func at(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat) -> some View { fixedSize().frame(width: 1, height: 1, alignment: .leading).position(x: x, y: y) }
+    /// The same for a sentence, which goes on in a second line instead of running off the screen.
+    func at(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat, to edge: CGFloat) -> some View {
+        fixedSize(horizontal: false, vertical: true).frame(width: max(edge - x, 60), alignment: .leading).frame(width: 1, height: 1, alignment: .leading).position(x: x, y: y)
+    }
 }
 
 // MARK: - Espresso

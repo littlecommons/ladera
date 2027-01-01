@@ -257,7 +257,7 @@ private struct MachineEditor: View {
     @Environment(Library.self) private var library
     private var can: Binding<Abilities> { Binding(get: { item.can }, set: { item.abilities = $0 }) }
     var body: some View {
-        EditSheet(title: tr("espresso machine"), item: item, name: $item.name, pictures: $item.pictures) { if await library.save(item, pictures: $0) { made(item.id) } } fields: {
+        EditSheet(title: tr("espresso machine", "title"), item: item, name: $item.name, pictures: $item.pictures) { if await library.save(item, pictures: $0) { made(item.id) } } fields: {
             VStack(alignment: .leading, spacing: 10) {
                 Block(tr("what you can set")) {
                     SwitchList {

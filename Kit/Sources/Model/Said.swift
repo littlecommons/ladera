@@ -31,7 +31,15 @@ public struct Said: ExpressibleByStringInterpolation, Sendable {
 public struct Tongue: Sendable {
     public let code: String, locale: Locale
     let table: [String: String]
-    public init(code: String, locale: Locale, table: [String: String] = [:]) { self.code = code; self.locale = locale; self.table = table }
+    public init(code: String, locale: Locale, table: [String: String] = [:]) { 
+        self.code = code; self.locale = locale
+        // "0.4 g" in the words themselves is written like every other number. A version such as 2.1.2 is none.
+        guard !code.hasPrefix("en"), let mark = locale.decimalSeparator, mark != "." else { self.table = table; return }
+        self.table = table.mapValues { words in
+            guard words.contains(where: \.isNumber) else { return words }
+            return words.replacing(/\d+(?:\.\d+)+/) { m in m.0.count { $0 == "." } == 1 ? m.0.replacing(".", with: mark) : m.0 }
+        }
+    }
 
     public static let english = Tongue(code: "en", locale: Locale(identifier: "en_US_POSIX"))
     /// What the app's own folder brings along.

@@ -170,9 +170,9 @@ private struct PrivacyScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(tr("your coffee stays on your phone.")).font(.serif(.title))
-                Text(tr("there's no account, no ads and no tracking. \(Links.isOn ? tr("the app sends us something only when you share a recipe with a link.") : tr("the app never sends anything to us.")) if you turn on asking an assistant with your own key, what you choose goes to that provider when you press send, and nowhere else. it's off until you turn it on, and it asks you before the first question to each provider."))
+                Text(tr("there's no account, no ads and no tracking. \(Links.isOn ? tr("the app sends us something only when you share a recipe or a brew with a link.") : tr("the app never sends anything to us.")) if you turn on asking an assistant with your own key, what you choose goes to that provider when you press send, and nowhere else. it's off until you turn it on, and it asks you before the first question to each provider."))
                 if Links.isOn {
-                    Text(tr("before a recipe goes online you see everything that will be there: the recipe, the coffee, equipment and pictures you leave in, and a name if you type one. your brews, ratings, prices and dates never go. anyone with the link can see it, and there's no public list."))
+                    Text(tr("before something goes online you see everything that will be there: the recipe, the coffee, equipment and pictures you leave in, and a name if you type one. how a brew went and tasted goes only when you share that brew. prices, dates and everything else you keep never go. anyone with the link can see it, and there's no public list."))
                     Text(tr("it's kept on a server of ours at Cloudflare. so that only the real app can use it, Apple gives us a number for this installation of the app. it doesn't say who you are. you can delete what you shared in settings. a link that nobody opens for 12 months is deleted."))
                 }
                 Text(tr("bluetooth is only used to find, read and control the scales and sensors you add. the camera is only used when you take a picture, and pictures lose their location when you add them."))

@@ -19,6 +19,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
   - `Assistant`: builds requests to an AI service and reads the answers. It never uses the network itself; `App/Share/Ask.swift` does that and keeps the key in the Keychain.
 - `App/`: the screens. `Brew/LiveView.swift` is the brew screen. `Share/Links.swift` has the switch for links, the one place that sends, and Apple's proof; `MakeLink.swift`, `OpenLink.swift` and `SharedRecipeView.swift` are their pages. `Things/Radio.swift` is Bluetooth. `Shared/Blocks.swift` is the look of the pages where things are filled in. `Shared/Drawing.swift` is the style of the equipment drawings (line, colors, sizes), `Shared/Drawings.swift` the outlines and which thing gets which.
 - `Widgets/`: the widgets and the live activity, a second target. `Both/` is compiled into the app and the widgets: colors, fonts, the live activity's data and its button. `App/Brew/LockScreen.swift` feeds it, `App/Shared/Glancing.swift` writes the copy and follows the taps.
+- `Both/es.lproj/Localizable.strings`: every Spanish text, for the app, the widgets and Kit. `Kit/Sources/Model/Said.swift` looks them up. `App/en.lproj` and `App/es.lproj` hold only the questions iOS asks.
 - `docs/file-format.md` and `docs/file-format.schema.json` are written by the code. Don't edit them by hand.
 - `docs/future-server.md`: where a server or MCP tool would connect. Nothing of it is built.
 - `docs/first-brews.md`: what to try with a real scale, sensor and phone.
@@ -28,6 +29,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 
 - `tools/test.sh`: every Kit test.
 - `cd Kit && UPDATE_DOCS=1 swift test --filter Documents`: writes the file format documents again.
+- `python3 tools/words.py`: says which texts have no Spanish, which Spanish is no longer used and where the gaps don't match. Run it after changing any text.
 - `tools/build.sh`: builds for the simulator. `tools/build.sh device release` makes the version to install on a phone.
 - `tools/store.sh`: makes the signed file for TestFlight and the App Store in `build/store`, with the id and version from `Store.xcconfig`. It uploads nothing. `tools/store.sh simulator` makes the same version for a simulator.
 - `tools/shoot.sh <simulator> <folder> "name|arguments" ...`: takes pictures of the app in a chosen state. The arguments are in `App/Shared/Rehearsals.swift`; they work in debug builds only and use their own storage.
@@ -36,6 +38,7 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 ## rules
 
 - All words in the app are lowercase, except names that others write differently (V60, BOOKOO) and units.
+- Every text someone can see or hear goes through `tr("…")` and gets its Spanish in the same change. Names of things people wrote, and fields and choices of the file format, never do.
 - Flow always shows one decimal. Stored readings keep every digit.
 - Never show an old reading as if it were new, and never fill in a missing one.
 - For pour-over, the scale sees water going in. It can't see coffee leaving the bed, so nothing may claim it does. For espresso, flow in the cup is not flow into the puck.
@@ -145,6 +148,12 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - A grind setting on another grinder says whose it is ("21 clicks on the Test Mill"), because the number means nothing there.
 - The app looks for a newer version only when someone touches the button. It becomes the next version of the kept recipe.
 - In debug builds links are on and go to `http://localhost:4400` (`npm run try` in `ladera-links`), or to `-server`. `-no-links` shows the app as a release has it. The stand-in for Apple isn't in a release build, and no exception for http was needed.
+- ladera speaks English and Spanish (31 December 2026). It follows the phone, or what is chosen for ladera in the Settings app; there is no switch of its own. Spanish is Latin American, with "tú", and uses the same words as the website.
+- In `tr`, the key is the English text with `%@` for each gap. A second word keeps two meanings of one English word apart: `tr("brew", "verb")`. `tr(choice:)` is for the choices of the file format, which are stored in English.
+- Files are the same in every language, byte for byte, and so is the library. A grinder setting that is only a number is stored with a point and shown with the phone's own mark. Tables (CSV) always have points.
+- A starting recipe nobody has touched changes its language with the app. One that somebody changed stays as it is. Equipment from the list and classic recipes keep the language they were added in, because from then on they are the person's own.
+- The guide for assistants keeps its rules and field names in English and asks for the answer in the person's language.
+- The app's own words are shown for a server's error, never the server's. The changes of a shared brew are text, so they stay in the language of whoever shared it.
 - Before the switch is turned on: Associated Domains (`applinks:littlecommons.org`) and App Attest (production) for `com.may.ladera` with their entitlements, the privacy answers and manifest, the privacy page, the running server, and a try on a real phone. Each needs the owner's yes.
 
 ## features asked for, and their state
@@ -293,6 +302,7 @@ Every item of the original request. "Done" means built and seen working in the s
 | Feature | State |
 | --- | --- |
 | Light, dark, large text, iPad, both ways up | Done |
+| Spanish: screens, widgets, lock screen, voice, questions from iOS, exported text, starting recipes | Done, tested. A Spanish speaker has not read it through yet, the voice is unheard, and real Spanish bags are untried |
 | Simulated brews and replays, marked everywhere | Done |
 | Flow with one decimal | Done |
 | Working offline | Built without any network use outside the assistant and links, which are switched off. Not tried in airplane mode |
@@ -335,6 +345,8 @@ Drawings and photos were looked at in light and dark, sideways, with very large 
 Recipes made for a machine were tried on 30 December: the Flair recipe made by hand in an empty app, the page before a brew on the Flair and on a Bambino Plus, fitting and saving, and the brew screen both ways up. The new pages were looked at in light and dark, with very large text and on an iPad.
 
 Looked at in the simulator on iOS 27.2: whole simulated brews from start to saved result (pour-over at three times the speed, espresso at normal speed), saving an interrupted brew, deleting with undo, light and dark, very large text, iPhone 18 Pro both ways up, iPhone 18 Pro Max, iPhone Duo closed and open, iPad Pro 13-inch both ways up. VoiceOver labels were read on the live screen, today, brews and one brew.
+
+For Spanish every main page and its subpages were looked at on an iPhone 17 and an iPad Pro 13-inch, most also in dark and with very large text, the brew screen sideways too, and the lock screen, the island and the widgets on the iPhone. The same library was then opened in English.
 
 Not tested:
 
