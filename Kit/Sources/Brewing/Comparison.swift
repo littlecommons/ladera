@@ -40,7 +40,7 @@ public enum Comparison {
             row(tr("pour flow")) { b in let f = b.recipe?.steps.compactMap(\.flow?.target) ?? []; return f.isEmpty ? nil : f.map { $0.formatted(.number.precision(.fractionLength(1)).locale(Tongue.now.locale)) }.joined(separator: ", ") + " g/s" },
             row(tr("pour temperature")) { b in let own = b.recipe?.steps.filter { $0.kind == .pour } ?? []; return own.contains { $0.temperature != nil } ? own.map { n($0.temperature ?? b.recipe?.temperature, "") ?? "?" }.joined(separator: ", ") + " °C" : nil },
             row(tr("pour height")) { b in let h = b.recipe?.steps.compactMap(\.height) ?? []; return h.isEmpty ? nil : h.map { "\(n($0.low, "")!)–\(n($0.high, "")!)" }.joined(separator: ", ") + " cm" },
-        ].filter { $0.values.contains { $0 != nil } }
+        ].filter { r in r.values.contains { $0 != nil } && !(r.name == tr("days in the freezer") && r.values.allSatisfy { $0 == nil || $0 == "0" }) }
     }
 
     /// Pour by pour, or stage by stage, as they really went.

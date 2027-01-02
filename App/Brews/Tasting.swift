@@ -201,40 +201,72 @@ struct SourceMenu: View {
     }
 }
 
-/// What to do with a brew that is over. The first thing anyone wants is to change one thing and make it again.
+/// What to do with a brew that is over: make it again, keep something of it as a recipe, or hold it beside another one.
 struct NextSteps: View {
     let brew: Brew
+    /// Brewing again is the one large button, once there is nothing else to do first.
+    var isMain = false
+    /// On a page that has no button for it at the top.
+    var shares = false
     var compare: ((UUID) -> Void)?
     var start: (BrewPlan) -> Void
     @Environment(Library.self) private var library
     @State private var version: Recipe?
     @State private var variation: Variation?
     @State private var isSharing = false
+    @State private var isKeeping = false
+    @State private var chosen: KeepSheet.Way?
     /// This brew as a recipe of its own, when enough of it was measured.
     @State private var again: Recipe?
     @State private var copying: Recipe?
     var body: some View {
+        let ways = ways, newer = library.newer(than: brew)
         VStack(alignment: .leading, spacing: 12) {
+            if isMain { Button(newer.map { tr("brew version \($0.version)") } ?? tr("brew it again")) { newer == nil ? repeated() : next() }.buttonStyle(BigButton()) }
             FlowRow(spacing: 10) {
-                if let r = library.newer(than: brew) { Button(tr("brew version \(r.version)"), systemImage: "drop.fill") { start(library.next(after: brew)) } }
-                Button(tr("brew it again"), systemImage: "drop.fill") { start(BrewPlan(again: library.brew(brew.id) ?? brew, in: library)) }
-                if let v = keepable { Button(tr("keep the change as a variation"), systemImage: "arrow.triangle.branch") { variation = v } }
-                if brew.recipe != nil { Button(tr("make a new version"), systemImage: "square.and.pencil") { version = library.next(from: brew) } }
-                if let again { Button(tr("make a recipe from this brew"), systemImage: "waveform.path") { copying = again } }
+                if !isMain, let newer { Button(tr("brew version \(newer.version)"), systemImage: "drop.fill", action: next) }
+                if !isMain || newer != nil { Button(tr("brew it again"), systemImage: "drop.fill", action: repeated) }
+                if !ways.isEmpty { Button(tr("keep as a recipe"), systemImage: "book.closed") { isKeeping = true } }
                 if let compare, let other = library.before(brew) { Button(tr("compare with \(Say.day(other.started))"), systemImage: "square.on.square") { compare(other.id) } }
-                Button(tr("share or ask an assistant"), systemImage: "sparkles") { isSharing = true }
+                if shares { Button(tr("share or ask an assistant"), systemImage: "square.and.arrow.up") { isSharing = true } }
             }
             .buttonStyle(ChipButton(rest: Theme.block))
-            if let words = changed { Text(tr("this brew used \(words). a variation keeps the recipe and only this change. a new version replaces the recipe.")).font(.footnote).foregroundStyle(.quiet) }
         }
+        .sheet(isPresented: $isKeeping, onDismiss: keep) { KeepSheet(ways: ways, changed: changed) { chosen = $0; isKeeping = false } }
         .sheet(item: $version) { RecipeEditor(recipe: $0, isNew: true) }
         .sheet(item: $copying) { RecipeEditor(recipe: $0, isNew: true, title: tr("this brew as a recipe")) }
         .task(id: library.brew(brew.id)?.updated) {
             let b = library.brew(brew.id) ?? brew, r = await library.recording(b.id)
             again = await Task.detached { b.canBeShown ? HowItWent(b, r ?? Recording()).recipe(of: b) : nil }.value
+            #if DEBUG
+            if Rehearsals.has("-keep") { isKeeping = true }
+            #endif
         }
         .sheet(item: $variation) { v in if let base = library.recipe(v.base.id) { VariationEditor(variation: v, base: base, isNew: true) } }
         .sheet(isPresented: $isSharing) { ShareSheet(items: [library.brew(brew.id) ?? brew]) }
+    }
+    private func repeated() { var p = BrewPlan(again: library.brew(brew.id) ?? brew, in: library); p.again = brew.id; start(p) }
+    private func next() { var p = library.next(after: brew); p.again = brew.id; start(p) }
+
+    /// What can be kept, the one that fits best first.
+    private var ways: [KeepSheet.Way] {
+        var all: [KeepSheet.Way] = []
+        if let r = brew.recipe, library.recipe(r.id) == nil { all.append(.back(r.name)) }
+        if let v = keepable { all.append(.variation(v.base.name)) }
+        // With a change a new version is the other way to keep it. Without one the brew itself is what's new.
+        let version = brew.recipe.map { KeepSheet.Way.version($0.name) }, own: KeepSheet.Way? = again == nil ? nil : .own
+        all += (keepable != nil ? [version, own] : [own, version]).compactMap { $0 }
+        return all
+    }
+    private func keep() {
+        let way = chosen; chosen = nil
+        switch way {
+        case .back: if var r = brew.recipe { r.archived = nil; let r = r; Task { await library.save(r, saying: tr("the recipe is back in your list")) } }
+        case .variation: variation = keepable
+        case .version: version = library.next(from: library.brew(brew.id) ?? brew)
+        case .own: copying = again
+        case nil: break
+        }
     }
     /// Only when something differs that isn't kept already.
     private var keepable: Variation? {
@@ -242,11 +274,61 @@ struct NextSteps: View {
         let whole = base.with(v)
         return library.parcel.variations(of: base.id).contains { $0.coffee?.id == v.coffee?.id && base.with($0).changes(to: whole).isEmpty } ? nil : v
     }
-    /// Explains the two ways to keep a change, so only when there is one to keep. A variation that was followed is kept already.
+    /// What this brew did differently, when that isn't kept yet.
     private var changed: String? {
         guard keepable != nil, let r = brew.recipe else { return nil }
         let rows = Comparison.changes(from: library.recipe(r.id) ?? r, to: r.nextVersion(using: brew)).filter { $0.name != tr("ratio") }
-        return rows.isEmpty ? nil : rows.map { tr("\($0.name) \($0.values[1] ?? tr("not set")) instead of \($0.values[0] ?? tr("nothing"))") }.joined(separator: ", ")
+        return rows.isEmpty ? nil : rows.map { $0.values[0] == nil ? "\($0.name) \($0.values[1] ?? "")" : tr("\($0.name) \($0.values[1] ?? tr("not set")) instead of \($0.values[0] ?? "")") }.joined(separator: ", ")
+    }
+}
+
+/// The ways to keep something of a brew as a recipe, each with what it does.
+struct KeepSheet: View {
+    enum Way: Hashable { case back(String), variation(String), version(String), own }
+    let ways: [Way]
+    let changed: String?
+    let choose: (Way) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var height = 420.0
+    private func words(_ w: Way) -> (name: String, what: String, icon: String) {
+        switch w {
+        case .back(let n): (tr("the recipe it was made with"), tr("“\(n)” isn't in your list any more. this puts it back as it was."), "arrow.uturn.backward")
+        case .variation(let n): (tr("a variation"), tr("“\(n)” stays as it is, and this change is kept under it."), "arrow.triangle.branch")
+        case .version(let n): (tr("a new version"), tr("takes the place of “\(n)”, for when this is how you want it from now on."), "square.and.pencil")
+        case .own: (tr("a recipe of its own"), tr("the brew as it really went: its dose, weights and times."), "waveform.path")
+        }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(tr("keep as a recipe")).font(.serif(.title2)).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button(tr("close"), systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).font(.body.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect).buttonStyle(.plain)
+                }
+                if let changed { Text(tr("this brew used \(changed).")).foregroundStyle(.quiet) }
+                VStack(spacing: 10) {
+                    ForEach(ways, id: \.self) { w in
+                        let t = words(w), isFirst = w == ways.first
+                        Button { choose(w) } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                                Image(systemName: t.icon).font(.body.weight(.semibold)).frame(minWidth: 24).accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 3) { Text(t.name).font(.serif(.headline)); Text(t.what).font(.subheadline) }.multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(16).frame(maxWidth: .infinity, alignment: .leading).block(isFirst ? .water : .plain, corner: 18).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Text(tr("you can change it before it's saved.")).font(.footnote).foregroundStyle(.quiet)
+            }
+            .fixedSize(horizontal: false, vertical: true).padding(20).padding(.top, 6)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .foregroundStyle(.ink).presentationBackground(Theme.paper)
+        .presentationDetents([.height(height + 8), .large]).presentationDragIndicator(.visible)
     }
 }
 
@@ -299,9 +381,10 @@ struct WhatHappened: View {
     }
     /// Counted from where the brew began. What came before has a minus.
     private func clock(_ t: Double) -> String { let s = t - brew.from; return s < -0.5 ? "-\(Say.clock(-s))" : Say.clock(max(s, 0)) }
+    static func words(_ s: Step, _ b: Brew) -> String { s.name ?? (s.kind == .handsOn ? RecipeWords.step(s, on: b.brewer?.drains) : s.kind == .drawdown ? tr("draining") : tr(choice: s.kind.rawValue)) }
     static func say(_ e: BrewEvent, _ b: Brew) -> String {
         switch e.kind {
-        case .step: e.text ?? e.step.flatMap { i in b.recipe.flatMap { $0.steps.indices.contains(i) ? $0.steps[i] : nil } }.map { $0.name ?? ($0.kind == .handsOn ? RecipeWords.step($0, on: b.brewer?.drains) : $0.kind == .drawdown ? tr("draining") : tr(choice: $0.kind.rawValue)) } ?? tr("next step")
+        case .step: e.text ?? e.step.flatMap { i in b.recipe.flatMap { $0.steps.indices.contains(i) ? $0.steps[i] : nil } }.map { words($0, b) } ?? tr("next step")
         case .tare: tr("set to zero")
         case .skipped: tr("went on to the next step early")
         case .handsOnStart: tr("hands on the brewer")
@@ -381,7 +464,7 @@ struct AfterBrew: View {
                         LaterWater(brew: mine)
                         TastingFields(tasting: mine.tasted, coffee: b.coffee?.id)
                         if !b.method.weighsBeverage { CupButton(brew: mine) }
-                        NextSteps(brew: b) { p in Task { await save(); again(p) } }
+                        NextSteps(brew: b, shares: true) { p in Task { await save(); again(p) } }
                         BrewResults(brew: library.brew(brewID) ?? b, time: { timing = true }) { EmptyView() }
                         WhatHappened(brew: b) { brew?.rename($0, $1) }
                         BrewFields(brew: mine, added: $added)
@@ -394,6 +477,7 @@ struct AfterBrew: View {
                     .column().padding(.vertical, 12)
                 }
             }
+            .bringsPlayerInSight()
             .page().scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) { Button(tr("save and close")) { Task { await save(); done() } }.buttonStyle(BigButton()).column().padding(.vertical, 10).background(.paper) }
         }

@@ -7,7 +7,7 @@ import SwiftUI
 
 /// What a brew is made with: the choices on the prepare screen.
 struct BrewPlan: Hashable {
-    enum Source: Hashable { case devices, clock, simulated, replay(UUID) }
+    enum Source: Hashable { case devices, clock, simulated }
     var recipe: Recipe?
     /// Small changes to the recipe that are kept under it.
     var variation: Variation?
@@ -35,8 +35,13 @@ struct BrewPlan: Hashable {
     var source = Source.devices
     /// An earlier brew whose line stands behind the graph.
     var following: UUID?
+    /// The brew this one is meant to be again. Its line can be followed.
+    var again: UUID?
     /// Water and a cup have nothing to follow in each other.
     func model(in library: Library) -> Brew? { library.brew(following).flatMap { $0.method.weighsBeverage == method.weighsBeverage ? $0 : nil } }
+
+    /// The brew whose line could stand there, when this one is meant to be that brew again and it was measured.
+    func offered(in library: Library) -> Brew? { library.brew(again).flatMap { $0.method.weighsBeverage == method.weighsBeverage && !$0.devices.isEmpty ? $0 : nil } }
 
     init(recipe base: Recipe?, variation: Variation? = nil, in library: Library) {
         recipe = base; self.variation = base == nil ? nil : variation
@@ -235,7 +240,6 @@ extension Library {
     @ObservationIgnored private var simulatedTime = 0.0
     @ObservationIgnored private var began = steadyNow()
     @ObservationIgnored private var lastFlush = 0.0
-    @ObservationIgnored private var replay: (Recording, weight: Int, pressure: Int)?
     @ObservationIgnored private weak var radio: Radio?
     /// Faster than real life, for practice and tests.
     @ObservationIgnored var speed = 1.0
@@ -253,14 +257,12 @@ extension Library {
     let iceWanted: Double?
     @ObservationIgnored private var pretendIce = 0.0
 
-    init(plan: BrewPlan, library: Library, radio: Radio, preferences: Preferences, replaying recording: Recording? = nil) {
+    init(plan: BrewPlan, library: Library, radio: Radio, preferences: Preferences) {
         sounds = preferences.sounds
         self.plan = plan; self.radio = radio; recipe = plan.followed(in: library)
-        var auto = preferences.automatic(for: plan.method)
-        // A recording has its own hands.
-        if recording != nil { auto = .all }
+        let auto = preferences.automatic(for: plan.method)
         self.auto = auto
-        isSimulated = plan.source != .devices && plan.source != .clock
+        isSimulated = plan.source == .simulated
         let live = radio.connections.filter(\.isLive)
         let scales = live.filter { $0.model.weighs }
         scale = plan.source == .devices ? scales.first { $0.id == preferences.activeScale } ?? scales.first : nil
@@ -276,15 +278,13 @@ extension Library {
         run = BrewRun(recipe: recipe, method: plan.method, usesScale: scale != nil || isSimulated, usesPressure: measures, auto: auto, aim: plan.aim)
         run.drain = library.drain(for: plan.setup.brewer)
         iceWanted = draft.ice?.grams
-        if draft.ice != nil, recording == nil, scale != nil || isSimulated { isTakingIce = true; run.takesIce = true }
-        if let recording { replay = (recording, 0, 0) }
+        if draft.ice != nil, scale != nil || isSimulated { isTakingIce = true; run.takesIce = true }
         if plan.method.weighsBeverage { barista = Barista(vessel: 186.4) }
         let id = scale?.id
         mayCommand = library.parcel.devices.contains { $0.peripheral == id && $0.readingChecked != nil }
         startsTimer = preferences.scaleTimer && mayCommand
         cues = Cues(preferences, drain: run.drain)
-        // A recording is only looked at again.
-        lockScreen = BrewOnLockScreen(self, isWanted: preferences.showsOnLockScreen && recording == nil)
+        lockScreen = BrewOnLockScreen(self, isWanted: preferences.showsOnLockScreen)
     }
 
     var hasScale: Bool { scale != nil || isSimulated }
@@ -367,16 +367,6 @@ extension Library {
         while simulatedTime < end, run.phase != .finished {
             simulatedTime += 0.1
             let t = now
-            if let (recording, _, _) = replay {
-                // The recording starts one second after the screen opens.
-                let clock = simulatedTime - 1
-                if clock >= 0, run.phase == .ready { run.start(at: t - clock) }
-                while let i = replay?.weight, i < recording.weight.count, recording.weight[i].t <= clock { let r = recording.weight[i]; run.weight(r.grams, flow: r.flow, deviceTime: r.deviceTime, at: t - clock + r.t); replay?.weight += 1 }
-                while let i = replay?.pressure, i < recording.pressure.count, recording.pressure[i].t <= clock { let r = recording.pressure[i]; run.pressure(r.bar, at: t - clock + r.t); replay?.pressure += 1 }
-                run.tick(at: t)
-                if clock > max(recording.weight.last?.t ?? 0, recording.pressure.last?.t ?? 0) + 1 { run.finish(at: t) }
-                continue
-            }
             var world = barista.live(run.guide, method: plan.method, dt: 0.1, waitsForStart: startsByHand || isTakingIce)
             if isTakingIce, simulatedTime > 1, pretendIce == 0 { settle(); if (guide.total ?? 0) > 100 { tare() } }
             // Handfuls of ice, a little more than asked for, as it goes.
@@ -401,19 +391,13 @@ extension Library {
         if let writer, !lines.isEmpty { Task { await writer.append(lines) } }
         if phase == .running, let writer, steadyNow() - lastFlush > 1 { lastFlush = steadyNow(); Task { await writer.flush() } }
         if Rehearsals.isPast("-asleep-at", guide.clock) { if !isAsleep { isAsleep = true; lockScreen?.sleep(self) {} } } else { lockScreen?.follow(self, at: steadyNow()) }
-        if phase == .finished, was != .finished { brew = result(); lockScreen?.finish(self); if startsTimer, let scale { radio?.send(.pauseTimer, to: scale) } }
+        if phase == .finished, was != .finished { brew = run.result(into: brew); lockScreen?.finish(self); if startsTimer, let scale { radio?.send(.pauseTimer, to: scale) } }
     }
 
     private func started() {
         brew.started = Date.now.addingTimeInterval(-run.clock)
-        if replay == nil { writer = try? JournalWriter(Library.journal, brew: brew) }
+        writer = try? JournalWriter(Library.journal, brew: brew)
         if startsTimer, let scale { radio?.send(.resetTimer, to: scale); radio?.send(.startTimer, to: scale) }
-    }
-
-    private func result() -> Brew {
-        var b = run.result(into: brew)
-        if replay != nil { b.simulated = true }
-        return b
     }
 
     // MARK: Hands on the phone, all optional

@@ -22,7 +22,8 @@ struct ItemActions: View {
             if let v = item as? Variation, let r = library.recipe(v.base.id) { Button(tr("brew it", "recipe"), systemImage: "drop.fill") { var p = BrewPlan(recipe: r, variation: v, in: library); if let c = library.coffee(v.coffee?.id) { p.coffee = c.id; p.chooseBag(in: library) }; navigator.brew(p) } }
             if let b = item as? Brew { Button(tr("brew it again"), systemImage: "drop.fill") { navigator.brew(BrewPlan(again: b, in: library)) }; favorite(b, \.favorite) }
         }
-        Button(tr("share"), systemImage: "square.and.arrow.up") { isSharing.wrappedValue = true }
+        // A brew's page has its own button for it at the top.
+        if isRow || !(item is Brew) { Button(tr("share"), systemImage: "square.and.arrow.up") { isSharing.wrappedValue = true } }
         Button(item.isArchived ? tr("bring back") : tr("archive"), systemImage: item.isArchived ? "tray.and.arrow.up" : "archivebox") { Task { await library.archive(item, !item.isArchived) } }
         Button(tr("delete"), systemImage: "trash", role: .destructive) { isDeleting.wrappedValue = true }
     }

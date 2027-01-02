@@ -22,6 +22,8 @@ import SwiftUI
 ///   -endings             adds a shot whose stages end in several ways and uses it for -brew; -open ending, -sheet ending -n which stage
 ///                        -weak, with -fresh: a pressure that never comes, and a cup that takes too long
 ///                        -flow, with -fresh: a shot that listens to the flow; -bed, with -fresh: a pour-over with waits that end by pouring
+///   -soft                adds a made-up shot at 2 bar with much flow; -leftover, with -fresh: and what an older "replay" left of it
+///   -replay, -keep       with -open brew: plays it on its graph (-at 12 stops there), opens "keep as a recipe"
 ///   -on-scale 614.2      what a pretend scale says on the pages that weigh something
 ///   -look dark           light or dark for this start only
 ///   -pretend-provider    questions to an assistant never leave the phone; the answer is made up and wants the workspace wrkspc_test
@@ -124,6 +126,7 @@ nonisolated enum Rehearsals {
         }
         // The example the owner gave: a recipe made for one machine, with what goes into its basket.
         if has("-endings"), !library.parcel.recipes.contains(where: { $0.name == "slow fill, long fall" }) { await Demo.endings(library) }
+        if has("-soft"), !library.parcel.recipes.contains(where: { $0.name == "soft test soup" }) { await Demo.soft(library) }
         if has("-made-for"), !library.parcel.recipes.contains(where: { $0.name == "deep and narrow" }) { await Demo.madeFor(library) }
         if has("-drawings") {
             for name in ["Hario V60 02", "Hario Switch 03", "Flair 58 Plus 2", "DF83V"] { if let i = (Preset.brewers + Preset.machines + Preset.grinders).first(where: { $0.name == name })?.item { if let b = i as? Brewer { await library.save(b) } else if let g = i as? Grinder { await library.save(g) } } }
@@ -180,7 +183,7 @@ nonisolated enum Rehearsals {
             // Links: "-open share-recipe -n 1", "-open make-link -n 1", "-open links" and "-link id" for one somebody shared.
             case "share-recipe": if library.parcel.recipes.indices.contains(value("-n").flatMap(Int.init) ?? 0) { navigator.sharing = .init(items: [library.parcel.recipes[value("-n").flatMap(Int.init) ?? 0]]) }
             case "links": navigator.show(SettingsScreen.Place.links, in: .settings)
-            case "compare": navigator.open(BrewsScreen.Place.compare(library.parcel.brews.filter { !$0.method.weighsBeverage }.prefix(2).map(\.id)))
+            case "compare": navigator.open(BrewsScreen.Place.compare(library.parcel.brews.filter { $0.method.weighsBeverage == has("-shots") && !$0.simulated }.prefix(2).map(\.id)))
             case "devices": navigator.open(SettingsScreen.Place.devices)
             case "device":
                 let d = Device(name: "Timemore Dot", model: .timemoreDot)

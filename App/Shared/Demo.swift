@@ -134,4 +134,38 @@ extension Demo {
         await library.save(r)
     }
 }
+
+extension Demo {
+    /// A made-up shot at low pressure with much flow, as a real scale and sensor would have written it down, and what an older
+    /// "replay" left of it. The coffee was used once.
+    static func soft(_ library: Library) async {
+        var coffee = Coffee(name: "Sample Lot 7"); coffee.roaster = "Test Roastery"; coffee.country = "Ethiopia"; coffee.bags = [Bag(roasted: Day(Date.now.addingTimeInterval(-86_400 * 41)), grams: 100)]
+        var mill = Grinder(name: "Test Mill 83, 83mm SSP"); mill.burrs = "83mm SSP"
+        var machine = Preset.machines.first { $0.name == "Flair 58 Plus 2" }!.item as! Brewer; machine.created = .now
+        func stage(_ name: String, _ s: Double, _ points: [Curve.Point]) -> Step { var x = Step(.stage, name: name, duration: s); x.pressure = Curve(points, tolerance: 0.4); x.advance = .time; return x }
+        var r = Recipe(name: "soft test soup", method: .lowPressure, dose: 15); r.yield = 60; r.temperature = 90; r.time = Span(18, 24); r.setup.grinder = Link(id: mill.id, name: mill.name); r.setup.grind = "14"; r.setup.speed = 300; r.setup.filter = "bottom paper filter"
+        r.setup.slowFeeding = SlowFeeding(setting: "1.0")
+        r.steps = [stage("fill", 9, [.init(0, 0.3), .init(9, 0.8)]), stage("run", 12, [.init(0, 1.8)])]
+        var b = Brew(); b.recipe = r; b.method = r.method; b.coffee = BrewCoffee(coffee, bag: coffee.bags[0]); b.dose = 15; b.temperature = 90; b.grinder = mill; b.brewer = machine; b.setup = r.setup; b.setup.brewer = Link(id: machine.id, name: machine.name)
+        b.started = .now.addingTimeInterval(-7200); b.duration = 30; b.finalWeight = 60.5
+        b.devices = [BrewDevice(name: "TIMEMORE_Dot", model: "Timemore Black Mirror DOT", firmware: "v1.0.4"), BrewDevice(name: "BOOKOO_EM 123456", model: "BOOKOO Espresso Monitor")]
+        b.events = [BrewEvent(.step, at: 0, step: 0, text: "fill"), BrewEvent(.firstDrip, at: 10), BrewEvent(.step, at: 15, step: 1, text: "run"), BrewEvent(.finished, at: 30)]
+        var rec = Recording(), g = 0.0, seed = 7.0
+        for i in 0...300 {
+            let t = Double(i) / 10; seed = (seed * 16807).truncatingRemainder(dividingBy: 2147483647); let shake = seed / 2147483647 - 0.5
+            let bar = t < 5 ? 0 : t < 15 ? 0.15 + (t - 5) * 0.075 : t < 20 ? 1.5 + (t - 15) * 0.13 : max(2.1 - (t - 20) * 0.15, 0)
+            let flow = t < 9.5 ? 0 : t < 15 ? 1.2 : t < 19 ? 4.4 : t < 20 ? 6.6 : max(5 - (t - 20) * 0.42, 0.6)
+            g += flow / 10; rec.weight.append(.init(t: t + 0.03, grams: ((g + shake * 0.06) * 10).rounded() / 10)); if t > 4.5 { rec.pressure.append(.init(t: t, bar: ((bar + shake * 0.12) * 100).rounded() / 100)) }
+        }
+        rec.pressure = rec.pressure.map { .init(t: $0.t, bar: max($0.bar, 0)) }; b.finalWeight = rec.weight.last?.grams
+        coffee.recordBrew(b.id, grams: 15, bag: coffee.bags[0].id, container: nil)
+        var before = b; before.id = UUID(); before.started = b.started.addingTimeInterval(-86_400 * 2); before.recipe = nil; before.setup = b.setup
+        await library.save(coffee); await library.save(mill); await library.save(machine); await library.save(r)
+        for x in [b, before] { if let c = try? [Change.save(x), .save(rec, for: x.id)] { await library.apply(c) } }
+        if Rehearsals.has("-leftover") {
+            var copy = b; copy.id = UUID(); copy.simulated = true; copy.started = .now.addingTimeInterval(-600); copy.devices = [BrewDevice(name: "simulated scale", model: "simulated")]
+            if let c = try? [Change.save(copy), .save(rec, for: copy.id)] { await library.apply(c) }
+        }
+    }
+}
 #endif

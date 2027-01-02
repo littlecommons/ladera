@@ -116,7 +116,7 @@ struct GetReady: View {
             .sheet(isPresented: $isFitting) {
                 if let base = plan.recipe, let whole = plan.whole {
                     FitScreen(base: base, whole: whole, machine: plan.brewer, setup: plan.setup) { v in
-                        var p = BrewPlan(recipe: base, variation: v, in: library); p.source = plan.source; p.coffee = plan.coffee; p.bag = plan.bag; p.container = plan.container
+                        var p = BrewPlan(recipe: base, variation: v, in: library); p.source = plan.source; p.following = plan.following; p.again = plan.again; p.coffee = plan.coffee; p.bag = plan.bag; p.container = plan.container
                         plan = p
                     }
                 }

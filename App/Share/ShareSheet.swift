@@ -165,7 +165,7 @@ struct ShareSheet: View {
     private func picture(of b: Brew, _ r: Recording) -> Data? {
         let view = VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) { if b.simulated { SimulatedTag() }; Text(b.title).font(.serif(.title)); Text([b.recipe?.name, BrewWords.numbers(b)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.quiet) }
-            BrewGraph(trace: Trace(brew: b, recording: r), height: 260)
+            BrewGraph(trace: Trace(brew: b, recording: r), height: 220, hasSwitches: false)
         }
         .padding(28).frame(width: 640).foregroundStyle(.ink).background(.paper).environment(\.colorScheme, .light)
         let renderer = ImageRenderer(content: view); renderer.scale = 3

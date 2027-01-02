@@ -114,6 +114,7 @@ struct BrewsScreen: View {
         let shown = shown
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                if chosen == nil, !isLooking { LeftoverBlock() }
                 if isFiltering || !filter.isEmpty { FilterChips(filter: $filter, brews: library.parcel.brews, found: shown.count).padding(.top, 6) }
                 if shown.isEmpty { EmptyState(title: isLooking ? tr("nothing found") : tr("no brews yet"), text: !filter.isEmpty ? tr("no brew fits all of this.") : isLooking ? tr("try another word.") : tr("each brew is kept here with its graph. you can try a simulated one without any coffee.")) }
                 ForEach(months(shown), id: \.0) { month, brews in
@@ -194,6 +195,7 @@ struct BrewPage: View {
     @State private var editing = false
     @State private var correcting = false
     @State private var timing = false
+    @State private var isSharing = false
 
     var body: some View {
         if let b = library.brew(id) {
@@ -209,11 +211,17 @@ struct BrewPage: View {
                         if let app = b.recordedIn { Text(tr("brought over from \(app)")).font(.subheadline).foregroundStyle(.quiet) }
                         if b.isArchived { Label(tr("archived"), systemImage: "archivebox").font(.subheadline) }
                     }
-                    VStack(alignment: .leading, spacing: 0) { WeightRepair(brew: b) { new in Task { await library.save(new, saying: tr("the weight was corrected")) } }
-                    BrewResults(brew: b, correct: { correcting = true }, time: { timing = true }, follow: { var p = BrewPlan(again: b, in: library); p.following = b.id; navigator.brew(p) }) {
-                        tasting(b)
-                        NextSteps(brew: b, compare: { navigator.open(BrewsScreen.Place.compare([$0, b.id])) }) { navigator.brew($0) }
-                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if b.simulated { LeftoverNote(brew: b) { dismiss() } }
+                        WeightRepair(brew: b) { new in Task { await library.save(new, saying: tr("the weight was corrected")) } }
+                        BrewResults(brew: b, correct: { correcting = true }, time: { timing = true }) {
+                            // One thing at a time: how it tasted, and when that is written down, brewing it again.
+                            let isTasted = b.tasting?.isEmpty == false || b.recordedIn != nil
+                            VStack(alignment: .leading, spacing: 20) {
+                                tasting(b)
+                                NextSteps(brew: b, isMain: isTasted, compare: { navigator.open(BrewsScreen.Place.compare([$0, b.id])) }) { navigator.brew($0) }
+                            }
+                        }
                     }
                     LaterWater(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } }))
                     if !b.method.weighsBeverage, b.beverage == nil, b.recordedIn == nil { CupButton(brew: Binding(get: { b }, set: { new in Task { await library.save(new) } })) }
@@ -221,20 +229,18 @@ struct BrewPage: View {
                     if let n = b.notes { Block(tr("notes")) { Text(n) } }
                     WhatHappened(brew: b) { id, words in var x = b; x.rename(id, words); let y = x; Task { await library.save(y) } }
                     setup(b)
-                    FlowRow(spacing: 10) {
-                        if b.recipe != nil, library.recipe(b.recipe?.id) == nil { Button(tr("save its recipe")) { var r = b.recipe!; r.archived = nil; Task { await library.save(r, saying: tr("the recipe is back in your list")) } } }
-                        Button(tr("replay")) { var p = BrewPlan(again: b, in: library); p.recipe = b.recipe; p.variation = nil; p.amount = nil; p.kind = b.brewKind; p.source = .replay(b.id); navigator.brew(p) }
-                    }
-                    .buttonStyle(ChipButton())
                 }
                 .column().padding(.vertical, 8)
             }
+            .bringsPlayerInSight()
             .page().navigationBarTitleDisplayMode(.inline)
             .itemMenu(b, isRow: false) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button(b.favorite ? tr("not a favorite") : tr("favorite"), systemImage: b.favorite ? "star.fill" : "star") { var x = b; x.favorite.toggle(); Task { await library.save(x) } } }
                 ToolbarItem(placement: .topBarTrailing) { Button(tr("edit"), systemImage: "square.and.pencil") { editing = true } }
+                ToolbarItem(placement: .topBarTrailing) { Button(tr("share or ask an assistant"), systemImage: "square.and.arrow.up") { isSharing = true } }
             }
+            .sheet(isPresented: $isSharing) { ShareSheet(items: [b]) }
             .sheet(isPresented: $editing) { BrewEditor(brew: b) }
             .task(id: navigator.tasting) { if navigator.tasting == id { navigator.tasting = nil; editing = true } }
             .sheet(isPresented: $correcting) { PourCorrection(brew: b) }
@@ -250,7 +256,7 @@ struct BrewPage: View {
 
     private func setup(_ b: Brew) -> some View {
         Block(tr("made with")) {
-            FactSheet(Comparison.rows([b]).map { ($0.name, $0.values[0]) } + [(tr("beans"), b.coffee?.fromFrozen == true ? tr("straight from frozen") : nil)] + b.devices.map { ($0.name, $0.firmware.map { tr("version \($0)") } ?? tr("used")) })
+            FactGroups(groups: MadeWith.groups(b).map { ($0.name, $0.facts) })
         }
     }
 }
@@ -265,7 +271,12 @@ extension BrewPlan {
     }
 }
 
-struct BrewReading: Sendable { var trace: Trace; var analysis: Analysis; var hasReadings: Bool }
+/// A small thing to do with the graph above it, quieter than what comes next.
+struct GraphControl: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.foregroundStyle(.water).frame(minHeight: 44).contentShape(.rect).opacity(configuration.isPressed ? 0.6 : 1) }
+}
+
+struct BrewReading: Sendable { var trace: Trace; var analysis: Analysis; var hasReadings: Bool; var playback: Playback? }
 
 /// The graph and what can be read from it. Each number says whether it was measured, calculated or interpreted.
 struct BrewResults<Middle: View>: View {
@@ -273,14 +284,13 @@ struct BrewResults<Middle: View>: View {
     var correct: (() -> Void)?
     /// Opens the page where the beginning and the end can be moved.
     var time: (() -> Void)?
-    /// Starts a new brew with this one's line behind the graph.
-    var follow: (() -> Void)?
     /// What comes between the graph and the numbers.
     @ViewBuilder var middle: Middle
     @Environment(Library.self) private var library
     @State private var result: Result?
     @State private var isReady = false
     @State private var explained: String?
+    @State private var player: Player?
     @Environment(\.dynamicTypeSize) private var type
 
     private typealias Result = BrewReading
@@ -288,10 +298,17 @@ struct BrewResults<Middle: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             if let result, result.hasReadings {
-                VStack(alignment: .leading, spacing: 14) { BrewGraph(trace: result.trace, height: 210); FlowRow(spacing: 10) {
-                    if let follow { Button(tr("follow this one"), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", action: follow).accessibilityHint(tr("starts a new brew with this line behind its graph")) }
-                    if let time { Button(tr("move the beginning or end"), systemImage: "arrow.left.and.right", action: time) }
-                }.buttonStyle(ChipButton(rest: Theme.block)) }
+                VStack(alignment: .leading, spacing: 14) {
+                    BrewGraph(trace: result.trace, height: result.trace.beverage ? 110 : 210, player: player)
+                    if let player { PlayerBar(player: player, brew: brew) { withAnimation { self.player = nil } } }
+                    else {
+                        FlowRow(spacing: 20) {
+                            if let p = result.playback { Button(tr("replay"), systemImage: "play.fill") { let new = Player(p); withAnimation { player = new }; new.play() }.accessibilityHint(tr("plays the graph once more. nothing is brewed or saved")) }
+                            if let time { Button(tr("beginning and end"), systemImage: "arrow.left.and.right", action: time).accessibilityHint(tr("moves where it began or was over")) }
+                        }
+                        .font(.subheadline.weight(.medium)).buttonStyle(GraphControl())
+                    }
+                }
             }
             else if isReady { Text(brew.recordedIn.map { tr("there's no graph, because the file from \($0) didn't hold one. its whole folder may, and bringing that in adds it here.") } ?? tr("there's no graph, because no scale or sensor was measuring.")).foregroundStyle(.quiet) }
             else { Color.clear.frame(height: 210) }
@@ -306,7 +323,11 @@ struct BrewResults<Middle: View>: View {
         }
         .task(id: brew.updated) {
             let r = await library.recording(brew.id), b = brew, old = await library.followed(b.followed?.id)
-            result = await Task.detached { let rec = r ?? Recording(); var trace = Trace(brew: b, recording: rec); if let old { trace.follow(old.lines, named: old.name) }; return Result(trace: trace, analysis: Analysis(brew: b, recording: rec), hasReadings: !rec.weight.isEmpty || !rec.pressure.isEmpty) }.value
+            result = await Task.detached { let rec = r ?? Recording(); var trace = Trace(brew: b, recording: rec); if let old { trace.follow(old.lines, named: old.name) }; return Result(trace: trace, analysis: Analysis(brew: b, recording: rec), hasReadings: !rec.weight.isEmpty || !rec.pressure.isEmpty, playback: Playback(b, rec)) }.value
+            player?.pause(); player = nil
+            #if DEBUG
+            if Rehearsals.has("-replay"), let p = result?.playback { let new = Player(p); player = new; if let t = Rehearsals.value("-at").flatMap(Double.init) { new.drag(to: t) } else { new.play() } }
+            #endif
             isReady = true
         }
     }

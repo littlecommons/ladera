@@ -44,7 +44,8 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - For pour-over, the scale sees water going in. It can't see coffee leaving the bed, so nothing may claim it does. For espresso, flow in the cup is not flow into the puck.
 - Every number of a brew says whether it is measured, calculated or interpreted.
 - While someone holds the brewer (swirl, stir, lift) nothing is judged and the readings don't count. They are still stored.
-- Simulated brews and replays are marked everywhere, also in files.
+- Simulated brews are marked everywhere, also in files.
+- A replay only looks at a recording. It makes no brew, takes no coffee, changes nothing in the library and talks to no device (2 January 2027).
 - Weights are shown to a tenth of a gram (the owner, 29 December 2026). An amount the recipe only wants, such as the pace without a scale, is a whole number and never looks like a reading.
 - A device only gets commands after the person has confirmed that its readings match.
 - A finished brew keeps its own copy of the recipe and equipment. Editing or deleting those never changes it.
@@ -95,6 +96,10 @@ A free iPhone and iPad app for brewing coffee with a scale, from little commons.
 - A copy is the same file as "share everything", and getting it back is the import that already exists. It is written piece by piece, and a large one is read that way too.
 - A link to something that isn't there loses its id when a file is read. That alone doesn't make an item different from the one in the library.
 - More than ten items to import are shown as one line for each kind, which opens.
+- Replay plays on the brew's own graph (`Kit/Sources/Brewing/Playback.swift`, `App/Brews/Replay.swift`). Until build 11 it ran through the brew screen and kept a brew marked as simulated each time. Such a copy is recognized by its readings, all of which are the readings of an older brew (`Replays.isSame`). The app offers to remove it and never does so by itself. Copies with a taste, notes or pictures are only named on their own page. They never took coffee from a bag, and if one did, deleting gives it back.
+- A brew's page has one large button at a time: writing down the taste, and after that brewing it again. Everything that makes a recipe of it is behind "keep as a recipe" (`KeepSheet`), each way with a line about what it does and the one that fits best first. Replay and the beginning and end are small, right under the graph. Sharing is at the top. The line of an earlier brew is offered on the page before brewing, only when coming from that brew.
+- A graph shows each thing measured in a lane of its own with its own scale, name, color and highest value: pressure, flow, then the cup for a shot; water, then flow for a pour-over. With three lanes, chips leave one out, and that isn't remembered. While brewing the scale grows in steps from 3 bar, so a shot at 2 bar isn't a flat line. In a comparison the lines tell brews apart, so there the colors are those of the brews.
+- "Made with" is grouped by beans, grind, brewer and what measured (`MadeWith.swift`). It leaves out what says nothing (no days in the freezer, burrs that are already in the grinder's name, a device's version) and says the model instead of a device's radio name. Everything is still in the files.
 - An earlier brew can be followed: its line stands behind the graph, dashed and named by its day. It is only something to look at. No step, cue or judgement comes from it, and with a recipe the steps are still the recipe's. Shots line up at the first pressure, and until there is any the old line waits. The graph is on for such a brew whatever its switch says. The new brew keeps which one it followed (`Brew.followed`), and its page shows both lines.
 - The filters for brews are behind one button and there are five: kind, coffee, grinder, 7 or more, favorites. They aren't remembered, so nobody wonders later where their brews went. Every word of a search may be found somewhere else: in the coffee, its origin, the recipe, equipment, water, notes or taste. There is no sorting.
 - Every step has a way on (`Step.limit`). One that waits for a pressure, a weight or the first drip goes on after `longest`, or after a usual time when the recipe names none. Without the device it needs, the recipe's time leads. A stage without its device goes on after its time, or the usual one. Only where nothing can say it (a pour without a scale and without a time, a valve, a hand on the brewer, the last stage of a shot without a scale and a time) the person is asked. A pour is never cut short because its time is over: later times move along, and a wait takes up at most half of its own length.
@@ -303,7 +308,9 @@ Every item of the original request. "Done" means built and seen working in the s
 | --- | --- |
 | Light, dark, large text, iPad, both ways up | Done |
 | Spanish: screens, widgets, lock screen, voice, questions from iOS, exported text, starting recipes | Done, tested. A Spanish speaker has not read it through yet, the voice is unheard, and real Spanish bags are untried |
-| Simulated brews and replays, marked everywhere | Done |
+| Simulated brews, marked everywhere | Done |
+| Replaying a brew on its own graph, with pause, dragging and speed, and without leaving anything behind | Done, tested |
+| Finding what the old replay left in the library and offering to remove it | Done, tested |
 | Flow with one decimal | Done |
 | Working offline | Built without any network use outside the assistant and links, which are switched off. Not tried in airplane mode |
 | Battery use, and staying quick with two real devices | Untried |

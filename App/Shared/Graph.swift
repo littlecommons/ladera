@@ -64,6 +64,8 @@ struct Trace: Sendable {
     var beverage = false
     /// From a link, without the reasons for its gaps.
     var isShared = false
+    /// The number beside each name. The dots are thinned, so a peak could be lost between them.
+    var peakPressure: Double?, peakFlow: Double?, whole: Double?
     /// When pressure began and when the flow ended, for a shot.
     var moments: [Double] = []
     /// When pressure began, also when it isn't marked.
@@ -89,7 +91,7 @@ struct Trace: Sendable {
         for (i, p) in curve.enumerated() {
             guard let g = p.grams else { piece += 1; continue }
             guard i % every == 0 else { continue }
-            weight.append(Dot(id: i, t: p.t - shift, v: g, piece: piece))
+            weight.append(Dot(id: i, t: p.t - shift, v: g == 0 ? 0 : g, piece: piece))
             if let f = p.flow { flow.append(Dot(id: i, t: p.t - shift, v: max(f, 0), piece: piece)) }
         }
         let bars = recording.steadyPressure.filter { $0.t >= brew.from && $0.t <= end }, step = max(bars.count / limit, 1)
@@ -99,6 +101,7 @@ struct Trace: Sendable {
             last = p.t
             if i % step == 0 { pressure.append(Dot(id: i, t: p.t - shift, v: p.bar, piece: part)) }
         }
+        peakPressure = bars.map(\.bar).max(); peakFlow = curve.compactMap(\.flow).max(); whole = brew.finalWeight
         if let r = brew.recipe {
             if !beverage { plannedWeight = Plan.weight(r).enumerated().map { Dot(id: $0, t: $1.0 + brew.from - shift, v: $1.1, piece: 0) }; plannedFlow = Plan.flow(r).enumerated().map { Dot(id: $0, t: $1.0 + brew.from - shift, v: $1.1, piece: 0) } }
             else {
@@ -125,21 +128,68 @@ struct BrewGraph: View {
     var pours: [PourMeasure] = []
     var height: CGFloat = 200
     var isLive = false
+    /// Chips to leave a line out. Not in a picture.
+    var hasSwitches = true
+    /// The brew is being played again. Then the lines show how far it is.
+    var player: Player?
     /// What the devices of a running brew can measure. Its lanes are there from the start, at their usual height.
     var expects: (weight: Bool, pressure: Bool) = (false, false)
     @State private var moment: Double?
+    /// Lines someone left out. It isn't remembered, so nobody wonders later where one went.
+    @State private var hidden: Set<Line> = []
     /// The top of a lane whose highest value is this.
     nonisolated static func most(_ top: Double) -> Double { max(top * 1.06, 0.5) }
 
+    /// What is measured, each with its own color, its own name and its own scale.
+    enum Line: String, CaseIterable { case pressure, flow, weight }
+    private func name(_ l: Line) -> String { switch l { case .pressure: tr("pressure"); case .flow: trace.beverage ? tr("flow into the cup") : tr("pour flow"); case .weight: trace.beverage ? tr("in the cup") : tr("water poured") } }
+    /// On its chip, so all of them fit one row.
+    private func short(_ l: Line) -> String { l == .flow ? tr("flow") : name(l) }
+    static func color(_ l: Line) -> Color { switch l { case .pressure: Theme.pressure; case .flow: Theme.flow; case .weight: Theme.water } }
+    static func unit(_ l: Line) -> String { switch l { case .pressure: "bar"; case .flow: "g/s"; case .weight: "g" } }
+    /// In a shot pressure and flow belong together. In a pour-over the water comes first.
+    private var lines: [Line] { (trace.beverage ? [.pressure, .flow, .weight] : [.weight, .flow]).filter { $0 == .pressure ? hasPressure : hasWeight } }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: isLive ? 8 : 18) {
-            if hasPressure { lane(isLive ? "bar" : tr("pressure, bar"), trace.pressure, old: trace.old?.pressure, plan: trace.plannedPressure, jumps: trace.pressureJumps, least: isLive ? 9 : 0, digits: 1, height: height, isLast: !hasWeight) }
-            if hasWeight {
-                lane(isLive ? "g" : trace.beverage ? tr("beverage in the cup, g") : tr("water poured, g"), trace.weight, old: trace.old?.weight, isFirst: !hasPressure, plan: trace.plannedWeight, jumps: trace.jumps, least: !isLive ? 0 : trace.beverage ? 30 : 60, digits: 0, height: trace.beverage ? height * 0.6 : height)
-                lane(isLive ? "g/s" : trace.beverage ? tr("beverage flow, g/s") : tr("pour flow, g/s"), trace.flow, old: trace.old?.flow, isFirst: false, plan: trace.plannedFlow, jumps: trace.jumps.map { .init(id: $0.id, t: $0.t, base: 0, value: $0.value < $0.base ? -1 : .infinity) }, least: !isLive ? 0 : trace.beverage ? 3 : 6, digits: 1, height: height * (isLive && trace.beverage ? 0.6 : 0.45), isLast: true)
+        let all = lines, shown = all.filter { !hidden.contains($0) }
+        VStack(alignment: .leading, spacing: isLive ? 8 : 16) {
+            if !isLive, hasSwitches, all.count > 2 {
+                FlowRow(spacing: 8) {
+                    ForEach(all, id: \.self) { l in
+                        let isOn = !hidden.contains(l)
+                        Button { withAnimation(.snappy) { if !isOn { hidden.remove(l) } else if shown.count > 1 { hidden.insert(l) } } } label: {
+                            HStack(spacing: 7) { LineKey(color: Self.color(l)).opacity(isOn ? 1 : 0.35); Text(short(l)).strikethrough(!isOn) }
+                                .font(.footnote.weight(.medium)).foregroundStyle(isOn ? Theme.ink : Theme.quiet).padding(.horizontal, 12).frame(minHeight: 44)
+                                .background { if isOn { RoundedRectangle(cornerRadius: 14).fill(.block) } else { RoundedRectangle(cornerRadius: 14).strokeBorder(.hair, lineWidth: 1.5) } }.contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : []).accessibilityHint(tr("shows or hides this line"))
+                    }
+                }
+            }
+            ForEach(shown, id: \.self) { l in
+                let isFirst = l == shown.first, isLast = l == shown.last
+                switch l {
+                case .pressure: lane(l, trace.pressure, old: trace.old?.pressure, isFirst: isFirst, plan: trace.plannedPressure, jumps: trace.pressureJumps, height: height, isLast: isLast)
+                case .flow: lane(l, trace.flow, old: trace.old?.flow, isFirst: isFirst, plan: trace.plannedFlow, jumps: trace.jumps.map { .init(id: $0.id, t: $0.t, base: 0, value: $0.value < $0.base ? -1 : .infinity) }, height: height * (trace.beverage ? 0.9 : 0.5), isLast: isLast)
+                case .weight: lane(l, trace.weight, old: trace.old?.weight, isFirst: isFirst, plan: trace.plannedWeight, jumps: trace.jumps, height: height * (trace.beverage ? 0.8 : 1), isLast: isLast)
+                }
             }
             if !isLive { legend }
         }
+        .onChange(of: moment) { _, m in if let m { player?.drag(to: m) } }
+    }
+
+    /// While a brew runs, a lane grows in steps, so a shot at 2 bar isn't a flat line and the line doesn't jump all the time.
+    private func least(_ l: Line, _ top: Double) -> Double {
+        guard isLive else { return 0 }
+        let steps: [Double] = switch l { case .pressure: [3, 6, 9, 12]; case .flow: trace.beverage ? [3, 5, 7, 10] : [6, 8, 12, 16]; case .weight: [trace.beverage ? 30 : 60] }
+        return steps.first { $0 >= top } ?? 0
+    }
+    /// What a line has to say in one number.
+    private func most(_ l: Line, _ dots: [Trace.Dot]) -> String? {
+        guard !dots.isEmpty else { return nil }
+        if l == .weight { return (trace.whole ?? dots.last?.v).map { "\(Say.weight($0)) g" } }
+        return ((l == .pressure ? trace.peakPressure : trace.peakFlow) ?? dots.map(\.v).max()).map { tr("\(Say.flow($0)) \(Self.unit(l)) at its peak") }
     }
 
     private var hasPressure: Bool { !trace.pressure.isEmpty || expects.pressure }
@@ -158,36 +208,42 @@ struct BrewGraph: View {
         return value(dots, at: t).map(say) ?? tr("no reading")
     }
 
-    private func lane(_ name: String, _ dots: [Trace.Dot], old: [Trace.Dot]?, isFirst: Bool = true, plan: [Trace.Dot], jumps: [Trace.Jump], least: Double, digits: Int, height: CGFloat, isLast: Bool = false) -> some View {
-        let old = old ?? [], top = max((dots + plan + old).map(\.v).max() ?? 1, least)
+    private func lane(_ l: Line, _ dots: [Trace.Dot], old: [Trace.Dot]?, isFirst: Bool, plan: [Trace.Dot], jumps: [Trace.Jump], height: CGFloat, isLast: Bool) -> some View {
+        let old = old ?? [], real = (dots + plan + old).map(\.v).max() ?? 0, top = max(real, least(l, real), real == 0 ? 1 : 0), name = name(l), color = Self.color(l), digits = l == .weight ? 0 : 1
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(name).font(.footnote).foregroundStyle(.quiet)
-                Spacer()
-                if let moment { Text(tr("\(reading(dots, jumps, digits, at: moment)) at \(Say.clock(moment))\(value(old, at: moment).map { tr(", \(digits == 1 ? Say.flow($0) : Say.number($0, 1)) in the old one") } ?? "")")).font(.footnote.monospacedDigit().weight(.semibold)) }
-                else if isLive, isFirst, let name = trace.old?.name { HStack(spacing: 6) { OldKey(); Text(name) }.font(.footnote).foregroundStyle(.ink).lineLimit(1) }
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                LineKey(color: color).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 3 }
+                Text(isLive ? "\(name), \(Self.unit(l))" : name).font(isLive ? .footnote : .serif(.headline)).foregroundStyle(.ink)
+                Spacer(minLength: 8)
+                Group {
+                    if let player { Played(player: player, line: l) }
+                    else if let moment { Text(tr("\(reading(dots, jumps, digits, at: moment)) at \(Say.clock(moment))\(value(old, at: moment).map { tr(", \(digits == 1 ? Say.flow($0) : Say.number($0, 1)) in the old one") } ?? "")")).fontWeight(.semibold) }
+                    else if isLive, isFirst, let name = trace.old?.name { HStack(spacing: 6) { OldKey(); Text(name) }.foregroundStyle(.ink).lineLimit(1) }
+                    else if !isLive, let m = most(l, dots) { Text(m).foregroundStyle(.quiet) }
+                }
+                .font(.footnote.monospacedDigit())
             }
             Chart {
                 ForEach(plan) { AreaMark(x: .value(tr("time"), $0.t), y: .value(tr("the recipe"), $0.v), stacking: .unstacked).foregroundStyle(.soft) }
                 ForEach(trace.gaps, id: \.self) { g in RectangleMark(xStart: .value(tr("from"), g.from), xEnd: .value(tr("to"), g.to)).foregroundStyle(Theme.ink.opacity(0.1)) }
                 ForEach(old) { LineMark(x: .value(tr("time"), $0.t), y: .value(tr("before"), $0.v), series: .value(tr("part"), tr("before \($0.piece)"))).foregroundStyle(.ink).lineStyle(OldKey.style) }
-                ForEach(dots) { LineMark(x: .value(tr("time"), $0.t), y: .value(name, $0.v), series: .value(tr("part"), "\($0.piece)")).foregroundStyle(.water).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)) }
+                ForEach(dots) { LineMark(x: .value(tr("time"), $0.t), y: .value(name, $0.v), series: .value(tr("part"), "\($0.piece)")).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)) }
                 JumpMarks(jumps: jumps, top: Self.most(top))
                 ForEach(trace.moments, id: \.self) { RuleMark(x: .value(tr("time"), $0)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 4])) }
-                if let moment { RuleMark(x: .value(tr("time"), moment)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5)) }
+                if player == nil, let moment { RuleMark(x: .value(tr("time"), moment)).foregroundStyle(.ink).lineStyle(StrokeStyle(lineWidth: 1.5)) }
             }
-            .timeAxis(from: 0, to: end, labels: !isLive || isLast)
-            .valueAxis(top: top, lines: height > 100 ? 4 : 2)
+            .timeAxis(from: 0, to: end, labels: isLast)
+            .valueAxis(top: top, lines: height > 75 ? 4 : 2)
             .chartXSelection(value: $moment)
-            .frame(height: height)
-            .accessibilityLabel(name)
+            .chartOverlay { p in if let player { PlayedVeil(player: player, chart: p) } }
+            .frame(height: height + (isLast && !isLive ? 18 : 0))
+            .accessibilityLabel("\(name), \(Self.unit(l))")
         }
     }
 
     private var legend: some View {
         let hasPlan = !trace.plannedWeight.isEmpty || !trace.plannedPressure.isEmpty
         return FlowRow(spacing: 14) {
-            key { Capsule().fill(.water).frame(width: 18, height: 3) } text: { tr("what happened") }
             if hasPlan { key { Rectangle().fill(.soft).frame(width: 18, height: 11) } text: { tr("the recipe") } }
             if let old = trace.old { key { OldKey() } text: { tr("\(old.name), which you followed") } }
             if !trace.moments.isEmpty { key { Path { p in p.move(to: CGPoint(x: 1, y: 0)); p.addLine(to: CGPoint(x: 1, y: 13)) }.stroke(.ink, style: StrokeStyle(lineWidth: 1.5, dash: [2, 3])).frame(width: 2, height: 13) } text: { trace.pressure.isEmpty || trace.moments.count == 1 && trace.moments[0] > trace.end / 2 ? tr("the flow ended") : trace.moments.count == 1 ? tr("first pressure") : tr("first pressure, and where the flow ended") } }
@@ -198,6 +254,12 @@ struct BrewGraph: View {
         .accessibilityElement(children: .combine)
     }
     private func key(@ViewBuilder _ mark: () -> some View, text: () -> String) -> some View { HStack(spacing: 6) { mark(); Text(text()) } }
+}
+
+/// The color of a line beside its name.
+struct LineKey: View {
+    let color: Color
+    var body: some View { Capsule().fill(color).frame(width: 18, height: 4).accessibilityHidden(true) }
 }
 
 /// How the line of an earlier brew looks: thin and broken, so it can't be taken for a reading of this one.

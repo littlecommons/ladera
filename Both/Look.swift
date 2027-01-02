@@ -21,6 +21,9 @@ nonisolated enum Theme {
     static let line = pair(0xDDD3AE, 0x3A3A24)
     /// Only to tell brews apart in a comparison.
     static let plum = pair(0x9A3F6E, 0xE39AC0)
+    /// The lines of a graph. Weight is `water`.
+    static let pressure = pair(0x95450F, 0xF0A868)
+    static let flow = pair(0x2B5BA8, 0x93B8F5)
 
     /// SwiftUI works colours out on whatever thread it draws on, so this must not belong to the main one.
     nonisolated static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -42,6 +45,7 @@ extension ShapeStyle where Self == Color {
     static var alert: Color { Theme.alert }
     static var hair: Color { Theme.line }
     static var plum: Color { Theme.plum }
+    static var block: Color { Theme.block }
 }
 
 extension Font {

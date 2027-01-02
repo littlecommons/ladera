@@ -272,8 +272,28 @@ struct DayChip: View {
 /// What is known, side by side on one block. A long one gets the whole width.
 struct FactSheet: View {
     let facts: [(name: String, value: String)]
-    @Environment(\.dynamicTypeSize) private var type
+    var body: some View { FactGrid(facts: facts).padding(18).frame(maxWidth: .infinity, alignment: .leading).block() }
     init(_ facts: [(String, String?)]) { self.facts = facts.compactMap { f in f.1.flatMap { $0.isEmpty ? nil : (f.0, $0) } } }
+}
+/// The same in groups with a name each, on one block. In a group of one the name of the group says enough.
+struct FactGroups: View {
+    let groups: [(name: String, facts: [(name: String, value: String)])]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(groups.indices, id: \.self) { i in
+                if i > 0 { Rectangle().fill(Theme.ink.opacity(0.12)).frame(height: 1) }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(groups[i].name).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    if groups[i].facts.count == 1 { Text(groups[i].facts[0].value).font(.serif(.headline)).textSelection(.enabled) } else { FactGrid(facts: groups[i].facts) }
+                }
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
+    }
+}
+struct FactGrid: View {
+    let facts: [(name: String, value: String)]
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -285,7 +305,6 @@ struct FactSheet: View {
                 }
             }
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading).block()
     }
     private func isLong(_ i: Int) -> Bool { type.isAccessibilitySize || facts[i].value.count > 34 }
     /// Pairs in their order. A long one stands alone.

@@ -24,9 +24,12 @@ struct CompareScreen: View {
                     FlowRow { ForEach(options, id: \.self) { a in Button(words(a)) { alignment = a; align() }.buttonStyle(ChipButton(isOn: alignment == a, rest: Theme.block)).accessibilityAddTraits(alignment == a ? .isSelected : []) } }
                     ForEach(data.filter { !$0.isAligned }) { Text(tr("brew \($0.number) doesn't have that moment, so it's lined up by its start.")).font(.footnote).foregroundStyle(.quiet) }
                 }
-                if data.contains(where: { !$0.trace.pressure.isEmpty }) { lane(tr("pressure, bar"), \.pressure, \.pressureJumps, 190) }
-                lane(data.allSatisfy(\.brew.method.weighsBeverage) ? tr("beverage in the cup, g") : tr("weight, g"), \.weight, \.jumps, 200)
-                lane(tr("flow, g/s"), \.flow, nil, 120)
+                if data.contains(where: { !$0.trace.pressure.isEmpty }) { lane(tr("pressure, bar"), \.pressure, \.pressureJumps, 170) }
+                // In a shot pressure and flow belong together. In a pour-over the water comes first.
+                let isShot = data.allSatisfy(\.brew.method.weighsBeverage)
+                if isShot { lane(tr("flow into the cup, g/s"), \.flow, nil, 170) }
+                lane(isShot ? tr("in the cup, g") : tr("weight, g"), \.weight, \.jumps, isShot ? 170 : 200)
+                if !isShot { lane(tr("flow, g/s"), \.flow, nil, 130) }
                 Block(tr("what was different")) { Differences(rows: rows.filter(\.differs), names: names) }
                 let same = rows.filter { !$0.differs }
                 if !same.isEmpty { VStack(alignment: .leading, spacing: 14) { Button(showsSame ? tr("hide what was the same") : tr("show what was the same")) { withAnimation { showsSame.toggle() } }.buttonStyle(ChipButton(rest: Theme.block)); if showsSame { Differences(rows: same, names: names) } } }
@@ -70,7 +73,7 @@ struct CompareScreen: View {
     private func lane(_ name: String, _ key: KeyPath<Trace, [Trace.Dot]>, _ jumps: KeyPath<Trace, [Trace.Jump]>?, _ height: CGFloat) -> some View {
         let top = (data.flatMap { $0.trace[keyPath: key].map(\.v) }.max() ?? 1) * 1.08
         return VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.footnote).foregroundStyle(.quiet)
+            Text(name).font(.serif(.headline))
             Chart {
                 ForEach(data) { l in
                     let look = Self.looks[(l.number - 1) % 4], dots = l.trace[keyPath: key]
